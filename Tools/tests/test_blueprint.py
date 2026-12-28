@@ -4,11 +4,13 @@ and once with the editor's understudy. Both must do the same, and the transforma
 The stand-in engine only knows what the nodes need: a clock, keys, a walking capsule and the three ground
 meshes. It shows that the graph is wired correctly, not that Unreal draws or plays it.
 """
+import gc
 import math
 import os
 import sys
 import tempfile
 import types
+import weakref
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "preview")]
@@ -219,16 +221,19 @@ class Graph:
         return {}
 
 
+REAL = psyche_play.Runner
+
+
 def understudy(e):
     """psyche_play.Runner with its engine calls pointed at the stand-in."""
-    r = psyche_play.Runner.__new__(psyche_play.Runner)
+    r = REAL.__new__(REAL)
     r.assets = setup.asset_paths()
     direct = dict(
         get=lambda n: e.scalars[n], set=lambda n, v: e.scalars.__setitem__(n, float(v)), set4=lambda n, *v: e.vectors.__setitem__(n, tuple(float(x) for x in v)), get4=lambda n: e.vectors[n],
         delta=lambda: e.dt, place=lambda: tuple(e.at), speed=lambda: math.hypot(*e.speed), on_ground=lambda: True, look_yaw=lambda: e.yaw,
         key=lambda n: n in e.keys, pressed=lambda n: n in e.new_keys, mouse=lambda: e.mouse, stick=lambda left: (0.0, 0.0), sound=lambda n, v, p: e.sounds.append(n),
         open_sound_mix=lambda: setattr(e, "mix", e.mix + 1), loudness=lambda n, v, p: e.loud.__setitem__("SC_" + n, (max(v, 0.0001), p)),
-        camera_place=lambda: r.set4("CameraPos", e.at[0] - 300, e.at[1], e.at[2] + 60, 0), raise_camera=lambda h: setattr(e, "boom", h), restart=lambda: setattr(e, "level", "Forest"),
+        camera_place=lambda: e.vectors.__setitem__("CameraPos", (e.at[0] - 300, e.at[1], e.at[2] + 60, 0)), raise_camera=lambda h: setattr(e, "boom", h), restart=lambda: setattr(e, "level", setup.MAP),
         turn=lambda y, p: setattr(e, "yaw", e.yaw + y * 2.5), jump=lambda on: setattr(e, "jumps", e.jumps + bool(on)))
 
     def ground(x, y, below):
@@ -305,6 +310,38 @@ assert abs(lift - one.scalars["Lift"]) < 0.05 and abs(one.boom - lift - psyche_l
 assert max(abs(a - b) for a, b in zip(one.vectors["GroundInfo"], (*slope, rise))) < 0.01
 one.frame((), ("R",))
 graph.run()
-assert one.level == "Forest"
+assert one.level == setup.MAP
 print("played %d seconds with %d nodes: the mushroom was eaten after %.1f s, all four stages ran, and Blueprint and understudy agree (%d comparisons, largest gap %.4f in %s)" % (
     34, count, eaten_at, checks, *worst))
+
+
+# Unreal stops the editor when Python still holds the game's level as Play ends. Without Python's own tidying,
+# the understudy must be gone as soon as its tick is over.
+gc.collect()
+gc.disable()
+worlds = []
+
+
+def fresh_runner(_world, _assets):
+    r = understudy(three)
+    r.world = Vec()
+    worlds.extend((weakref.ref(r), weakref.ref(r.world)))
+    r.ready = lambda: True
+    return r
+
+
+three = Engine()
+psyche_play.Runner = fresh_runner
+psyche_play.GS = types.SimpleNamespace(get_time_seconds=lambda w: len(worlds) / 120)
+playing = [True]
+u.get_editor_subsystem = lambda c: types.SimpleNamespace(get_game_world=lambda: object() if playing[0] else None)
+told = []
+watch = psyche_play.Watch(setup.asset_paths(), INFO, lambda ok, text: told.append(text))
+for k in range(60):
+    watch(1 / 60)
+    assert not [w for w in worlds if w() is not None], "the understudy holds on to the game's level"
+assert watch.mine and told == ["Play: the Blueprint is not running the game, so the editor script is doing it"], told
+playing[0] = False
+watch(1 / 60)
+assert watch.mine is None
+print("the understudy lets go of the level after every tick")

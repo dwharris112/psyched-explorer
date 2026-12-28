@@ -1,9 +1,10 @@
 """Runs the whole editor setup against a stand-in for Unreal's Python module.
 
-It checks that the setup runs from start to end, that every material input it wires is one the shader
+It checks that the setup runs from start to end, goes on after a crash, and lets go of the level it fills, that every material input it wires is one the shader
 text uses and the other way round, and that the HLSL of every Custom node compiles (needs
 glslangValidator). It does not prove that Unreal accepts the result.
 """
+import gc
 import os
 import re
 import subprocess
@@ -15,10 +16,56 @@ import fake_unreal
 saved = tempfile.mkdtemp()
 world = fake_unreal.install(saved)
 psyche_setup, customs = world.setup, world.customs
-psyche_setup.run()
+
+# The first start stops halfway through the models, as if Unreal had crashed. Python's own tidying is off, so that
+# anything that would hold on to a level shows.
+gc.disable()
+gc.collect = lambda *a: 0
+
+
+class Crash(BaseException):
+    pass
+
+
+real, count = psyche_setup.build_model, [0]
+
+
+def fragile(*a):
+    count[0] += 1
+    if count[0] == 90:
+        raise Crash
+    return real(*a)
+
+
+psyche_setup.build_model = fragile
+psyche_setup.ensure()
+try:
+    world.tick(20)
+    raise AssertionError("it was meant to stop")
+except Crash:
+    pass
+psyche_setup.build_model = real
+assert not psyche_setup.complete() and "Models: started" in open(psyche_setup.REPORT).read().splitlines()[-1]
+half = len(world.disk)
+world.crash_and_restart()
+
+# The second start goes on from there.
+psyche_setup.ensure()
+world.tick(20)
 problems = [n for n in world.notes if "PROBLEM" in n or "problem" in n or "stopped" in n or "wrong" in n]
 assert not problems, psyche_setup.report
 assert psyche_setup.complete()
+assert half > 100 and set(world.store) == world.disk, "something was made and not saved: %s" % sorted(set(world.store) - world.disk)
+assert not world.level.held(), "the setup still holds " + str(world.level.held())
+assert sum(f is not None for f in world.callbacks.values()) == 1, "only the one that watches Play may stay"
+assert sum("DIALOG" in n for n in world.notes) == 1
+
+# The third start has nothing to do, and leaves the open map alone.
+world.crash_and_restart()
+before = (len(world.placed), len(world.store), world.level.path)
+psyche_setup.ensure()
+world.tick(20)
+assert before == (len(world.placed), len(world.store), world.level.path)
 print("setup ran: %d assets, %d of them models with %d triangles, %d things placed, %d custom nodes, %d Blueprint nodes" % (
     len(world.store), len(world.models), sum(m[1] for m in world.models.values()), len(world.placed), len(customs), len(world.unreal.BlueprintEditorLibrary.nodes)))
 
