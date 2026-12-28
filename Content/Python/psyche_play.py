@@ -109,6 +109,26 @@ class Runner:
         v = self.pawn.get_velocity()
         return math.hypot(v.x, v.y)
 
+    def velocity(self):
+        v = self.pawn.get_velocity()
+        return v.x, v.y, v.z
+
+    def facing(self): return self.pawn.get_actor_rotation().yaw
+    @soft()
+    def turn_her(self, yaw): self.pawn.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), True)
+
+    def look_pitch(self):
+        p = self.pawn.get_control_rotation().pitch
+        return p - 360.0 if p > 180.0 else p
+
+    def look_way(self):
+        turn = self.pawn.get_control_rotation()
+        cy, sy, cp, sp = (f(math.radians(a)) for a in (turn.yaw, turn.pitch) for f in (math.cos, math.sin))
+        return cy * cp, sy * cp, sp
+
+    def aim(self, x, y, z, tx, ty, tz):
+        return math.degrees(math.atan2(ty - y, tx - x)), math.degrees(math.atan2(tz - z, math.hypot(tx - x, ty - y)))
+
     @soft(True)
     def on_ground(self): return self.pawn.can_jump()
     def look_yaw(self): return self.pawn.get_control_rotation().yaw
@@ -164,6 +184,23 @@ class Runner:
         return bool(unreal.SystemLibrary.line_trace_single(self.world, unreal.Vector(x, y, 6000.0 - below), unreal.Vector(x, y, -6000.0 - below),
                                                            unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, True))
 
+    @soft(340.0)
+    def way_back(self, what, x, y, z, ax, ay, az, far, radius):
+        start, end = unreal.Vector(x, y, z), unreal.Vector(x - ax * far, y - ay * far, z - az * far)
+        rest = (False, [self.pawn], unreal.DrawDebugTrace.NONE, True)
+        if what == "ground":
+            hit = unreal.SystemLibrary.sphere_trace_single(self.world, start, end, radius, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, *rest)
+        else:
+            hit = unreal.SystemLibrary.sphere_trace_single_by_profile(self.world, start, end, radius, "Pawn", *rest)
+        return hit.to_tuple()[3] if hit else far
+
+    def optional(self, title, make): make()
+
+    @soft((1e9, 0.0, 0.0, 0.0))
+    def nearest_spot(self, tag):
+        away, _, v = self.nearest(tag)
+        return (away, v.x, v.y, v.z) if v else (1e9, 0.0, 0.0, 0.0)
+
     def nearest(self, tag):
         """Distance, actor and its place."""
         here, best = self.pawn.get_actor_location(), (1e9, None, None)
@@ -174,10 +211,7 @@ class Runner:
                 best = (away, actor, v)
         return best
 
-    @soft((1e9, 0.0, 0.0, 0.0))
-    def mushroom(self):
-        away, _, v = self.nearest(self.assets["tag"])
-        return (away, v.x, v.y, v.z) if v else (1e9, 0.0, 0.0, 0.0)
+    def mushroom(self): return self.nearest_spot(self.assets["tag"])
 
     # ---- for the parts in psyche_parts.py
 
@@ -252,12 +286,18 @@ class Runner:
         self.set4("CameraPos", v.x, v.y, v.z, 0.0)
 
     @soft()
-    def raise_camera(self, height, closer):
-        boom, turn = self.pawn.get_component_by_class(unreal.SpringArmComponent), self.pawn.get_control_rotation()
+    def raise_camera(self, height):
+        boom = self.pawn.get_component_by_class(unreal.SpringArmComponent)
         if boom:
             x, y, z = self.place()
-            cy, sy, cp, sp = (f(math.radians(a)) for a in (turn.yaw, turn.pitch) for f in (math.cos, math.sin))
-            boom.set_world_location(unreal.Vector(x + cy * cp * closer, y + sy * cp * closer, z + height + sp * closer), False, False)
+            boom.set_world_location(unreal.Vector(x, y, z + height), False, False)
+
+    @soft()
+    def lens(self, closer, view):
+        camera = self.pawn.get_component_by_class(unreal.CameraComponent)
+        if camera:
+            camera.set_relative_location(unreal.Vector(closer, 0.0, 0.0), False, False)
+            camera.set_field_of_view(view)
 
     @soft()
     def restart(self): GS.open_level(self.world, self.assets["map"])

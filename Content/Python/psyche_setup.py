@@ -23,6 +23,7 @@ import traceback
 
 import unreal
 
+import psyche_body
 import psyche_files
 import psyche_home
 import psyche_logic
@@ -826,11 +827,11 @@ def build_witch(bp):
     if root is None:
         raise RuntimeError("the Character has no capsule")
     boom_handle, boom = add_component(bp, unreal.SpringArmComponent, "Boom", root)
-    for key, value in {"relative_location": unreal.Vector(0, 0, psyche_logic.CAMERA - psyche_logic.FEET), "target_arm_length": 340.0, "use_pawn_control_rotation": True,
-                       "enable_camera_lag": True, "camera_lag_speed": 12.0, "probe_size": 14.0}.items():
+    for key, value in {"relative_location": unreal.Vector(0, 0, psyche_logic.CAMERA - psyche_logic.FEET), "target_arm_length": psyche_body.ARM, "use_pawn_control_rotation": True,
+                       "enable_camera_lag": True, "camera_lag_speed": 14.0, "camera_lag_max_distance": 60.0, "probe_size": 14.0, "do_collision_test": False}.items():
         boom.set_editor_property(key, value)
     _, camera = add_component(bp, unreal.CameraComponent, "Camera", boom_handle)
-    camera.set_editor_property("field_of_view", 80.0)
+    camera.set_editor_property("field_of_view", psyche_body.VIEW)
     for name in LOOKS:
         _, part = add_component(bp, unreal.StaticMeshComponent, name, root)
         put_on(part, name)
@@ -848,23 +849,39 @@ def tune_witch(bp):
     capsule.set_editor_property("capsule_radius", 26.0)
     body.set_editor_property("use_controller_rotation_yaw", False)
     move = body.get_editor_property("character_movement")
-    for key, value in {"orient_rotation_to_movement": True, "rotation_rate": unreal.Rotator(roll=0, pitch=0, yaw=520), "max_walk_speed": 520.0, "max_acceleration": 1500.0,
-                       "braking_deceleration_walking": 1600.0, "jump_z_velocity": 430.0, "air_control": 0.35, "max_step_height": 38.0}.items():
-        move.set_editor_property(key, value)
+    for key, value in {**psyche_body.MOVEMENT, "rotation_rate": unreal.Rotator(roll=0, pitch=0, yaw=psyche_body.TURNS)}.items():
+        try:
+            move.set_editor_property(key, value)
+        except Exception as problem:
+            note(False, "her movement goes without %s: %s" % (key, problem))
     move.set_walkable_floor_angle(52.0)
+
+
+def arm_minds_walls(bp):
+    """If the camera cannot be moved from her nodes, Unreal's own camera arm has to keep it out of the ground."""
+    for part in parts_of(bp):
+        if isinstance(part, unreal.SpringArmComponent):
+            part.set_editor_property("do_collision_test", True)
 
 
 def make_simple_witch():
     """The witch with her camera and her size, but without a single node. Nothing here can go wrong in a graph."""
     bp, new = new_blueprint(SIMPLE_WITCH, unreal.Character)
-    if not new:
-        dress(bp, SIMPLE_WITCH)
-    else:
+    mark = psyche_parts.digest(inspect.getsource(tune_witch), inspect.getsourcefile(psyche_body))
+    if new:
         build_witch(bp)
         unreal.BlueprintEditorLibrary.compile_blueprint(bp)
-        tune_witch(bp)
-        keep(bp)
-        note(True, "made " + SIMPLE_WITCH)
+    else:
+        dress(bp, SIMPLE_WITCH)
+        if made_from.get(SIMPLE_WITCH) == mark:
+            return
+        for part in parts_of(bp):
+            if isinstance(part, unreal.SpringArmComponent):
+                part.set_editor_property("do_collision_test", False)
+    tune_witch(bp)
+    keep(bp)
+    remember(SIMPLE_WITCH, mark)
+    note(True, ("made " if new else "tuned ") + SIMPLE_WITCH)
 
 
 def make_witch():
@@ -879,6 +896,8 @@ def make_witch():
         unreal.BlueprintEditorLibrary.compile_blueprint(bp)
         nodes, skipped = psyche_blueprint.draw(bp, asset_paths(), INFO)
         tune_witch(bp)
+        if any(text.startswith("the moving camera") for text in skipped):
+            arm_minds_walls(bp)
         psyche_blueprint.compile_it(bp)
         keep(bp)
         note(True, "made %s with its Timeline and %d nodes" % (WITCH, nodes))
@@ -1134,6 +1153,15 @@ def put_what_is_missing():
     if "PlayerStart" in kinds:
         attempt("Moving the start to the bed", move_start)
     placed += psyche_home_setup.put_what_is_missing(labels)
+    # Unseen points for her to glance at. The creatures of the other dimension count only there.
+    glances = {"Curious" + n: ("Curious", at) for n, at in psyche_body.THINGS.items()}
+    for k, w in enumerate(INFO["watchers"]):
+        x, y, z = w["at"]
+        glances["CuriousWatcher%02d" % k] = ("CuriousThere", (x, y, z + w["other"] + INFO["heads"][w["kind"]][2]))
+    for label, (tag, at) in glances.items():
+        if label not in labels:
+            attempt("Placing " + label, lambda label=label, tag=tag, at=at: psyche_home_setup.tagged(put(unreal.TargetPoint, label, "Unseen", *at), tag))
+            placed += 1
     for part in PARTS:
         if exists(blueprint_of(part)) and "Part" + part.NAME not in labels:
             attempt("Placing the part " + part.NAME, lambda: put(class_of(blueprint_of(part)), "Part" + part.NAME, "Parts"))

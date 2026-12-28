@@ -1,6 +1,7 @@
-"""The player: what other parts of the game may ask of her. psyche_logic.py does it, once a frame.
+"""The player: what other parts of the game may ask of her. psyche_body.py does it, once a frame.
 
     act(b, "hand_over")         one gesture. hold=True keeps it until rest(b)
+    turn_to(b, x, y)            once
     look_at(b, x, y, z)         every frame while she should look there
     sit_at(b, x, y, z, yaw, high, back)
 """
@@ -9,7 +10,7 @@ GUEST = 6.0         # the controls belong to another part of the game: a convers
 
 GESTURES = ("look_around", "shift", "shade_eyes", "dust_off", "pick_up", "operate", "read", "hand_over", "take_back", "talk", "startle", "examine_thing", "wave", "hat", "point", "shrug", "think")
 
-STATE = {"Act": 0.0, "ActTime": 0.0, "ActAmount": 0.0, "ActWant": 0.0, "ActKeep": 0.0, "Facing": 0.0, "StillTime": 0.0, "LookFree": 0.0}
+STATE = {"Act": 0.0, "ActTime": 0.0, "ActAmount": 0.0, "ActWant": 0.0, "ActKeep": 0.0, "ActIdle": 0.0, "Facing": 0.0, "FaceYaw": 0.0, "FaceTime": 0.0, "StillTime": 0.0, "LookFree": 0.0}
 STATE4 = {"LookAt": (0, 0, 0, 0)}
 
 
@@ -20,6 +21,7 @@ def number(name):
 def act(b, name, hold=False):
     b.set("ActWant", number(name))
     b.set("ActKeep", 1.0 if hold else 0.0)
+    b.set("ActIdle", 0.0)
 
 
 def rest(b):
@@ -29,6 +31,13 @@ def rest(b):
 
 def look_at(b, x, y, z):
     b.set4("LookAt", x, y, z, 0.3)      # the last number is how much longer she looks there, in seconds
+
+
+def turn_to(b, x, y):
+    """She turns on the spot, with small steps."""
+    px, py, pz = b.place()
+    b.set("FaceYaw", b.aim(px, py, pz, x, y, pz)[0])
+    b.set("FaceTime", 0.9)
 
 
 def sit_at(b, x, y, z, yaw, high, back, lie=False):

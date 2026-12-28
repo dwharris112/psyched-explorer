@@ -8,7 +8,7 @@
 // PoseD: leaning ahead, leaning to the right, where she looks: to the right, down
 // PoseE: how much the ground rises ahead and to the right, landing 0..1, falling -1 (rising) .. 1
 // PoseF: gesture (its number in psyche_moves.py), how much of it 0..1, its time in seconds, free
-// PoseG: small steps on the spot: their circle and 0..1, free, free
+// PoseG: small steps on the spot: their circle and 0..1, how much higher or lower all of her is drawn, free
 //
 // Forward is +x, right is +y. A turn around y by a positive angle bows forward, around x by a positive one leans left.
 // psy_pivot and psy_parent come from PsycheRigTable.hlsl.
@@ -16,6 +16,7 @@
 float4 psy_turn[24];		// of each part inside its parent
 float3 psy_hipsAt;
 float3 psy_bookAt;
+float psy_high;
 float4 psy_seen;			// how large the mushroom, the bitten one, the open and the closed journal are
 
 float4 psy_qAxis(float3 axis, float angle)
@@ -154,6 +155,7 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 	float3 Y = float3(0.0, 1.0, 0.0);
 	float3 Z = float3(0.0, 0.0, 1.0);
 	float4 still = float4(0.0, 0.0, 0.0, 1.0);
+	psy_high = PoseG.z;
 	float pi2 = 6.283185;
 	float t = PoseA.x;
 	float speed = PoseA.y;
@@ -515,7 +517,7 @@ float3 psy_witchPoint(int part, float3 p, float4 PoseA, float4 PoseB, float4 Pos
 			at = psy_parent(at);
 		}
 	}
-	return q;
+	return q + float3(0.0, 0.0, psy_high);
 }
 
 float3 psy_witchNormal(int part, float3 n)

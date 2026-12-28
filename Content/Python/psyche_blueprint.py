@@ -25,7 +25,7 @@ def is_pin(pin):
 
 # Functions that do something and so have execution pins. The others only work something out.
 RUNS = {"SetScalarParameterValue", "SetVectorParameterValue", "GetAllActorsWithTag", "PlaySoundAtLocation", "PushSoundMixModifier", "SetSoundMixClassOverride", "OpenLevel",
-        "LineTraceSingle", "AddMovementInput", "AddControllerYawInput", "AddControllerPitchInput", "Jump", "StopJumping", "K2_SetWorldLocation", "SetViewTargetWithBlend", "K2_SetActorLocationAndRotation", "K2_SetActorRotation",
+        "LineTraceSingle", "AddMovementInput", "AddControllerYawInput", "AddControllerPitchInput", "Jump", "StopJumping", "K2_SetWorldLocation", "K2_SetRelativeLocation", "SetFieldOfView", "SphereTraceSingle", "SphereTraceSingleByProfile", "SetViewTargetWithBlend", "K2_SetActorLocationAndRotation", "K2_SetActorRotation",
         "SetControlRotation", "SetActorEnableCollision", "SetManualCameraFade", "SaveGameToSlot", "LoadGameFromSlot", "DoesSaveGameExist", "CreateSaveGameObject"}
 
 
@@ -178,7 +178,7 @@ class Drawer:
         return self.call("KismetMathLibrary.MapRangeClamped", Value=v, InRangeA=float(a), InRangeB=float(b), OutRangeA=float(c), OutRangeB=float(d))
 
     def interp(self, now, goal, dt, speed):
-        return self.call("KismetMathLibrary.FInterpTo", Current=now, Target=goal, DeltaTime=dt, InterpSpeed=float(speed))
+        return self.call("KismetMathLibrary.FInterpTo", Current=now, Target=goal, DeltaTime=dt, InterpSpeed=speed if isinstance(speed, Wire) else float(speed))
 
     def pick(self, choice, a, b):
         return self.call("KismetMathLibrary.SelectFloat", A=a, B=b, bPickA=choice)
@@ -232,6 +232,18 @@ class Drawer:
     def _spot(self): return self.call("Actor.K2_GetActorLocation", **self._her())
     def place(self): return self._split(self._spot())
     def speed(self): return self.call("KismetMathLibrary.VSizeXY", A=self.call("Actor.GetVelocity"))
+    def velocity(self): return self._split(self.call("Actor.GetVelocity"))
+    def facing(self): return self._turned(self.call("Actor.K2_GetActorRotation"))[2]
+    def turn_her(self, yaw): self.call("Actor.K2_SetActorRotation", NewRotation=self.call("KismetMathLibrary.MakeRotator", Roll=0.0, Pitch=0.0, Yaw=yaw), bTeleportPhysics=True)
+    def _turned(self, rotation): return self.call("KismetMathLibrary.BreakRotator", out=("Roll", "Pitch", "Yaw"), InRot=rotation)
+    def look_pitch(self): return self._turned(self.call("KismetMathLibrary.NormalizedDeltaRotator", A=self.call("Pawn.GetControlRotation"), B=self.call("KismetMathLibrary.MakeRotator", Roll=0.0, Pitch=0.0, Yaw=0.0)))[1]
+    def look_way(self): return self._split(self.call("KismetMathLibrary.GetForwardVector", InRot=self.call("Pawn.GetControlRotation")))
+
+    def aim(self, x, y, z, tx, ty, tz):
+        """Yaw and pitch from one place to another."""
+        _, pitch, yaw = self._turned(self._turn_to(x, y, z, tx, ty, tz))
+        return yaw, pitch
+
     def on_ground(self): return self.call("Character.CanJump")
 
     def look_yaw(self):
@@ -273,13 +285,25 @@ class Drawer:
         end = self.call("KismetMathLibrary.MakeVector", X=x, Y=y, Z=-6000.0 - below)
         return self.call("KismetSystemLibrary.LineTraceSingle", out=("ReturnValue",), Start=top, End=end, bTraceComplex=True)[0]
 
+    def way_back(self, what, x, y, z, ax, ay, az, far, radius):
+        """How far a ball gets from a place, against a direction. what: the ground, or the things that stop her."""
+        back = self.mul(far, -1.0)
+        start = self.call("KismetMathLibrary.MakeVector", X=x, Y=y, Z=z)
+        end = self.call("KismetMathLibrary.MakeVector", X=self.add(x, self.mul(ax, back)), Y=self.add(y, self.mul(ay, back)), Z=self.add(z, self.mul(az, back)))
+        rest = dict(out=("OutHit", "ReturnValue"), Start=start, End=end, Radius=float(radius), bTraceComplex=False)
+        hit, met = self.call("KismetSystemLibrary.SphereTraceSingle", **rest) if what == "ground" else self.call("KismetSystemLibrary.SphereTraceSingleByProfile", ProfileName="Pawn", **rest)
+        return self.pick(met, self.call("GameplayStatics.BreakHitResult", out=("Distance",), Hit=hit)[0], far)
+
+    def nearest_spot(self, tag):
+        actor, away = self._nearest(tag)
+        return (away, *self._split(self.call("Actor.K2_GetActorLocation", target=actor)))
+
     def _nearest(self, tag):
         found = self.call("GameplayStatics.GetAllActorsWithTag", out="OutActors", Tag=tag)
         return self.call("GameplayStatics.FindNearestActor", out=("ReturnValue", "Distance"), Origin=self._spot(), ActorsToCheck=found)
 
     def mushroom(self):
-        actor, away = self._nearest(self.assets["tag"])
-        return (away, *self._split(self.call("Actor.K2_GetActorLocation", target=actor)))
+        return self.nearest_spot(self.assets["tag"])
 
     # ---- for the parts in psyche_parts.py
 
@@ -409,26 +433,36 @@ class Drawer:
         eye = self.call("PlayerCameraManager.GetCameraLocation", target=self.call("GameplayStatics.GetPlayerCameraManager", PlayerIndex=0))
         self.set4("CameraPos", *self._split(eye), 0.0)
 
-    def raise_camera(self, height, closer):
-        """Moves the point the camera looks at. closer: how far it goes along her view, which shortens the way to the camera."""
+    def raise_camera(self, height):
+        """Moves the point the camera looks at."""
         x, y, z = self.place()
-        ax, ay, az = self._split(self.call("KismetMathLibrary.GetForwardVector", InRot=self.call("Pawn.GetControlRotation")))
-        spot = self.call("KismetMathLibrary.MakeVector", X=self.add(x, self.mul(ax, closer)), Y=self.add(y, self.mul(ay, closer)), Z=self.add(self.add(z, height), self.mul(az, closer)))
+        spot = self.call("KismetMathLibrary.MakeVector", X=x, Y=y, Z=self.add(z, height))
+        self._first_that_works("the camera arm", (self._boom_variable, self._boom_component, self._boom_cast), lambda boom: self.call("SceneComponent.K2_SetWorldLocation", target=boom, NewLocation=spot))
+
+    def lens(self, closer, view):
+        """How much closer the camera is than its arm is long, and how wide it sees."""
+        spot = self.call("KismetMathLibrary.MakeVector", X=closer, Y=0.0, Z=0.0)
+        ways = (lambda: self._own("Camera"), lambda: self.call("Actor.GetComponentByClass", ComponentClass="/Script/Engine.CameraComponent"))
+        self._first_that_works("the camera", ways, lambda camera: self.call("SceneComponent.K2_SetRelativeLocation", target=camera, NewLocation=spot))
+        self._first_that_works("the camera", ways, lambda camera: self.call("CameraComponent.SetFieldOfView", target=camera, InFieldOfView=view))
+
+    def _first_that_works(self, title, ways, job):
         problems = []
-        for find in (self._boom_variable, self._boom_component, self._boom_cast):
+        for find in ways:
             before = list(self.flow)
             try:
-                boom = find()
-                self.call("SceneComponent.K2_SetWorldLocation", target=boom, NewLocation=spot)
-                return
+                return job(find())
             except RuntimeError as problem:
                 problems.append(str(problem))
                 self.flow = before
-        raise RuntimeError("the camera arm could not be reached: " + "; ".join(problems))
+        raise RuntimeError(title + " could not be reached: " + "; ".join(problems))
 
-    def _boom_variable(self):
-        return Wire(self.spell(("self.Boom", "get self.Boom", "Get Boom"), lambda n: is_pin(LIB.find_output_pin(n, "Boom")),
-                               ("K2Node_VariableGet", ['VariableReference=(MemberName="Boom",bSelfContext=True)'])), "Boom")
+    def _own(self, name):
+        """One of her own components."""
+        return Wire(self.spell(("self." + name, "get self." + name, "Get " + name), lambda n: is_pin(LIB.find_output_pin(n, name)),
+                               ("K2Node_VariableGet", ['VariableReference=(MemberName="%s",bSelfContext=True)' % name])), name)
+
+    def _boom_variable(self): return self._own("Boom")
 
     def _boom_component(self):
         return self.call("Actor.GetComponentByClass", ComponentClass="/Script/Engine.SpringArmComponent")

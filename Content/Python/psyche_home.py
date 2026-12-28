@@ -34,7 +34,7 @@ STATE4 = {"MushroomAt": (0, 0, 0, 0), "PoseC": (0, 0, 0, 0)}
 REACH, MUSHROOM_REACH = 112.0, 150.0
 USE = ("E", "Gamepad_FaceButton_Left")
 OPEN_JOURNAL = ("J", "Gamepad_Special_Left")
-BACK = ("Q", "Gamepad_FaceButton_Right")
+BACK = ("Q", "Escape", "Gamepad_FaceButton_Right")
 EAT = ("F", "Gamepad_FaceButton_Top")
 CLICK = ("LeftMouseButton", "Gamepad_FaceButton_Bottom")
 NEXT_PAGE = ("D", "Right", "MouseScrollDown", "Gamepad_RightShoulder")
@@ -349,7 +349,7 @@ def examine(b):
     b.set("Hold", 1.0)
     b.set("CrouchWant", 1.0)
     mx, my, mz, _ = b.get4("MushroomAt")
-    b.face(mx, my)
+    moves.turn_to(b, mx, my)
     b.set_view_near("Mushroom", mx, my, mz)
     b.view("Mushroom", 1.2)
 
