@@ -778,7 +778,7 @@ x, y = one.at[:2]
 z0, slope, rise, lift = GROUND.under(*one.vectors["PlayerPos"][:2], now("Morph"), now("Undulate"), one.vectors["Origin"], now("Clock"))
 assert abs(lift - now("Lift")) < 0.05 and abs(one.boom[2] - lift - psyche_logic.CAMERA + psyche_logic.FEET) < 12, (lift, now("Lift"))
 wait(2.5)
-assert slip() == "home" and progress()["Stage1"] == 2.0 and progress()["Shelf1"] == 1.0
+assert slip() == "home" and progress()["Stage1"] == 2.0 and progress()["CabinStage"] == 1.0 and progress()["Shelf1"] == 0.0
 frame((), ("R",))
 assert one.level == two.level == setup.MAP
 assert one.disk == two.disk
@@ -791,7 +791,7 @@ frame()
 assert now("Mode") == psyche_home.PLAY and one.view == "her" and one.dark > 0.9
 wait(1.5)
 assert one.dark == 0.0 and now("Hold") == 0.0
-assert (now("JournalOwned"), now("Taken"), now("Stage1"), now("Choice1"), now("Shelf1"), round(now("MapSeen"))) == (1.0, 1.0, 2.0, 2.0, 1.0, seen + 2 ** 9)
+assert (now("JournalOwned"), now("Taken"), now("Stage1"), now("Choice1"), now("Shelf1"), round(now("MapSeen"))) == (1.0, 1.0, 2.0, 2.0, 0.0, seen + 2 ** 9)
 frame((), ("J",))
 until("BookOpen", lambda v: v >= 1.0, 3)
 frame((), ("Four",))

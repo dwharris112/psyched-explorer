@@ -21,6 +21,10 @@
  ],
  "notes": [
   {"when": ["Been1", 1], "text": "It is the same wood. Somebody has turned it inside out and then ironed it."},
-  {"when": ["Been1", 1], "text": "The sun has not moved. I put a stick in the ground to be sure. The shadow is still exactly as long as the stick thinks it is."}
+  {"when": ["Been1", 1], "text": "The sun has not moved. I put a stick in the ground to be sure. The shadow is still exactly as long as the stick thinks it is."},
+  {"when": ["MetMorrow", 1], "text": "Somebody here is waiting for a rock to move. It has been forty thousand years. He says it is early days."},
+  {"when": ["Quest", 4], "text": "They come closer when I do nothing at all. I have never been this good at anything."},
+  {"when": ["Quest", 7], "text": "It went down. Then somebody dropped a gear, and it came back up."},
+  {"when": ["Quest", 9], "text": "I went home and it was doing it again. Nobody had built anything."}
  ]
 }

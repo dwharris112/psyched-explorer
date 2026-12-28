@@ -7,6 +7,7 @@ with open(os.path.join(HERE, "quest_play.py"), encoding="utf-8") as f:
 # ruff: noqa: F821
 
 begin(8)
+one.scalars["JournalOwned"] = two.scalars["JournalOwned"] = 0.0        # the book is still on her desk
 noon = one.vectors["SunDir"][2]
 assert now("Quest") == 5.0 and now("Evening") == 0.0
 assert use("machine_start") == "Pull the big lever"
@@ -45,7 +46,8 @@ for words in ("Been a while.", "Yeah.", "How've you been?", "Pretty much the sam
               "Well. That was nice.", "Can you fix it?"):
     assert words in order, (words, order)
 assert now("Fallen") == 1.0 and now("Evening") < 0.4
-assert progress()["Quest"] == 7.0 and progress()["Said"] == 2.0 and now("Mode") == 0.0
+assert said("I'll use the back of the instructions, then."), "the journal is still on her desk in this test"
+assert progress()["Quest"] == 8.0 and progress()["Said"] == 2.0 and now("Mode") == 0.0
 wait(12)
 assert now("Evening") == 0.0 and abs(one.vectors["SunDir"][2] - noon) < 1e-6 and now("SitDown") < 0.05
 assert one.vectors["FriendB"][3] > 0.999
@@ -57,5 +59,5 @@ for e in (one, two):
     e.reload()
 graphs[:] = [Graph(g.nodes, one) for g in graphs]
 wait(1)
-assert now("Quest") == 7.0 and now("Fallen") == 1.0 and now("Gather") == 1.0
+assert now("Quest") == 8.0 and now("Fallen") == 1.0 and now("Gather") == 1.0
 report("the first sunset")

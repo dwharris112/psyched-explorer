@@ -12,13 +12,13 @@ A new dimension brings a story, places (Tools/quest/where.py) and models of its 
 """
 import psyche_moves as moves
 import psyche_parts as parts
-from psyche_moves import GUEST, PLAY
+from psyche_moves import GUEST, LOOKING, PLAY
 
 NAME = "Quest"
 DATA = ("Quest/quest.json",)
 FOLDERS = ("Quest",)
 SETUP = "psyche_quest_setup"
-REPLACES = ("CollisionGroundOtherb",)       # the ground of the dimension has a hill now
+REPLACES = ("CollisionGroundOtherb", "HomeSouvenir1", "HomeSouvenir1Ink")       # the ground of the dimension has a hill now, and the shelf something of his
 
 STORY = parts.read(DATA[0])
 OPS, SLOTS, SPOTS = STORY["ops"], STORY["slots"], STORY["spots"]
@@ -29,7 +29,7 @@ AFTERNOON = 1.0
 PROGRESS = list(STORY["saved"])
 STATE = {
     **{n: 0.0 for n in (*STORY["names"], *STORY["saved"])},
-    "QuestBeat": 0.0, "Woken": 0.0, "Still": 0.0, "Here": -1.0, "WasHere": -1.0, "HereTime": 0.0, "Idle": 0.0, "GearAngle": 0.0, "QuestX": 0.0, "QuestY": 0.0, "Stage": 0.0,
+    "QuestBeat": 0.0, "Homeward": 0.0, "MushroomBack": 0.0, "WasLent": 0.0, "HasBook": 0.0, "TagRead": 0.0, "Woken": 0.0, "Still": 0.0, "Here": -1.0, "WasHere": -1.0, "HereTime": 0.0, "Idle": 0.0, "GearAngle": 0.0, "QuestX": 0.0, "QuestY": 0.0, "Stage": 0.0,
     # the three stories: the row they are at (below zero: none), how long they wait, and how long they have waited for a number
     **{t + n: v for t in THREADS for n, v in (("At", -1.0), ("Wait", 0.0), ("For", 0.0))}, "SNext": -1.0,
     "TStop": 0.0, "Held": 0.0,              # TStop: 1 a line waits for the player, 2 a question does
@@ -45,7 +45,7 @@ STATE = {
     "MTalk": 0.0, "FTalk": 0.0, "LookOn": 0.0, "ShownA": 0.0, "ShownB": 0.0, "ShownC": 0.0, "Tilt": 0.0,
     "MorrowUp": 1.0, "MSit": 1.0, "MMug": 1.0, "MorrowIs": 0.0,
     # worked out in every frame from what has been done
-    **{n: 0.0 for n in ("Found", "Whole", "AskGuests", "FarPrism", "FarWeight", "OnLeft", "OnRight", "Balance", "BeamAt", "Company")},
+    **{n: 0.0 for n in ("Found", "Whole", "AskGuests", "FarPrism", "FarWeight", "OnLeft", "OnRight", "Balance", "BeamAt", "Company", "AtRock")},
     # the creatures. ShyAt: how near she may come before they go. The friend by the water comes nearer step by step
     "ShyAt": 950.0, "FriendStep": 0.0, "FriendUp": 0.0, "FriendWant": 0.0, "FriendCalm": 0.0, "FriendSit": 0.0,
 }
@@ -134,11 +134,13 @@ def live(b):
     worlds(b, dt)
     try_out(b)
     glides(b, dt)
+    homeward(b, dt)
     waits(b, dt)
     answers(b)
     step(b)
     places(b)
     sums(b, dt)
+    hand_over(b)
     friend(b, dt)
     paper(b, dt)
     people(b, dt)
@@ -173,6 +175,60 @@ def worlds(b, dt):
     near_to(b, "Still", b.pick(b.gt(b.get("Here"), 0.5), 1.0, 0.0), dt, 4.0)
 
 
+def homeward(b, dt):
+    """The way back: the transformation runs the other way round, and at the end of it nothing has been eaten."""
+    def going():
+        left = b.keep("Seconds", b.maximum(b.sub(b.get("Seconds"), b.mul(dt, 1.15)), 0.0))
+
+        def there():
+            b.set("Homeward", 0.0)
+            b.set("Started", 0.0)
+            b.set("EatClock", -1.0)
+            b.set4("Eaten", 0.0, 0.0, 0.0, 0.0)
+            b.set("SaveNow", 1.0)
+        # At home it is evening, on this one day.
+        b.when(b.gt(b.get("HomeEvening"), 0.5), lambda: b.set("Evening", b.mul(b.clamp(b.sub(1.0, b.mul(left, 0.08)), 0.0, 1.0), 0.5)))
+        b.when(b.lt(left, 0.0001), there)
+    b.when(b.gt(b.get("Homeward"), 0.5), going)
+    b.when(b.both(b.gt(b.get("HomeEvening"), 0.5), is_(b, b.get("Here"), 0.0)), lambda: b.set("Evening", b.minimum(b.add(b.get("Evening"), b.mul(dt, 0.0021)), 0.9)))
+
+    # Where she came in, it grows again once she has turned her back on it.
+    x, y, _ = b.place()
+    ex, ey, ez, gone = b.get4("Eaten")
+    away = b.maximum(b.absolute(b.sub(x, ex)), b.absolute(b.sub(y, ey)))
+    b.when(b.both(b.gt(gone, 0.5), b.both(is_(b, b.get("Here"), AFTERNOON), b.gt(away, 900.0))), lambda: b.set4("Eaten", ex, ey, ez, 0.0))
+    b.set("MushroomBack", b.pick(b.both(b.lt(gone, 0.5), b.lt(b.get("Homeward"), 0.5)), 1.0, 0.0))
+
+
+def hand_over(b):
+    """What this part of the game tells the others: who has the journal, the page in it, and that the dimension is complete."""
+    b.when(b.gt(b.absolute(b.sub(b.get("Lent"), b.get("WasLent"))), 0.5), lambda: (b.set("JournalLent", b.get("Lent")), b.set("WasLent", b.get("Lent"))))
+    b.set("HasBook", b.get("JournalOwned"))
+    done = b.gt(b.get("Quest"), 7.5)
+
+    def told():
+        b.set("PageMorrow", 1.0)
+        b.set("Dimension1", 1.0)
+        b.set("SaveNow", 1.0)
+    b.when(b.both(done, b.either(b.lt(b.get("PageMorrow"), 0.5), b.lt(b.get("Dimension1"), 0.5))), told)
+    b.when(b.gt(b.get("Dimension1"), 0.5), lambda: b.set("Keepsake", 1.0))
+
+    # On the shelf she looks at it, and there is a tag tied to it.
+    close = b.both(is_(b, b.get("Mode"), LOOKING), b.both(is_(b, b.get("Near"), 9.0), b.gt(b.get("Keepsake"), 0.5)))
+
+    def read():
+        b.set("TagRead", 1.0)
+        b.view("Keepsake", 0.9)
+        b.set("RAt", float(STORY["scenes"]["keepsake"]))
+        b.set("RWait", 0.0)
+
+    def put_down():
+        b.set("TagRead", 0.0)
+        b.set("LineFor", 0.0)
+    b.when(b.both(close, b.lt(b.get("TagRead"), 0.5)), read)
+    b.when(b.both(b.gt(b.get("TagRead"), 0.5), b.lt(b.absolute(b.sub(b.get("Mode"), PLAY)), 0.5)), put_down)
+
+
 def settle_morrow(b):
     """Where he is when she comes, and how his things stand. Both follow from how far the story is."""
     q = b.get("Quest")
@@ -182,11 +238,11 @@ def settle_morrow(b):
         b.set(name, done)
     b.set("CrystalOpen", b.pick(b.gt(b.get("Prism"), 1.5), 1.0, 0.0))
     for name in ("CarryStone", "StoneA", "StoneB", "StoneC", "FriendStep", "FriendUp", "FriendCalm", "FriendLeaves", "Bread", "Invite", "Sitting",
-                 "Evening", "BeamUp", "GearSpeed", "MachineShake", "MStrike", "SeatFree", "EveningSeat", "Greeted", "Ended"):
+                 "Evening", "BeamUp", "GearSpeed", "MachineShake", "MStrike", "SeatFree", "EveningSeat", "Greeted", "Ended", "MBook", "MWrite", "Lent"):
         b.set(name, 0.0)
     # The evening happens once. After it the machine lies where it fell, and nobody goes home.
     over = b.pick(b.gt(q, 6.5), 1.0, 0.0)
-    for name, value in (("Fallen", 1.0), ("Loose", 2.0), ("MirrorsUp", 1.0), ("MLever", 1.0), ("Gather", 1.0), ("OldFriend", 1.0)):
+    for name, value in (("Fallen", 1.0), ("Loose", 2.0), ("MirrorsUp", 1.0), ("MLever", 1.0), ("Gather", b.pick(b.gt(q, 8.5), 0.3, 1.0)), ("OldFriend", 1.0)):
         b.set(name, b.mul(over, value))
     b.set4("MorrowAt", *mark("m_rock")[:4])
     for name, value in (("MSit", 1.0), ("MMug", 1.0), ("MGaze", 0.0), ("MorrowUp", 1.0)):
@@ -204,7 +260,7 @@ def settle_morrow(b):
         b.set("MorrowIs", number_of("m_seat"))
         b.set("MGaze", 0.4)
         b.set("MMug", 0.0)
-    b.when(b.gt(q, 6.5), seat)
+    b.when(b.both(b.gt(q, 6.5), b.lt(q, 8.5)), seat)     # and later he is back at his rock, with company
 
 
 # ---------------------------------------------------------------- the story
@@ -385,13 +441,19 @@ def do_camera(b):
     b.when(b.gt(b.get("OpA"), 0.5), lambda: b.view_by(its(b), b.get("OpV")), lambda: b.view_player(b.get("OpV")))
 
 
-def do_sit(b):
+def do_sit(b): sit_down(b, True)
+def do_rest(b): sit_down(b, False)
+
+
+def sit_down(b, held):
+    """held: she stays until the scene is over. Otherwise she gets up when she likes, as from any chair at home."""
     for k, name in enumerate(STORY["mark_names"]):
         x, y, z, yaw, high, back = mark(name)
         if high > 0:
             def down(place=(x, y, z, yaw, high, back)):
                 moves.sit_at(b, *place)
-                do_hold(b)
+                if held:
+                    do_hold(b)
             b.when(is_(b, b.get("OpA"), float(k)), down)
 
 
@@ -410,7 +472,7 @@ def do_glide(b):
 
 
 JOBS = {"end": do_end, "hold": do_hold, "say": do_say, "pass": do_pass, "ask": do_ask, "answer": do_answer, "set": do_set, "add": do_add, "if": do_if, "go": do_go, "wait": do_wait, "until": do_until,
-        "run": do_run, "chat": do_chat, "glide": do_glide, "sound": do_sound, "move": do_move, "face": do_face, "camera": do_camera, "sit": do_sit, "stand": do_stand, "act": do_act, "save": do_save}
+        "run": do_run, "chat": do_chat, "glide": do_glide, "sound": do_sound, "move": do_move, "face": do_face, "camera": do_camera, "sit": do_sit, "rest": do_rest, "stand": do_stand, "act": do_act, "save": do_save}
 
 
 def glides(b, dt):
@@ -523,6 +585,7 @@ def sums(b, dt):
     def got(name, much): return b.gt(b.get(name), much - 0.5)
     prism, weight = got("Prism", 2.0), got("Weight", 2.0)
     b.set("Found", b.add(b.add(yes(prism), yes(weight)), yes(got("Guest", 3.0))))
+    b.set("AtRock", yes(got("Quest", 9.0)))
     b.set("Whole", yes(b.both(got("Prism", 3.0), got("Weight", 3.0))))
     b.set("AskGuests", yes(b.both(b.both(prism, weight), b.lt(b.get("Guest"), 0.5))))
     b.set("FarPrism", yes(b.gt(b.absolute(b.sub(b.get("MorrowIs"), number_of("m_prism"))), 0.5)))
@@ -610,7 +673,8 @@ def friend(b, dt):
     b.when(b.either(is_(b, b.get("Guest"), 1.0), b.gt(b.get("Sitting"), 0.5)), waits_for_her)
 
     def up_on_the_hill():
-        b.set4("FriendAt", *mark("friend_hill")[:4])
+        later = b.gt(b.get("Quest"), 8.5)
+        b.set4("FriendAt", *(b.pick(later, p, q) for p, q in zip(mark("friend_rock")[:4], mark("friend_hill")[:4])))
         b.set("FriendSit", 1.0)
         b.set("FriendWant", b.pick(b.gt(b.get("OldFriend"), 0.5), 1.0, 0.0))
     b.when(b.gt(b.get("Quest"), 5.5), up_on_the_hill)
@@ -685,6 +749,8 @@ STAGES = (
     ({"Quest": 4, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 2, "Weight": 2, "Guest": 3}, "try_hill"),
     ({"Quest": 5, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 3, "Weight": 3, "Guest": 3}, "try_hill"),
     ({"Quest": 7, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 3, "Weight": 3, "Guest": 3, "Said": 1}, "try_hill"),
+    ({"Quest": 8, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 3, "Weight": 3, "Guest": 3, "Said": 1}, "try_start"),
+    ({"Quest": 9, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 3, "Weight": 3, "Guest": 3, "Said": 1}, "try_rock"),
 )
 
 
@@ -699,7 +765,8 @@ def try_out(b):
         for name in ("SNext", "TAt", "SAt", "RAt", "SpotNear", *("G%dRow" % k for k in range(SLOTS))):
             b.set(name, -1.0)
         for name, value in (("TStop", 0.0), ("LineFor", 0.0), ("Held", 0.0), ("LookOn", 0.0), ("SitWant", 0.0), ("LieWant", 0.0), ("Mode", PLAY), ("Hold", 0.0), ("LookFree", 0.0), ("Dark", 0.02), ("OpeningPlayed", 1.0),
-                            ("JournalOwned", 1.0), ("Taken", 1.0), ("Started", 1.0), ("EatClock", -1.0), ("Seconds", 20.0), ("LieDown", 0.0), ("SitDown", 0.0)):
+                            ("JournalOwned", 1.0), ("Taken", 1.0), ("Started", 1.0), ("EatClock", -1.0), ("Seconds", 20.0), ("LieDown", 0.0), ("SitDown", 0.0),
+                            ("Homeward", 0.0), ("HomeEvening", 0.0), ("PageMorrow", 0.0), ("Dimension1", 0.0), ("Stage1", 2.0)):
             b.set(name, value)
         b.set4("Eaten", *STORY["mushroom"], 1.0)
         b.view_player(0.0)

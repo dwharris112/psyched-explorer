@@ -508,7 +508,75 @@ def build(k):
     import machine
     workshop(k)
     on_the_way(k)
-    return {"QuestMast": {"FogScale": 0.8}, **machine.build(k), **fields.build(k)}
+    looks = {"QuestMast": {"FogScale": 0.8}, **machine.build(k), **fields.build(k)}
+    company(k)
+    keepsake(k)
+    looks["QuestRockChairs"] = {"ShowAt": "Quest", "ShowFrom": 9, "ShowTo": 99}
+    looks["QuestKeepsake"] = {"ShowAt": "Keepsake", "ShowFrom": 1, "ShowTo": 9, "Everywhere": 1}
+    return looks
+
+
+def company(k):
+    """Later there are more chairs beside the rock. One of them is for her."""
+    k.into("QuestRockChairs", 0.45)
+    on(k, *where.MARKS["friend_rock"][:2], where.CHAIR_YAW + 4)
+    folding_chair(k, ("#8a6aa8", "#d9c7a6"), 4.0, 0.0)
+    on(k, *where.ahead(where.CHAIR, where.CHAIR_YAW, 0.0, 130.0), where.CHAIR_YAW - 3)
+    folding_chair(k, ("#5f8f9a", "#d9c7a6"), 4.0, 0.0)
+    on(k, *where.ahead(where.CHAIR, where.CHAIR_YAW, 30.0, -62.0), 0)
+    for i, c in enumerate(("#b8515a", "#4f8d8f")):
+        mug(k, i * 13, i * 9, 0, c, 0.9)
+
+
+class Larger:
+    """The kit, drawing everything a little larger."""
+
+    def __init__(self, k, by): self.k, self.by, self.vary, self.rng = k, by, k.vary, k.rng
+    def board(self, a, b, w, t, *more, **k): self.k.board(np.multiply(a, self.by), np.multiply(b, self.by), w * self.by, t * self.by, *more, **k)
+    def tube(self, pts, r, *more, **k): self.k.tube([np.multiply(p, self.by) for p in pts], np.multiply(r, self.by).tolist(), *more, **k)
+    def lathe(self, rings, n, color, at=(0, 0, 0), *more, **k): self.k.lathe([(r * self.by, h * self.by) for r, h in rings], n, color, np.multiply(at, self.by), *more, **k)
+    def poly(self, pts, *more, **k): self.k.poly([np.multiply(p, self.by) for p in pts], *more, **k)
+
+
+KEEPSAKE = (272.0, 158.0, 56.4)       # on the shelf, in the space of the cabin
+
+
+def cabin():
+    import json
+    with open(os.path.join(where.ROOT, "SourceArt", "home.json")) as f:
+        return json.load(f)["site"]
+
+
+def at_home(site, x, y, z):
+    c, s = math.cos(math.radians(site["yaw"])), math.sin(math.radians(site["yaw"]))
+    return site["at"][0] + x * c - y * s, site["at"][1] + x * s + y * c, site["at"][2] + z
+
+
+def keepsake(k):
+    """The first Tomorrow Machine, made to see whether it could be made. It stands on her shelf at home, and one gear still turns."""
+    site = cabin()
+    k.into("QuestKeepsake", 0.22)
+    k.place(*at_home(site, *KEEPSAKE), site["yaw"] + 214.0)
+    k_ = Larger(k, 1.24)
+    k_.board((-9, 0, 0.9), (9, 0, 0.9), 12, 1.8, WOOD[1], ink=0.3)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            k_.tube([(b * 6.4, a * 4.6, 1.5), (b * 0.7, a * 4.0, 25)], [0.62, 0.5], WOOD[2], 6, ink=0.3)
+    k_.tube([(0, -6.4, 25.2), (0, 6.4, 25.0)], 0.6, WOOD[0], 6, ink=0.3)
+    gear(k, np.multiply((0.4, 2.6, 11.5), k_.by), Y, 6.2 * k_.by, METAL["brass"], 13, 1.4 * k_.by, spokes=5, drive="Idle", turns=22.5, bore=0.16)
+    gear(k, np.multiply((6.4, 2.6, 5.0), k_.by), Y, 2.9 * k_.by, METAL["copper"], 8, 1.2 * k_.by)
+    k_.tube([(0.4, 0.6, 11.5), (0.4, 5.0, 11.5)], 0.45, METAL["iron"], 6, ink=0.2)
+    way = np.array([0.80, 0.0, 0.60])
+    k_.lathe([(1.0, -4.6), (1.2, -1), (1.5, -0.8), (1.7, 4.4), (2.3, 4.8), (2.3, 6.0)], 10, [METAL["copper"], METAL["teal"], METAL["teal"], METAL["brass"], METAL["brass"]], (0.4, -2.0, 16.4), way, ink=0.3)
+    k_.lathe([(2.0, 6.0), (1.6, 6.2)], 10, "#f7d9c0", (0.4, -2.0, 16.4), way, ink=0, glow=0.5)
+    for i, (at, color) in enumerate(((-4.2, "#d6a5ff"), (-1.4, "#ffb3cf"), (1.4, "#a9b9ff"), (4.2, "#9fd6ea"))):
+        k_.tube([(0, at, 25), (0, at, 22.2 - i % 2)], 0.12, METAL["cream"], 4, ink=0.1)
+        k_.lathe([(0.2, 0), (0.75, 1.0), (0.6, 2.2), (0.1, 3.2)], 6, color, (0, at, 19.2 - i % 2), ink=0.2, glow=0.4)
+    k_.lathe([(2.6, -0.2), (2.9, 0), (2.6, 0.2)], 12, METAL["brass"], (1.4, 0, 28.0), unit((0.8, 0.1, 0.5)), ink=0.3, caps=(False, False))
+    k_.lathe([(2.55, -0.1), (2.55, 0.1)], 12, "#fff1dc", (1.4, 0, 28.0), unit((0.8, 0.1, 0.5)), ink=0, glow=0.7)
+    k_.tube([(0, 0, 25.2), (1.2, 0, 27)], 0.3, METAL["iron"], 5, ink=0.2)
+    k_.tube([(5.5, -4.2, 2), (7.2, -6.2, 3.4), (9.6, -6.8, 1.2)], 0.12, METAL["cream"], 4, ink=0.1)      # the tag
+    k_.poly([(9.0, -9.6, 1.0), (13.4, -8.4, 0.4), (12.6, -5.4, 0.6), (8.4, -6.4, 1.3)], "#ead9b6", out=Z)
 
 
 def solids(k):
@@ -532,7 +600,11 @@ def views():
     def seen(p, up, at, high):
         z, tz = where.GROUND.drawn(*p) + up, where.GROUND.drawn(*at[:2]) + high
         return [round(float(v), 1) for v in (*p, z, math.degrees(math.atan2(tz - z, math.dist(p, at[:2]))), where.yaw_to(p, at))]
-    return {"Machine": seen(where.ahead(where.MACHINE, where.WATCH + 152.0, 700.0), 185.0, where.MACHINE, 250.0),
+    x, y, z = KEEPSAKE
+    site = cabin()
+    eye, to = at_home(site, x - 78.0, y - 12.0, z + 34.0), at_home(site, x, y + 1.0, z + 15.0)
+    shelf = [round(float(v), 1) for v in (*eye, math.degrees(math.atan2(to[2] - eye[2], math.dist(eye[:2], to[:2]))), where.yaw_to(eye, to))]
+    return {"Keepsake": shelf, "Machine": seen(where.ahead(where.MACHINE, where.WATCH + 152.0, 700.0), 185.0, where.MACHINE, 250.0),
             "Crystal": seen(where.ahead(where.CRYSTAL, toward - 18.0, 440.0), 190.0, where.CRYSTAL, 120.0)}
 
 

@@ -126,7 +126,7 @@ MARKS = {
     "f_far": stands(ahead(BENCH, 160.0, 620.0), -40.0), "f_tree": stands(ahead(BENCH, 140.0, 360.0), -50.0), "f_near": stands(ahead(BENCH, 75.0, 170.0, 60.0), -90.0),
     "try_hill": on_foot(ahead(TOP, 230.0, 700.0), 50.0)[:4] + (0.0, 0.0),
     # to look at
-    "crystal": stands(CRYSTAL, 0.0), "friend": stands(ahead(BENCH, -90.0, 0.0, 62.0), -90.0), "machine": stands(MACHINE, WATCH), "friend_hill": stands(SEAT_F, WATCH),
+    "crystal": stands(CRYSTAL, 0.0), "friend": stands(ahead(BENCH, -90.0, 0.0, 62.0), -90.0), "machine": stands(MACHINE, WATCH), "friend_hill": stands(SEAT_F, WATCH), "friend_rock": stands(ahead(CHAIR, CHAIR_YAW, -8.0, -125.0), CHAIR_YAW + 4.0),
 }
 MARKS_IN_ORDER = list(MARKS)
 MOVERS = ["Morrow"]
@@ -193,7 +193,16 @@ SPOTS = [
     {"at": WEIGHT_PLACE, "near": 130, "say": "Hang up the counterweight", "scene": "put_weight", "if": [("Weight", 2, 2), ("Quest", 4, 4)]},
     {"at": LEVER_PLACE, "near": 130, "say": "Pull the big lever", "scene": "machine_start", "if": [("Quest", 5, 5)]},
     {"at": "bench_hill", "near": 150, "say": "Sit down", "scene": "sit_with_him", "if": [("SeatFree", 1, 1)]},
-    {"at": "m_seat", "near": 230, "say": "Talk", "scene": "after_evening", "if": [("Quest", 7, 8)]},
+    {"at": "m_seat", "near": 230, "say": "Talk", "scene": "borrow_standing", "if": [("Quest", 7, 7)]},
+    {"at": "m_seat", "near": 230, "say": "Talk", "scene": "after_evening", "if": [("Quest", 8, 8)]},
+    # the way home, and what waits there
+    {"at": MUSHROOM, "near": 150, "say": "Look at the mushroom", "scene": "go_home", "if": [("Quest", 1, 9), ("MushroomBack", 1, 1)]},
+    {"at": "porch_step", "near": 130, "say": "Sit on the step", "scene": "home_seat", "here": 0, "if": [("HomeEvening", 1, 1)]},
+    # coming back
+    {"at": "m_rock", "near": 230, "say": "Talk", "scene": "rock_again", "if": [("Quest", 9, 9)]},
+    {"at": "friend_rock", "near": 130, "say": "Talk", "scene": "friend_rock", "if": [("Quest", 9, 9), ("BackTold", 1, 1)]},
+    {"at": "bench_rock", "near": 110, "say": "Sit down with them", "scene": "back_sit", "if": [("Quest", 9, 9), ("BackTold", 1, 1)]},
+    {"at": MACHINE, "near": 420, "scene": "wreck", "once": True, "if": [("Quest", 9, 9)]},
 ]
 
 if __name__ == "__main__":

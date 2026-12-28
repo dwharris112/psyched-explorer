@@ -176,10 +176,11 @@ def settle(b, dt):
 def remember(b):
     """What the forest gives back, and the disk."""
     def finished():
-        b.set("Shelf1", 1.0)
         b.set("CabinStage", 1.0)
         b.set("SaveNow", 1.0)
-    b.when(b.both(b.lt(b.get("Shelf1"), 0.5), b.both(b.gt(b.get("Seconds"), 19.9), b.gt(b.get("Stage1"), 1.5))), finished)
+    b.when(b.both(b.lt(b.get("CabinStage"), 0.5), b.both(b.gt(b.get("Seconds"), 19.9), b.gt(b.get("Stage1"), 1.5))), finished)
+    # The shelf waits for what somebody gives her at the end. Older saves already have something there.
+    b.set("Shelf1", b.pick(b.gt(b.get("Dimension1"), 0.5), 1.0, 0.0))
 
     # A dimension reports that it is complete by setting Dimension1. Control and End do the same, for trying it out.
     b.when(b.both(b.key("LeftControl"), b.pressed("End")), lambda: b.set("Dimension1", 1.0))
@@ -251,7 +252,8 @@ def playing(b, home, words, dt):
             when_near(kind, lambda kind=kind: sit(b, home, kind))
         when_near("Books", lambda: (touch(b, "Books"), look_at(b, "Books", words["thoughts"]["books"])))
         when_near("Board", lambda: look_at(b, "Board", words["thoughts"]["board"]))
-        when_near("Shelf", lambda: (touch(b, "Shelf"), look_at(b, "Shelf", b.pick(b.gt(b.get("Shelf1"), 0.5), float(words["thoughts"]["shelf_1"]), float(words["thoughts"]["shelf"])))))
+        # What stands there speaks for itself: the part it came with says what is written on it.
+        when_near("Shelf", lambda: (touch(b, "Shelf"), b.when(b.gt(b.get("Shelf1"), 0.5), lambda: look_at(b, "Shelf", None), lambda: look_at(b, "Shelf", words["thoughts"]["shelf"]))))
         when_near("Window", lambda: look_at(b, "Window", words["thoughts"]["window"]))
         b.when(is_(b, b.get("Near"), MUSHROOM), lambda: examine(b))
     free = b.lt(b.get("Hold"), 0.5)
@@ -286,8 +288,9 @@ def door(b):
 def look_at(b, view, thought):
     enter(b, LOOKING)
     b.set("Hold", 1.0)
-    b.set("Thought", thought if not isinstance(thought, int) else float(thought))
-    b.set("ThoughtWant", 1.0)
+    if thought is not None:
+        b.set("Thought", thought if not isinstance(thought, int) else float(thought))
+        b.set("ThoughtWant", 1.0)
     b.view(view, 1.0)
 
 

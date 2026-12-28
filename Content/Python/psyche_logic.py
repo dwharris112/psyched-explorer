@@ -80,7 +80,7 @@ def tick(b, info):
 
     b.when(b.gt(b.get("EatClock"), -0.5), eating)
     if not b.has_timeline:
-        b.when(b.gt(b.get("Started"), 0.5), lambda: advance(b))
+        b.when(b.both(b.gt(b.get("Started"), 0.5), b.lt(b.get("Homeward"), 0.5)), lambda: advance(b))
 
     # ---- every effect of the transformation
     t = b.get("Seconds")
