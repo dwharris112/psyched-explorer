@@ -180,6 +180,33 @@ namespace psy
 			}
 		}
 
+		/** The field journal, small enough for her hands: x away from her, y across, z up. */
+		void book(Mesh& m, bool bOpen)
+		{
+			const Paint leather = hex(0x7A4A30), paper = hex(0xEADFC0), cloth = hex(0xA5483A);
+			const auto slab = [&m](float x0, float x1, float y0, float y1, float z0, float z1, float lift, const Paint& c)
+			{
+				// lift: how much higher the outer edge lies, y1 is the outer one.
+				loft(m, {{V3(x0, y0, z0), V3(x1, y0, z0), V3(x1, y0, z1), V3(x0, y0, z1)}, {V3(x0, y1, z0 + lift), V3(x1, y1, z0 + lift), V3(x1, y1, z1 + lift), V3(x0, y1, z1 + lift)}}, {c}, true, true);
+			};
+			if (bOpen)
+			{
+				for (float s = -1.f; s < 2.f; s += 2.f)
+				{
+					slab(-7.f, 7.f, 0.f, s * 10.f, -0.9f, -0.2f, 1.4f, leather);
+					slab(-6.3f, 6.3f, s * 0.3f, s * 9.3f, -0.2f, 1.1f, 1.1f, paper);
+				}
+			}
+			else
+			{
+				slab(-7.f, 7.f, -5.f, 5.f, -1.7f, -1.f, 0.f, leather);
+				slab(-6.4f, 6.4f, -4.6f, 4.5f, -1.f, 1.f, 0.f, paper);
+				slab(-7.f, 7.f, -5.f, 5.f, 1.f, 1.7f, 0.f, leather);
+				slab(-7.1f, 7.1f, -5.4f, -4.9f, -1.7f, 1.7f, 0.f, shadeOf(leather, 0.8f));
+				slab(-9.2f, -6.8f, 1.6f, 2.6f, -0.2f, 0.2f, 0.f, cloth);
+			}
+		}
+
 		void hand(Mesh& m, bool bFist, float side)
 		{
 			// Fingers point along -Z when the arm hangs.
@@ -518,6 +545,12 @@ namespace psy
 			handMushroom(r.mesh, true);
 			weld(r.mesh);
 		}
+		for (int k = 0; k < 2; ++k)
+		{	// Her journal. The gesture that needs it says where it is.
+			PuppetPart& q = part(P, k == 0 ? "BookOpen" : "BookShut", body, V3(), 0.5f);
+			book(q.mesh, k == 0);
+			weld(q.mesh);
+		}
 		(void)hat;
 		return P;
 	}
@@ -540,166 +573,6 @@ namespace psy
 			q.g = stem.g;
 			q.b = stem.b;
 			q.a = bEdible ? 0.2f : 0.f;
-		}
-	}
-
-	// ---------------------------------------------------------------- poses
-
-	namespace
-	{
-		/** Keeps the lower boot exactly on the ground, whatever the legs do. */
-		void plantBoots(const Puppet& P, std::vector<Xform>& Pose)
-		{
-			float low = 1e9f;
-			for (size_t i = 0; i < P.parts.size(); ++i)
-			{
-				if (P.parts[i].name != "BootL" && P.parts[i].name != "BootR") { continue; }
-				for (const float x : {-9.6f, 27.f})
-				{
-					low = std::min(low, apply(Pose[i], V3(x, 9.f, -18.f)).z);
-					low = std::min(low, apply(Pose[i], V3(x, -9.f, -18.f)).z);
-				}
-			}
-			const float shift = clampf(-low, -14.f, 14.f);
-			for (Xform& t : Pose) { t.pos.z += shift; }
-		}
-	}
-
-	void poseWitch(const Puppet& P, const PoseInput& In, std::vector<Xform>& Out)
-	{
-		const V3 X(1.f, 0.f, 0.f), Y(0.f, 1.f, 0.f), Z(0.f, 0.f, 1.f);
-		const float walk = saturate(In.speed / 230.f), run = saturate((In.speed - 280.f) / 260.f);
-		const float ph = In.stride;
-		const float idle = 1.f - walk;
-		const float t = In.time;
-		const float swing = walk * (0.62f + 0.38f * run);
-		const bool bEating = In.eat >= 0.f;
-		// Raise the mushroom, bite, lower it.
-		const float raise = bEating ? smoothstepf(0.f, 0.3f, In.eat) * (1.f - smoothstepf(0.72f, 1.f, In.eat)) : 0.f;
-		const float chew = bEating && In.eat > 0.42f ? std::sin(In.eat * 60.f) * raise : 0.f;
-
-		Out.assign(P.parts.size(), Xform());
-		for (size_t i = 0; i < P.parts.size(); ++i)
-		{
-			const PuppetPart& part = P.parts[i];
-			const char* n = part.name.c_str();
-			const auto is = [n](const char* s) { return std::strcmp(n, s) == 0; };
-			Xform l;
-			l.pos = part.pivot;
-			const bool bLeft = !part.name.empty() && part.name.back() == 'L';
-			const float side = bLeft ? -1.f : 1.f;
-			const float legPh = ph + (bLeft ? 0.f : 3.14159f);
-
-			if (is("Hips"))
-			{
-				l.pos.z += std::fabs(std::sin(ph)) * 3.4f * walk - 1.4f * walk + (idle * 0.7f) * std::sin(t * 1.9f) - (In.airborne ? 1.f : 0.f);
-				l.rot = quatAxis(X, std::sin(ph) * 0.05f * walk) * quatAxis(Y, 0.05f * walk + 0.16f * run);
-			}
-			else if (is("Body"))
-			{
-				l.rot = quatAxis(Z, std::sin(ph) * -0.1f * walk) * quatAxis(Y, 0.03f * std::sin(t * 1.9f) * idle + 0.05f * run);
-				l.scale = V3(1.f + 0.06f * run, 1.f, In.airborne ? 0.9f : 1.f - 0.015f * std::sin(t * 1.9f) * idle);
-			}
-			else if (is("Head"))
-			{
-				const float glance = idle * 0.35f * (std::sin(t * 0.7f) > 0.6f ? 1.f : (std::sin(t * 0.53f + 2.f) > 0.7f ? -1.f : 0.f));
-				l.rot = quatAxis(Z, glance + 0.05f * std::sin(ph) * walk) * quatAxis(X, 0.07f * std::sin(t * 0.8f) * idle + 0.05f * std::sin(ph + 0.6f) * walk)
-					* quatAxis(Y, -0.05f - 0.14f * run + 0.1f * raise + 0.05f * chew - 0.1f * In.wonder * idle);
-			}
-			else if (is("Hat"))
-			{
-				l.rot = quatAxis(X, 0.05f * std::sin(ph * 2.f - 0.7f) * walk + 0.02f * std::sin(t * 1.3f)) * quatAxis(Y, -0.12f + (In.airborne ? 0.1f : 0.f) - 0.05f * run + 0.03f * std::sin(ph * 2.f) * walk);
-			}
-			else if (is("EarL") || is("EarR"))
-			{
-				l.rot = quatAxis(X, side * (0.1f * std::sin(ph * 2.f + 0.5f) * walk + 0.05f * std::sin(t * 1.4f) + (In.airborne ? 0.32f : 0.f) - 0.12f * run)) * quatAxis(Z, side * -0.3f * run);
-			}
-			else if (is("EyeL") || is("EyeR"))
-			{
-				const float blinkPh = t * 0.31f - std::floor(t * 0.31f);
-				l.scale = V3(1.f, 1.f, blinkPh > 0.95f ? 0.12f : 1.f + 0.1f * In.wonder);
-			}
-			else if (is("ArmR"))
-			{
-				// Hangs loosely and swings against the left one.
-				l.rot = quatAxis(X, 0.26f + 0.03f * std::sin(t * 1.3f)) * quatAxis(Y, std::sin(ph) * 0.6f * swing + 0.04f);
-			}
-			else if (is("ForearmR"))
-			{
-				l.rot = quatAxis(X, -0.08f) * quatAxis(Y, -0.3f - 0.2f * walk - 0.55f * run + 0.03f * std::sin(t * 1.3f + 1.f));
-			}
-			else if (is("HandR"))
-			{
-				l.rot = quatAxis(X, -0.1f + 0.05f * std::sin(t * 1.3f + 2.f));
-			}
-			else if (is("ArmL"))
-			{
-				l.rot = quatAxis(X, -0.5f + 0.2f * raise) * quatAxis(Y, -std::sin(ph) * 0.4f * swing - 0.3f - 0.75f * raise);
-			}
-			else if (is("ForearmL"))
-			{
-				l.rot = quatAxis(Z, 0.5f * raise) * quatAxis(Y, -1.25f - 0.2f * run - 1.0f * raise + 0.08f * chew);
-			}
-			else if (is("HandL"))
-			{
-				l.rot = quatAxis(Y, 0.f);
-			}
-			else if (is("ThighL") || is("ThighR"))
-			{
-				float a = -std::sin(legPh) * (0.55f + 0.32f * run) * walk;
-				if (In.airborne) { a = bLeft ? -0.75f : 0.25f; }
-				l.rot = quatAxis(X, side * -0.05f) * quatAxis(Y, a);
-			}
-			else if (is("ShinL") || is("ShinR"))
-			{
-				float k = std::max(0.f, std::cos(legPh)) * (0.75f + 0.75f * run) * walk;
-				if (In.airborne) { k = bLeft ? 0.95f : 0.5f; }
-				l.rot = quatAxis(Y, k);
-			}
-			else if (is("BootL") || is("BootR"))
-			{
-				const float lift = std::max(0.f, std::cos(legPh)) * walk;
-				l.rot = quatAxis(Y, std::sin(legPh) * 0.42f * walk - lift * 0.55f + (In.airborne ? 0.35f : 0.f));
-			}
-			else if (is("MushWhole") || is("MushBitten"))
-			{
-				// Upright in the fist: undo most of the forearm's pitch.
-				l.rot = quatAxis(Y, 1.55f + 1.1f * raise);
-				const bool bWhole = bEating && In.eat < 0.42f;
-				const bool bBitten = (bEating && In.eat >= 0.42f) || (!bEating && In.wonder > 0.02f);
-				const bool bShow = is("MushWhole") ? bWhole : bBitten;
-				l.scale = bShow ? V3(1.f, 1.f, 1.f) : V3(0.001f, 0.001f, 0.001f);
-			}
-
-			if (part.parent >= 0)
-			{
-				Out[i] = compose(Out[size_t(part.parent)], l);
-			}
-			else
-			{
-				Out[i] = l;
-			}
-
-		}
-		if (!In.airborne) { plantBoots(P, Out); }
-	}
-
-	void castShadow(const Puppet& P, const std::vector<Xform>& Pose, const V3& Sun, std::vector<V3>& Verts, std::vector<uint32_t>& Tris)
-	{
-		Verts.clear();
-		Tris.clear();
-		for (size_t i = 0; i < P.parts.size(); ++i)
-		{
-			const Mesh& m = P.parts[i].mesh;
-			if (Pose[i].scale.x < 0.01f || P.parts[i].outline <= 0.f) { continue; }
-			const uint32_t base = uint32_t(Verts.size());
-			for (const Vtx& q : m.v)
-			{
-				const V3 w = apply(Pose[i], q.p);
-				const float h = std::max(0.f, w.z);
-				Verts.push_back(V3(w.x - Sun.x / Sun.z * h, w.y - Sun.y / Sun.z * h, 0.f));
-			}
-			for (uint32_t t : m.idx) { Tris.push_back(base + t); }
 		}
 	}
 

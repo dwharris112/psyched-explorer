@@ -4,4 +4,5 @@ int part = int(floor(UV1.x + 0.5));
 float d = min(1.0, ShadowDrift);
 float4 ownA = float4(PoseA.x * (1.0 - 0.5 * d) - 0.8 * ShadowDrift, PoseA.y, PoseA.z - 1.4 * ShadowDrift, PoseA.w);
 float4 ownB = float4(ShadowDrift > 0.5 && sin(Clock * 0.9) > 0.2 ? 0.5 : PoseB.x, PoseB.y, PoseB.z, PoseB.w);
-return psy_witchPoint(part, Pos, ownA, ownB, PoseC);
+psy_ready(ownA, ownB, PoseC, PoseD, PoseE, PoseF, PoseG);
+return psy_witchPoint(part, Pos, ownA, ownB, PoseC, PoseE);

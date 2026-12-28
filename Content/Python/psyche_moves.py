@@ -41,3 +41,9 @@ def sit_at(b, x, y, z, yaw, high, back, lie=False):
     b.set("SeatBack", back)
     b.set("SitWant", 1.0)
     b.set("LieWant", 1.0 if lie else 0.0)
+
+
+def step_length(speed):
+    """How far one step reaches at a speed. The same as psy_stepLength in PsycheRig.hlsl."""
+    part = lambda a, z: min(1.0, max(0.0, (speed - a) / (z - a)))       # noqa: E731
+    return 20.0 + 30.0 * part(0.0, 160.0) + 38.0 * part(160.0, 340.0) + 40.0 * part(340.0, 550.0)

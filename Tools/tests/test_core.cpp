@@ -165,35 +165,10 @@ int main()
 
 	printf("-- puppets\n");
 	const Puppet witch = makeWitch();
-	bool bOk = true;
-	float lowest = 1e9f, highest = -1e9f;
-	for (int i = 0; i < 400; ++i)
-	{
-		PoseInput in;
-		in.time = float(i) * 0.083f;
-		in.speed = float(i % 6) * 104.f;
-		in.stride = float(i) * 0.4f;
-		in.airborne = i % 17 == 0;
-		in.eat = i % 5 == 0 ? float(i % 50) / 50.f : -1.f;
-		in.wonder = float(i % 3) * 0.5f;
-		std::vector<Xform> pose;
-		poseWitch(witch, in, pose);
-		for (size_t p = 0; p < pose.size(); ++p)
-		{
-			const Quat& q = pose[p].rot;
-			bOk = bOk && finite(pose[p].pos) && std::fabs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1.f) < 0.01f;
-			if (in.airborne) { continue; }
-			for (const Vtx& v : witch.parts[p].mesh.v)
-			{
-				const float z = apply(pose[p], v.p).z;
-				lowest = std::min(lowest, z);
-				highest = std::max(highest, z);
-			}
-		}
-	}
-	expect(bOk, "every pose is valid");
-	expect(lowest > -1.5f, "boots do not sink into the ground, cm", lowest);
-	expect(highest < 220.f, "height with hat, cm", highest);
+	expect(witch.parts.size() == 24, "parts of the witch, as many as PsycheRig.hlsl has room for", float(witch.parts.size()));
+	bool bWhole = true;
+	for (size_t p = 1; p < witch.parts.size(); ++p) { bWhole = bWhole && !witch.parts[p].mesh.idx.empty() && witch.parts[p].parent < int(p); }
+	expect(bWhole, "every part of the witch has a shape and hangs on an earlier one");
 	for (int k = 0; k < 4; ++k)
 	{
 		const Puppet w = makeWatcher(k);

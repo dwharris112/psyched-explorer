@@ -283,8 +283,8 @@ def main():
         figures = []
         for label, make, src in (("Witch", puppet, "witch.bin"), ("Watchers", watchers, "watchers.bin")):
             for suffix, (v, t) in zip(("", "Ink"), make(load(os.path.join(work, src)), info)):
-                # The witch without her cards has another name than the one with them, which older projects still have.
-                figures.append(("WitchBare" + suffix if label == "Witch" else label + suffix, label + suffix, layout(v), t))
+                # A changed witch needs a new name, because older projects still have the one before. psyche_setup.LOOKS knows it.
+                figures.append(("WitchReader" + suffix if label == "Witch" else label + suffix, label + suffix, layout(v), t))
         total += pack(os.path.join(OUT, "Figures.mesh"), figures)
     with open(os.path.join(ROOT, "SourceArt", "Shaders", "PsycheRigTable.hlsl"), "w") as f:
         f.write(rig_table(info))

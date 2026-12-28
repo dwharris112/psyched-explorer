@@ -500,11 +500,14 @@ def make_world_materials(mpc, look):
     return world, outline, water
 
 
+POSES = ["Pose" + c for c in "ABCDEFG"]        # what PsycheRig.hlsl poses her from
+
+
 def witch_offset(g, hull):
     """Her pose, worked out in her own space, turned the way she faces and lifted with the drawn ground."""
     posed = g.custom("Witch pose", shader("WitchOffset.hlsl", rig=True), {
         "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal), "UV1": g.uv(1),
-        "HullWidth": g.scalar("HullWidth", hull), "CamRel": g.camera_relative(False), **g.values("PoseA", "PoseB", "PoseC")})
+        "HullWidth": g.scalar("HullWidth", hull), "CamRel": g.camera_relative(False), **g.values(*POSES)})
     return g.custom("Rides the ground", "return float3(Move.x, Move.y, Move.z + Lift);", {"Move": g.to_world(posed), "Lift": g.mpc_value("Lift")}, 4)
 
 
@@ -552,7 +555,7 @@ def make_figure_materials(mpc, look):
                                                                          "WitchShadowColor.hlsl"))
     if g:
         pos = g.simple(unreal.MaterialExpressionPreSkinnedPosition)
-        posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values("PoseA", "PoseB", "PoseC", "ShadowDrift", "Clock")})
+        posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values(*POSES, "ShadowDrift", "Clock")})
         rest = g.to_world(pos)
         offset = g.custom("Lay it on the ground", shader("WitchShadowPlace.hlsl"), {
             "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values("ShadowDrift", "Clock", "ShadowDir", "GroundInfo", "Undulate", "PlayerPos", "CameraPos")}, 4)
@@ -781,7 +784,7 @@ def template_of(handle, bp):
 
 
 # Part of the witch -> its model and its material. Both get new names when they change, and dress() brings them to a witch that is already there.
-LOOKS = {"Witch": ("SM_WitchBare", "M_PsycheWanderer"), "WitchInk": ("SM_WitchBareInk", "M_PsycheWandererInk"), "WitchShadow": ("SM_WitchBare", "M_PsycheWandererShadow")}
+LOOKS = {"Witch": ("SM_WitchReader", "M_PsycheWanderer"), "WitchInk": ("SM_WitchReaderInk", "M_PsycheWandererInk"), "WitchShadow": ("SM_WitchReader", "M_PsycheWandererShadow")}
 OLD_LOOKS = {"M_PsycheExplorer": "Witch", "M_PsycheExplorerInk": "WitchInk", "M_PsycheExplorerShadow": "WitchShadow"}
 
 
@@ -1179,7 +1182,7 @@ def map_exists():
 
 
 def assets_exist():
-    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWandererShadow", MATERIALS + "/MPC_Home", MATERIALS + "/M_PsycheJournal", MODELS + "/SM_HomeRoom", MODELS + "/SM_Journal", MODELS + "/SM_WitchBare", MODELS + "/SM_CollisionSolidb",
+    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWandererShadow", MATERIALS + "/MPC_Home", MATERIALS + "/M_PsycheJournal", MODELS + "/SM_HomeRoom", MODELS + "/SM_Journal", MODELS + "/SM_WitchReader", MODELS + "/SM_CollisionSolidb",
               BLUEPRINTS + "/" + SIMPLE_WITCH, BLUEPRINTS + "/" + RULES, *(MATERIALS + "/" + title for title, _, _ in collections())]
     return all(EAL.does_asset_exist(p) for p in needed)
 

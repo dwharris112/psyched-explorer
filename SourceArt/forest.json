@@ -567,6 +567,26 @@
     -7.0
    ],
    "outline": 0.8
+  },
+  {
+   "name": "BookOpen",
+   "parent": 1,
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outline": 0.5
+  },
+  {
+   "name": "BookShut",
+   "parent": 1,
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outline": 0.5
   }
  ],
  "heads": [

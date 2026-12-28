@@ -1,4 +1,5 @@
 // The witch and the watchers: rigid, faceted parts on joints, posed by code like cut-out puppets.
+// The witch's poses are in SourceArt/Shaders/PsycheRig.hlsl.
 #pragma once
 
 #include "PsyMesh.h"
@@ -37,21 +38,6 @@ namespace psy
 	Puppet makeWatcher(int Kind);
 	/** Mushrooms in the ground, painted like the one in the witch's hand. */
 	void paintMushroom(Mesh& Cap, Mesh& Stem, bool bEdible);
-
-	struct PoseInput
-	{
-		float time = 0.f;
-		float speed = 0.f;		// cm/s over the ground
-		float stride = 0.f;		// radians, one full circle is two steps
-		bool airborne = false;
-		float eat = -1.f;		// 0..1 while eating, below 0 otherwise
-		float wonder = 0.f;		// 0 in the forest, 1 in the other dimension
-	};
-	/** World transforms of all parts, relative to the ground under the witch, facing +X. */
-	void poseWitch(const Puppet& P, const PoseInput& In, std::vector<Xform>& Out);
-
-	/** Flat shadow of a posed puppet on z = 0. Sun points towards the sun, in the puppet's own space. */
-	void castShadow(const Puppet& P, const std::vector<Xform>& Pose, const V3& Sun, std::vector<V3>& Verts, std::vector<uint32_t>& Tris);
 
 	struct WatcherInput
 	{
