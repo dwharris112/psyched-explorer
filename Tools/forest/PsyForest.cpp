@@ -48,7 +48,7 @@ namespace psy
 	const char* matName(Mat m)
 	{
 		static const char* const Names[] = {"Bark", "PaleBark", "LeafA", "LeafB", "LeafC", "LooseLeaf", "Ground", "Rock",
-			"Grass", "Fern", "RedFern", "Wood", "Water", "Hill", "Spore", "Outline"};
+			"Grass", "Fern", "RedFern", "Wood", "Water", "Hill", "Mote", "Outline"};
 		return Names[size_t(m)];
 	}
 
@@ -1189,7 +1189,7 @@ namespace psy
 
 	void Forest::buildSpores()
 	{
-		// Folded to a point until the transformation opens them.
+		// Specks of two millimetres until the transformation opens them. Unreal throws triangles without any size away.
 		Rng rng(cfg.seed + 501u);
 		for (int i = 0; i < 420; ++i)
 		{
@@ -1203,9 +1203,10 @@ namespace psy
 			for (int k = 0; k < 4; ++k)
 			{
 				Vtx q;
-				q.p = c;
-				q.d1 = rotateAxis(o[k], V3(0.f, 0.f, 1.f), ph * kTau) * 0.8f;
-				q.d2 = rotateAxis(o[k], V3(0.f, 0.f, 1.f), ph * kTau);
+				const V3 open = rotateAxis(o[k], V3(0.f, 0.f, 1.f), ph * kTau), closed = open * (0.12f / s);
+				q.p = c + closed;
+				q.d1 = open * 0.8f - closed;
+				q.d2 = open - closed;
 				q.n = q.n2 = V3(0.f, 0.f, 1.f);
 				q.b = ph;
 				q.r = 0.6f;

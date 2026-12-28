@@ -282,7 +282,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
                     self.setu(p, **zero, ColorA=lin(c["a"]), ColorB=lin(c["b"]), PathColorA=lin(c["pale_a"]), PathColorB=lin(c["pale_b"]))
                 else:
                     m = self.art["materials"][name]
-                    if name == "Spore" and ch["Spores"] <= 0:
+                    if name == "Mote" and ch["Spores"] <= 0:
                         continue
                     self.tex[m["tex"]].use(0)
                     self.setu(p, ColorA=lin(m["a"]), ColorB=lin(m["b"]), PathColorA=lin(m.get("path_a", m["a"])), PathColorB=lin(m.get("path_b", m["b"])),

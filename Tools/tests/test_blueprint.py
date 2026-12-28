@@ -1,4 +1,4 @@
-"""Plays the game without Unreal, twice: once by running the nodes that the setup draws in BP_PsycheExplorer,
+"""Plays the game without Unreal, twice: once by running the nodes that the setup draws in BP_Witch,
 and once with the editor's understudy. Both must do the same, and the transformation must run through.
 
 The stand-in engine only knows what the nodes need: a clock, keys, a walking capsule and the three ground
@@ -253,7 +253,8 @@ def understudy(e):
 
 
 bp = u.BlueprintEditorLibrary
-count = psyche_blueprint.draw(types.SimpleNamespace(name="graph"), setup.asset_paths(), INFO)
+count, skipped = psyche_blueprint.draw(types.SimpleNamespace(name="graph"), setup.asset_paths(), INFO)
+assert not skipped, skipped
 one, two = Engine(), Engine()
 graph, runner = Graph(bp.nodes, one), understudy(two)
 goal, checks, eaten_at, prompt, worst = MUSHROOMS[0], 0, None, 0.0, (0.0, "")
@@ -315,33 +316,103 @@ print("played %d seconds with %d nodes: the mushroom was eaten after %.1f s, all
     34, count, eaten_at, checks, *worst))
 
 
-# Unreal stops the editor when Python still holds the game's level as Play ends. Without Python's own tidying,
-# the understudy must be gone as soon as its tick is over.
+# ---- Play in the editor, with whoever Unreal puts in as the player. Unreal stops the editor when Python still
+# holds the game's level as Play ends. Without Python's own tidying, everything must be gone after each tick.
 gc.collect()
 gc.disable()
-worlds = []
+Real = psyche_play.Runner
+handed_out = []
 
 
-def fresh_runner(_world, _assets):
-    r = understudy(three)
-    r.world = Vec()
-    worlds.extend((weakref.ref(r), weakref.ref(r.world)))
-    r.ready = lambda: True
-    return r
+class Thing:
+    def __init__(self, kind, **what):
+        self.kind = kind
+        self.__dict__.update(what)
+        handed_out.append(weakref.ref(self))
+
+    def get_class(self): return types.SimpleNamespace(get_name=lambda: self.kind)
 
 
-three = Engine()
-psyche_play.Runner = fresh_runner
-psyche_play.GS = types.SimpleNamespace(get_time_seconds=lambda w: len(worlds) / 120)
-playing = [True]
-u.get_editor_subsystem = lambda c: types.SimpleNamespace(get_game_world=lambda: object() if playing[0] else None)
-told = []
-watch = psyche_play.Watch(setup.asset_paths(), INFO, lambda ok, text: told.append(text))
-for k in range(60):
-    watch(1 / 60)
-    assert not [w for w in worlds if w() is not None], "the understudy holds on to the game's level"
-assert watch.mine and told == ["Play: the Blueprint is not running the game, so the editor script is doing it"], told
-playing[0] = False
-watch(1 / 60)
-assert watch.mine is None
-print("the understudy lets go of the level after every tick")
+class Witch(Thing, u.Character):
+    __getattr__ = None
+
+
+class Play:
+    """One press of Play. rules: the pawn that the game mode asks for."""
+
+    def __init__(self, rules, stubborn=False, level="/Game/MushroomForest/Maps/UEDPIE_0_Forest.Forest"):
+        self.pawn, self.rules, self.stubborn, self.level, self.ticks, self.told, self.shown, self.on = rules, rules, stubborn, level, 0, [], [], True
+        self.engine = Engine()
+        self.watch = psyche_play.Watch(setup.asset_paths(), INFO, lambda ok, text: self.told.append((ok, text)), lambda: "BP_WitchSimple_C")
+
+    def person(self):
+        def gone(): self.pawn = None
+        return None if self.pawn is None else Witch(self.pawn) if "Witch" in self.pawn else Thing(self.pawn, destroy_actor=gone)
+
+    def mode(self):
+        def restart(player):
+            assert self.pawn is None, "the old player has to go first"
+            self.pawn = "DefaultPawn" if self.stubborn else self.rules
+        return Thing("BP_ForestGameMode_C", get_editor_property=lambda k: self.rules, set_editor_property=lambda k, v: setattr(self, "rules", v), restart_player=restart)
+
+    def runner(self, w, assets, refused):
+        r = understudy(self.engine)
+        r.world, r.refused, r.pawn, r.player = w, refused, self.person(), Thing("PlayerController", un_possess=lambda: None)
+        handed_out.append(weakref.ref(r))
+        r.ready = lambda pawn=isinstance(r.pawn, u.Character): pawn
+        return r
+
+    def run(self, frames):
+        psyche_play.Runner = self.runner
+        psyche_play.GS = types.SimpleNamespace(get_time_seconds=lambda w: self.ticks / 60, get_game_mode=lambda w: self.mode(), get_player_pawn=lambda w, i: self.person())
+        u.get_editor_subsystem = lambda c: types.SimpleNamespace(get_game_world=lambda: Thing("World", get_path_name=lambda: self.level) if self.on else None)
+        u.SystemLibrary.print_string = lambda w, text, *a: self.shown.append(text)
+        for _ in range(frames):
+            self.ticks += 1
+            self.watch(1 / 60)
+            held = [t().kind if isinstance(t(), Thing) else "Runner" for t in handed_out if t() is not None]
+            assert not held, "the editor script holds on to %s" % held
+            handed_out.clear()
+        assert not self.watch.broken, self.told
+        return self
+
+    def moved(self): return self.engine.scalars["Heartbeat"]
+
+
+def said(play): return " | ".join(text for _, text in play.told)
+
+
+# The simple witch is moved by the editor script.
+right = Play("BP_WitchSimple_C").run(60)
+assert right.moved() > 30 and "the editor script moves her" in said(right) and not right.shown
+right.on = False
+right.run(1)
+assert right.watch.mine is None
+# What happened in a real Unreal: the game starts with its flying default pawn, which cannot even stop jumping.
+flying = Play("DefaultPawn").run(60)
+assert flying.pawn == "BP_WitchSimple_C" and flying.moved() > 30 and "started with DefaultPawn" in said(flying) and "put her in" in said(flying)
+nobody = Play(None).run(60)
+assert nobody.pawn == "BP_WitchSimple_C" and nobody.moved() > 30
+# If even that fails, the player is told, and nothing breaks.
+stuck = Play("DefaultPawn", stubborn=True).run(60)
+assert stuck.moved() == 0 and any("The witch is missing" in t for t in stuck.shown) and len(stuck.shown) == 1
+# Another level is left alone.
+away = Play("DefaultPawn", level="/Game/Somewhere/UEDPIE_0_Town.Town").run(60)
+assert away.pawn == "DefaultPawn" and away.moved() == 0 and "not the forest" in away.shown[0]
+
+
+# A step that Unreal refuses is written down once, and the game goes on.
+class Fussy(Real):
+    calls = 0
+
+    @psyche_play.soft()
+    def sound(self, name, volume, pitch):
+        Fussy.calls += 1
+        raise TypeError("no such sound")
+
+
+why = {}
+for _ in range(5):
+    Fussy(None, {"collection": "x.x"}, why).sound("S_Step", 1, 1)
+assert Fussy.calls == 1 and "no such sound" in why["sound"]
+print("the editor script moves the simple witch, puts her in when the game starts without her, and lets go of the level after every tick")

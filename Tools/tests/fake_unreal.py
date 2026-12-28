@@ -2,6 +2,7 @@
 Blueprint nodes only exist for the functions listed here, with exactly these pins, and connections only
 work between pins that fit. The graph that comes out can be run (see test_blueprint.py)."""
 import os
+import re
 import sys
 import types
 import weakref
@@ -87,6 +88,17 @@ class Node:
     def __bool__(self):
         return True
 
+    def get_class(self):
+        return Obj("Class", {"branch": "K2Node_IfThenElse"}.get(self.ref, "K2Node_CallFunction"))
+
+
+class Match:
+    """One line of Unreal's node list."""
+
+    def __init__(self, palette, reference): self.lines = {"palette_name": palette, "reference": reference, "owner": "", "category": ""}
+    def get_editor_property(self, k): return self.lines[k]
+    def to_tuple(self): return tuple(self.lines.values())
+
 
 class Pin:
     """way: in, out, run (execution in) or then (execution out)."""
@@ -131,6 +143,10 @@ class Pin:
 
 
 class BlueprintLibrary:
+    # What a real Unreal 5.9 did: "Branch" is no reference, and the search for it also finds "Break Branch".
+    branch = "|Utilities|FlowControl|Branch"    # the reference that works, or "" if no reference does
+    refuses, can_paste = (), True
+
     def __init__(self, store):
         self.store, self.nodes, self.compiled = store, [], 0
 
@@ -139,17 +155,40 @@ class BlueprintLibrary:
         return self.nodes[-1]
 
     def create_blueprint_asset_with_parent(self, path, parent):
-        self.store[path] = Obj("Blueprint", path.rsplit("/", 1)[1])
-        return self.store[path]
+        self.store[path] = bp = Obj("Blueprint", path.rsplit("/", 1)[1])
+        bp.__dict__.update(parts=[], made_class=type(bp.name + "_C", (Obj,), {"defaults": Obj("Defaults")}))
+        bp.made_class.get_path_name = classmethod(lambda c: path + "." + c.__name__)
+        return bp
 
     def find_event_graph(self, bp): return bp
-    def remove_unused_nodes(self, bp): return None
-    def find_node_references(self, graph, text): return []
-    def generated_class(self, bp): return bp
+
+    def remove_unused_nodes(self, bp):
+        used = {id(source) for n in self.nodes for source, _ in n.links.values()} | {id(n) for m in self.nodes for n, _ in m.next.values()}
+        self.nodes[:] = [n for n in self.nodes if n.links or n.next or id(n) in used]
+
+    def find_node_references(self, graph, text):
+        return [Match("Break Branch", "BreakBranch"), Match("Branch", self.branch)] if text == "Branch" else []
+    def generated_class(self, bp): return bp and bp.made_class
     def get_node_title(self, node): return node.ref
 
     def create_node_from_reference(self, graph, ref, where):
-        return self.make(ref, *FUNCTIONS[ref]) if ref in FUNCTIONS else None
+        if ref == "BreakBranch":
+            return self.make("Break Branch", {"Struct": O}, {"Value": N}, False)
+        if ref and ref == self.branch:
+            return self.make("branch", *FUNCTIONS["branch"])
+        return self.make(ref, *FUNCTIONS[ref]) if ref in FUNCTIONS and ref != "branch" and ref not in self.refuses else None
+
+    def import_nodes_from_text(self, graph, text):
+        assert text.startswith("Begin Object Class=/Script/BlueprintGraph.K2Node_") and text.endswith("End Object\n")
+        if not self.can_paste:
+            return []
+        if "K2Node_IfThenElse" in text:
+            return [self.make("branch", *FUNCTIONS["branch"])]
+        if "K2Node_VariableGet" in text:
+            return [self.make("self.Boom", *FUNCTIONS["self.Boom"])]
+        ref = "%s.%s" % re.search(r"Script/Engine\.(\w+)'\",MemberName=\"(\w+)\"", text).groups()
+        assert ("bDefaultsToPureFunc=True" in text) != FUNCTIONS[ref][2] or ref.startswith("KismetMaterialLibrary.Get"), ref
+        return [self.make(ref, *FUNCTIONS[ref])]
 
     def add_event_override(self, bp, name, where):
         return self.make("event " + name, {}, {"ReceiveTick": {"DeltaSeconds": N}, "ReceiveDrawHUD": {"SizeX": "int", "SizeY": "int"}}[name], False)
@@ -205,7 +244,7 @@ class Module(types.ModuleType):
             raise AttributeError(n)
         if n.startswith("MaterialExpression"):
             return type(n, (), {})
-        if n.endswith(("Trace", "Settings", "Model", "Property", "Offsets", "OutputType", "SamplerType", "MsgType", "Mode", "Flag", "Address", "Source", "Transform", "Method", "Query", "Stick")) and n != "Transform":
+        if n.endswith(("Trace", "Settings", "Model", "Property", "Offsets", "OutputType", "SamplerType", "MsgType", "ReturnType", "Mode", "Flag", "Address", "Source", "Transform", "Method", "Query", "Stick")) and n != "Transform":
             return Enum()
         return type(n, (Obj,), {"__init__": lambda self, *a, **k: Obj.__init__(self, n)})
 
@@ -215,7 +254,7 @@ class Level:
     when a level is closed while somebody still holds a part of it."""
 
     def __init__(self):
-        self.path, self.handed_out, self.count = "/Temp/Untitled_1", [], 0
+        self.path, self.handed_out, self.actors, self.rules, self.saved = "/Temp/Untitled_1", [], [], None, None
 
     def hand_out(self, thing):
         self.handed_out.append(weakref.ref(thing))
@@ -224,9 +263,29 @@ class Level:
     def held(self):
         return sorted({t().cls for t in self.handed_out if t() is not None})
 
-    def leave(self, path):
+    def leave(self, path, actors=(), rules=None):
         assert not self.held(), "World Memory Leaks: Python still holds %s" % self.held()
-        self.path, self.handed_out, self.count = path, [], 0
+        self.path, self.handed_out, self.actors, self.rules = path, [], list(actors), rules
+
+    def save(self):
+        self.saved = ([dict(a) for a in self.actors], self.rules)
+
+
+class Actor:
+    """What Python holds of an actor: a wrapper around the engine's own record."""
+
+    def __init__(self, level, record): self.level, self.record, self.cls = level, record, record["kind"]
+    def get_class(self): return Obj("Class", self.record["kind"])
+    def get_actor_label(self): return self.record["label"]
+    def set_actor_label(self, label): self.record["label"] = label
+    def set_editor_property(self, k, v): self.record[k] = v
+
+    def get_editor_property(self, k):
+        return self.level.hand_out(Obj(k)) if k == "audio_component" else self.record.setdefault(k, Obj(k))
+
+    @property
+    def static_mesh_component(self): return self.level.hand_out(Obj("StaticMeshComponent"))
+    def __getattr__(self, n): return lambda *a, **k: None
 
 
 def install(saved):
@@ -253,6 +312,7 @@ def install(saved):
         def __getattr__(self, n): return lambda *a, **k: True
 
     class Eal:
+        import_nodes_from_text = staticmethod(lambda graph, text: u.BlueprintEditorLibrary.import_nodes_from_text(graph, text))
         does_asset_exist = staticmethod(lambda p: p in store)
         delete_asset = staticmethod(lambda p: (disk.discard(p), store.pop(p, None)))
 
@@ -292,7 +352,10 @@ def install(saved):
             n = len(p["vertices"])
             assert all(len(v) == n for k, v in p.items() if k != "triangles"), "every list needs one entry per vertex"
             assert all(0 <= i < n for t in p["triangles"][::97] for i in (t.x, t.y, t.z))
-            shape.props["mesh"] = (n, len(p["triangles"]), sum(k.startswith("uv") for k in p))
+            # Unreal leaves out every triangle that has two corners in one place.
+            v = [(round(c.x, 4), round(c.y, 4), round(c.z, 4)) for c in p["vertices"]]
+            whole = sum(len({v[t.x], v[t.y], v[t.z]}) == 3 for t in p["triangles"])
+            shape.props["mesh"] = (n, whole, sum(k.startswith("uv") for k in p))
 
     class Assets:
         @staticmethod
@@ -304,34 +367,34 @@ def install(saved):
 
     class Actors:
         def spawn_actor_from_class(self, cls, where, turn):
-            a = Obj(getattr(cls, "__name__", "Blueprint"))
-            a.__dict__["static_mesh_component"] = level.hand_out(Obj("StaticMeshComponent"))
-            a.props["audio_component"] = level.hand_out(Obj("AudioComponent"))
-            placed.append((a.cls, where))
-            level.count += 1
-            return level.hand_out(a)
+            level.actors.append({"kind": cls.__name__, "label": "", "where": where})
+            placed.append((cls.__name__, where))
+            return level.hand_out(Actor(level, level.actors[-1]))
 
         def set_selected_level_actors(self, chosen): return None
-
-        def get_all_level_actors(self):
-            found = Obj("WorldSettings")
-            found.__dict__["get_class"] = lambda: Obj("Class", "WorldSettings" if not level.count else "StaticMeshActor")
-            return [level.hand_out(found)]
+        def get_all_level_actors(self): return [level.hand_out(Actor(level, r)) for r in [{"kind": "WorldSettings", "label": "WorldSettings"}] + level.actors]
+        def destroy_actor(self, actor): level.actors[:] = [r for r in level.actors if r is not actor.record]
 
     class Levels:
-        """The setup must not use these: they close a level that it has touched."""
-        def new_level(self, path):
-            level.leave(path)
-            return True
+        def new_level(self, path): raise AssertionError("this closes a level")
 
         def load_level(self, path):
-            level.leave(path)
+            level.leave(path + ".Forest", *level.saved)
             return True
+
+        def save_current_level(self):
+            assert level.path.startswith("/Game/")
+            level.save()
+            return True
+
+        def editor_request_begin_play(self): notes.append("PLAY")
 
     class Editor:
         def get_editor_world(self):
             w = Obj("World")
             w.__dict__["get_path_name"] = lambda: level.path
+            w.__dict__["get_world_settings"] = lambda: types.SimpleNamespace(
+                get_editor_property=lambda k: level.rules, set_editor_property=lambda k, v: setattr(level, "rules", v))
             return level.hand_out(w)
 
         def set_level_viewport_camera_info(self, where, turn): return None
@@ -347,14 +410,20 @@ def install(saved):
             assert w.cls == "World" and path.startswith("/Game/")
             level.path = path + "." + path.rsplit("/", 1)[1]
             open(setup().MAP_FILE, "w").close()
+            level.save()
             return True
 
     def setup():
         return sys.modules["psyche_setup"]
 
     class Subobjects:
-        def k2_gather_subobject_data_for_blueprint(self, bp): return [u.Object(), u.CapsuleComponent()]
-        def add_new_subobject(self, params): return params.props["new_class"](), ""
+        def k2_gather_subobject_data_for_blueprint(self, bp): return [u.Object(), u.CapsuleComponent()] + bp.parts
+
+        def add_new_subobject(self, params):
+            part = params.props["new_class"]()
+            params.props["blueprint_context"].parts.append(part)
+            return part, ""
+
         def rename_subobject(self, handle, name): return True
 
     class SubobjectLibrary:
@@ -368,7 +437,7 @@ def install(saved):
         def get_num_uv_channels(self, mesh, lod): return made[mesh.name][2]
 
     u.Vector, u.IntVector = Vec, type("IntVector", (), {"__init__": lambda s, x, y, z: s.__dict__.update(x=x, y=y, z=z)})
-    u.Vector2D = lambda x, y: (x, y)
+    u.Vector2D = lambda x, y: types.SimpleNamespace(x=x, y=y)
     u.LinearColor = lambda r=0, g=0, b=0, a=1: (r, g, b, a)
     u.IntPoint, u.Text, u.Name = lambda x, y: (x, y), str, str
     u.CustomInput = lambda: Obj("CustomInput")
@@ -383,13 +452,15 @@ def install(saved):
     u.new_object = lambda cls: cls()
     u.load_asset = lambda p: store.get(p)
     u.load_object = lambda o, p: store.get(p.split(".")[0])
-    u.get_default_object = lambda o: Obj("Defaults")
+    u.get_default_object = lambda c: c.defaults
     u.get_engine_subsystem = lambda c: Subobjects()
     subsystems = {"EditorActorSubsystem": Actors, "LevelEditorSubsystem": Levels, "UnrealEditorSubsystem": Editor, "StaticMeshEditorSubsystem": Meshes}
     u.get_editor_subsystem = lambda c: subsystems.get(c.__name__, lambda: Obj("Subsystem"))()
     u.log = u.log_warning = u.log_error = notes.append
     u.SystemLibrary = type("S", (), {"get_engine_version": staticmethod(lambda: "test"), "get_command_line": staticmethod(lambda: ""), "collect_garbage": staticmethod(lambda: None)})
-    u.EditorDialog = type("D", (), {"show_message": staticmethod(lambda *a: notes.append("DIALOG " + a[1]))})
+    u.EditorDialog = type("D", (), {"show_message": staticmethod(lambda *a: notes.append("DIALOG " + a[1]) or ("YES" if a[2] == "YES_NO" else "OK"))})
+    u.Character = type("Character", (Obj,), {})
+    u.StaticMeshComponent, u.CameraComponent, u.SpringArmComponent = (type(n, (Obj,), {"__init__": lambda self, n=n: Obj.__init__(self, n)}) for n in ("StaticMeshComponent", "CameraComponent", "SpringArmComponent"))
     u.EditorLoadingAndSavingUtils = LoadingAndSaving
 
     def register(f):
@@ -408,14 +479,19 @@ def install(saved):
         for path in [p for p in store if p not in disk]:
             del store[path]
         callbacks.clear()
-        level.path, level.handed_out, level.count = "/Temp/Untitled_1", [], 0
+        setup().thrown_away.clear()
+        level.handed_out = []
+        level.leave("/Temp/Untitled_1")
         if setup().map_exists():
-            level.path = setup().MAP + ".Forest"
+            level.leave(setup().MAP + ".Forest", *level.saved)
     sys.modules["unreal"] = u
     sys.path.insert(0, os.path.join(ROOT, "Content", "Python"))
     sys.dont_write_bytecode = True
+    for name in [n for n in sys.modules if n.startswith("psyche_")]:
+        del sys.modules[name]
     import psyche_setup
     psyche_setup.REPORT = os.path.join(saved, "PsycheSetup.txt")     # the report and the map go to a temporary folder
+    psyche_setup.STAMP = os.path.join(saved, "PsycheForest.txt")
     psyche_setup.MAP_FILE = os.path.join(saved, "Maps", "Forest.umap")
     return types.SimpleNamespace(unreal=u, store=store, customs=customs, notes=notes, placed=placed, models=made, setup=psyche_setup, level=level, disk=disk, tick=tick,
                                  callbacks=callbacks, crash_and_restart=crash_and_restart)
