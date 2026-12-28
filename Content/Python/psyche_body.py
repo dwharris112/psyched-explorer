@@ -295,9 +295,11 @@ def camera(b, dt, x, y, z, height, lift):
     far = b.sub(b.add(ARM, b.mul(b.get("RunView"), SPRINT_ARM)), b.minimum(b.add(b.mul(b.get("Inside"), INDOORS), b.mul(closely, CLOSER)), 205.0))
 
     def look():
-        # Nothing may stand between her and the camera: first the ground, then walls, trunks and rocks.
+        # Nothing may stand between her and the camera: first the ground, then trunks, rocks and, seen from outside, the house.
+        # Inside, the walls behind the camera are not drawn, so it does not have to squeeze into a corner.
         ax, ay, az = b.look_way()
-        free = b.minimum(b.way_back("ground", x, y, b.add(z, height), ax, ay, az, far, 14.0), b.way_back("things", x, y, b.add(z, height), ax, ay, az, far, 11.0))
+        things = b.way_back("things", x, y, b.add(z, height), ax, ay, az, far, 11.0)
+        free = b.minimum(b.way_back("ground", x, y, b.add(z, height), ax, ay, az, far, 14.0), b.lerp(things, far, b.get("Inside")))
         free = b.maximum(free, ARM_LEAST)
         now = b.get("CamFar")
         # Quickly out of the way, slowly back.

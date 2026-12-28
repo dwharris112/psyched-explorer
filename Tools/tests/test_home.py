@@ -16,6 +16,7 @@ ROOT = os.path.join(HERE, "..", "..")
 sys.path[:0] = [os.path.join(ROOT, "Content", "Python"), os.path.join(HERE, "..", "home"), os.path.join(HERE, "..", "preview")]
 sys.dont_write_bytecode = True
 import places  # noqa: E402
+import psyche_body  # noqa: E402
 import psyche_files  # noqa: E402
 import psyche_home  # noqa: E402
 
@@ -115,7 +116,7 @@ for x, y in line[:-3]:
     if len(p):
         narrow = min(narrow, float(np.hypot(p[:, 0] - x, p[:, 1] - y).min()))
 assert narrow > RADIUS + 12, "something stands %d cm from the middle of the way" % narrow
-seconds = np.hypot(*np.diff(way, axis=0).T).sum() / (0.46 * 520)
+seconds = np.hypot(*np.diff(way, axis=0).T).sum() / psyche_body.NORMAL
 print("the way to the first mushroom is free (%.0f cm to the nearest tree) and takes %.0f s without a stop" % (narrow, seconds))
 
 # ---- the journal
