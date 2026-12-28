@@ -57,8 +57,14 @@ fn("GameplayStatics.PlaySoundAtLocation", {"Sound": O, "Location": V, "VolumeMul
 fn("GameplayStatics.PushSoundMixModifier", {"InSoundMixModifier": O}, {}, True)
 fn("GameplayStatics.SetSoundMixClassOverride", {"InSoundMixModifier": O, "InSoundClass": O, "Volume": N, "Pitch": N, "FadeInTime": N}, {}, True)
 fn("GameplayStatics.OpenLevel", {"LevelName": S}, {}, True)
-fn("GameplayStatics.BreakHitResult", {"Hit": "hit"}, {"ImpactPoint": V, "ImpactNormal": V})
+fn("GameplayStatics.BreakHitResult", {"Hit": "hit"}, {"ImpactPoint": V, "ImpactNormal": V, "Distance": N})
 fn("KismetSystemLibrary.LineTraceSingle", {"Start": V, "End": V, "bTraceComplex": B}, {"OutHit": "hit", "ReturnValue": B}, True)
+fn("KismetSystemLibrary.SphereTraceSingle", {"Start": V, "End": V, "Radius": N, "bTraceComplex": B}, {"OutHit": "hit", "ReturnValue": B}, True)
+fn("KismetSystemLibrary.SphereTraceSingleByProfile", {"Start": V, "End": V, "Radius": N, "ProfileName": S, "bTraceComplex": B}, {"OutHit": "hit", "ReturnValue": B}, True)
+fn("SceneComponent.K2_SetRelativeLocation", {"self": O, "NewLocation": V, "bSweep": B, "bTeleport": B}, {"SweepHitResult": "hit"}, True)
+fn("CameraComponent.SetFieldOfView", {"self": O, "InFieldOfView": N}, {}, True)
+fn("Actor.K2_GetActorRotation", {"self": O}, {"ReturnValue": R})
+fn("KismetMathLibrary.NormalizedDeltaRotator", {"A": R, "B": R}, {"ReturnValue": R})
 fn("Actor.K2_GetActorLocation", {"self": O}, {"ReturnValue": V})
 fn("Actor.GetVelocity", {"self": O}, {"ReturnValue": V})
 fn("Pawn.GetControlRotation", {"self": O}, {"ReturnValue": R})
@@ -88,8 +94,9 @@ fn("GameplayStatics.LoadGameFromSlot", {"SlotName": "string", "UserIndex": "int"
 fn("GameplayStatics.CreateSaveGameObject", {"SaveGameClass": "class"}, {"ReturnValue": O}, True)
 fn("GameplayStatics.SaveGameToSlot", {"SaveGameObject": O, "SlotName": "string", "UserIndex": "int"}, {"ReturnValue": B}, True)
 fn("self.Boom", {}, {"Boom": O})
+fn("self.Camera", {}, {"Camera": O})
 fn("branch", {"Condition": B}, {}, True)
-KEYS = {"W", "A", "S", "D", "E", "R", "F", "J", "Q", "One", "Two", "Three", "Four", "Five", "End", "Delete", "LeftControl", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "LeftMouseButton",
+KEYS = {"W", "A", "S", "D", "E", "R", "F", "J", "Q", "One", "Two", "Three", "Four", "Five", "End", "Delete", "LeftControl", "Escape", "RightMouseButton", "Gamepad_LeftTrigger", "Gamepad_RightTrigger", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "LeftMouseButton",
         "MouseScrollUp", "MouseScrollDown", "Gamepad_LeftThumbstick", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left", "Gamepad_FaceButton_Right", "Gamepad_FaceButton_Top", "Gamepad_Special_Left",
         "Gamepad_Special_Right", "Gamepad_RightShoulder", "Gamepad_LeftShoulder", "Gamepad_DPad_Up", "Gamepad_DPad_Down"}
 CAST = {"Object": O}, {"AsSG Player Progress": "progress"}, True

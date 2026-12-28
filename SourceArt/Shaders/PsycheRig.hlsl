@@ -1,9 +1,23 @@
 // The witch as a puppet. Every vertex knows which part it belongs to and works out its own place from
-// the pose numbers, so she needs no skeleton and no animation files. The same moves are in
-// Tools/forest/PsyPuppet.cpp (poseWitch), and Tools/tests/test_rig.py checks that both agree.
-// PoseA: time, speed, stride, in the air. PoseB: eating 0..1 or below 0, wonder 0..1, height of the seat, how far behind her it is.
-// PoseC: lying on her back, sitting, stretching, crouching, each 0..1. With PoseC at zero she stands and walks as before.
+// the pose numbers, so she needs no skeleton and no animation files. psyche_moves.py sets the numbers.
+// Tools/tests/test_rig.py checks that her feet stay where they step. Turns are quaternions, angles are radians.
+//
+// PoseA: time, speed over the ground, stride (a full circle is two steps), in the air 0..1
+// PoseB: eating 0..1 or below 0, wonder 0..1, height of the seat, how far behind her it is
+// PoseC: lying on her back, sitting, stretching, crouching, each 0..1
+// PoseD: leaning ahead, leaning to the right, where she looks: to the right, down
+// PoseE: how much the ground rises ahead and to the right, landing 0..1, falling -1 (rising) .. 1
+// PoseF: gesture (its number in psyche_moves.py), how much of it 0..1, its time in seconds, free
+// PoseG: small steps on the spot: their circle and 0..1, how much higher or lower all of her is drawn, free
+//
+// Forward is +x, right is +y. A turn around y by a positive angle bows forward, around x by a positive one leans left.
 // psy_pivot and psy_parent come from PsycheRigTable.hlsl.
+
+float4 psy_turn[24];		// of each part inside its parent
+float3 psy_hipsAt;
+float3 psy_bookAt;
+float psy_high;
+float4 psy_seen;			// how large the mushroom, the bitten one, the open and the closed journal are
 
 float4 psy_qAxis(float3 axis, float angle)
 {
@@ -21,9 +35,9 @@ float3 psy_qRot(float4 q, float3 v)
 	return v + t * q.w + cross(q.xyz, t);
 }
 
-float psy_raise(float4 PoseB)
+float4 psy_qBack(float4 q)
 {
-	return PoseB.x < 0.0 ? 0.0 : smoothstep(0.0, 0.3, PoseB.x) * (1.0 - smoothstep(0.72, 1.0, PoseB.x));
+	return float4(-q.x, -q.y, -q.z, q.w);
 }
 
 // From one turn to another along the short way.
@@ -33,222 +47,480 @@ float4 psy_qMix(float4 a, float4 b, float amount)
 	return normalize(lerp(a, c, amount));
 }
 
-// What sitting, lying, stretching and crouching make of a part's turn.
-float4 psy_rest(int part, float4 q, float t, float4 PoseC)
+// The turn that brings a limb, which hangs down, into a direction.
+float4 psy_qAim(float3 d)
 {
-	if (PoseC.x + PoseC.y + PoseC.z + PoseC.w < 0.0005)
+	float w = 1.0 - d.z;
+	return w < 0.004 ? float4(0.0, 1.0, 0.0, 0.0) : normalize(float4(d.y, -d.x, 0.0, w));
+}
+
+// Turned around z, then y, then x.
+float4 psy_qEuler(float yaw, float bow, float roll)
+{
+	return psy_qMul(psy_qAxis(float3(0.0, 0.0, 1.0), yaw), psy_qMul(psy_qAxis(float3(0.0, 1.0, 0.0), bow), psy_qAxis(float3(1.0, 0.0, 0.0), roll)));
+}
+
+float psy_raise(float4 PoseB)
+{
+	return PoseB.x < 0.0 ? 0.0 : smoothstep(0.0, 0.3, PoseB.x) * (1.0 - smoothstep(0.72, 1.0, PoseB.x));
+}
+
+// ---- walking. The same length of a step is in psyche_moves.py.
+
+float psy_stepLength(float speed)
+{
+	return 20.0 + 30.0 * saturate(speed / 160.0) + 38.0 * saturate((speed - 160.0) / 180.0) + 40.0 * saturate((speed - 340.0) / 210.0);
+}
+
+// How far the ground passes under a foot that stands on it.
+float psy_contact(float speed)
+{
+	return min(52.0, 1.2 * psy_stepLength(speed));
+}
+
+// A foot on the ground, from touching it with the heel (t = 0) to leaving it with the toe (t = 1): place of the
+// ankle ahead of the hips, its height, and the bow of the foot. Heel or toe stay on one spot of the ground.
+float3 psy_stance(float t, float far, float heel)
+{
+	float ahead = far * (0.385 - t);
+	float bow = -0.35 * heel * (1.0 - smoothstep(0.0, 0.2, t)) + 0.85 * saturate(far / 52.0) * smoothstep(0.42, 1.0, t);
+	float2 touch = bow < 0.0 ? float2(-9.6, -18.0) : float2(27.0, -18.0);
+	float2 now = float2(touch.x * cos(bow) + touch.y * sin(bow), touch.y * cos(bow) - touch.x * sin(bow));
+	return float3(ahead + touch.x - now.x, -now.y, bow);
+}
+
+// circle: where this foot is on its way, 0..1.
+float3 psy_foot(float circle, float speed)
+{
+	float far = psy_contact(speed);
+	float duty = far / (2.0 * psy_stepLength(speed));
+	float jog = smoothstep(170.0, 330.0, speed);
+	float run = saturate((speed - 340.0) / 200.0);
+	float heel = 1.0 - 0.75 * jog;
+	if (circle < duty)
 	{
-		return q;
+		return psy_stance(circle / duty, far, heel);
 	}
+	float q = (circle - duty) / (1.0 - duty);
+	float3 a = psy_stance(1.0, far, heel);
+	float3 b = psy_stance(0.0, far, heel);
+	float k = q * q * (3.0 - 2.0 * q);
+	float early = sin(3.14159 * min(1.0, q * 1.6));
+	float arc = sin(3.14159 * q);
+	return float3(lerp(a.x, b.x, k) - (3.0 + 7.0 * jog) * arc * (1.0 - q) + 5.0 * run * arc * q,
+		lerp(a.y, b.y, k) + (3.0 + 5.0 * jog + 4.0 * run) * arc + (2.4 + 2.6 * jog + 4.0 * run) * early,
+		lerp(a.z, b.z, smoothstep(0.1, 0.95, q)) + (0.1 + 0.5 * jog + 0.25 * run) * early * (1.0 - q));
+}
+
+// ---- limbs that reach for a place
+
+// at: the ankle, seen from the hip joint, in the space of the hips. boot: the turn of the boot there.
+void psy_leg(int first, float side, float3 at, float4 boot)
+{
+	float n = clamp(length(at), 5.0, 26.8);
+	float3 d = normalize(at);
+	float c = clamp((196.0 + n * n - 169.0) / (28.0 * n), -1.0, 1.0);
+	float3 knee = normalize(float3(1.0, side * 0.14, 0.6 + 1.6 * min(0.0, d.x)));
+	knee = normalize(knee - d * dot(knee, d));
+	float3 thigh = d * c + knee * sqrt(max(0.0, 1.0 - c * c));
+	float3 shin = normalize(d * n - thigh * 14.0);
+	float4 a = psy_qAim(thigh);
+	float4 b = psy_qAim(shin);
+	psy_turn[first] = a;
+	psy_turn[first + 1] = psy_qMul(psy_qBack(a), b);
+	psy_turn[first + 2] = psy_qMul(psy_qBack(b), boot);
+}
+
+// at: the wrist, seen from the middle of her body. Mixes with the turns that are already there.
+void psy_arm(int first, float side, float3 at, float3 bend, float4 hand, float amount)
+{
+	float3 v = at - float3(1.0, side * 14.0, 23.0);
+	float n = clamp(length(v), 6.0, 27.6);
+	float3 d = normalize(v);
+	float c = clamp(n / 28.0, -1.0, 1.0);
+	float3 elbow = normalize(bend - d * dot(bend, d));
+	float3 upper = d * c + elbow * sqrt(max(0.0, 1.0 - c * c));
+	float3 fore = normalize(d * n - upper * 14.0);
+	float4 a = psy_qAim(upper);
+	float4 b = psy_qAim(fore);
+	psy_turn[first] = psy_qMix(psy_turn[first], a, amount);
+	psy_turn[first + 1] = psy_qMix(psy_turn[first + 1], psy_qMul(psy_qBack(a), b), amount);
+	psy_turn[first + 2] = psy_qMix(psy_turn[first + 2], hand, amount);
+}
+
+// Works out the turn of every part. Has to run once before anything below is asked.
+void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 PoseE, float4 PoseF, float4 PoseG)
+{
 	float3 X = float3(1.0, 0.0, 0.0);
 	float3 Y = float3(0.0, 1.0, 0.0);
 	float3 Z = float3(0.0, 0.0, 1.0);
+	float4 still = float4(0.0, 0.0, 0.0, 1.0);
+	psy_high = PoseG.z;
+	float pi2 = 6.283185;
+	float t = PoseA.x;
+	float speed = PoseA.y;
+	float ph = PoseA.z;
+	float air = PoseA.w;
+	float go = smoothstep(4.0, 75.0, speed);
+	float jog = smoothstep(170.0, 330.0, speed);
+	float run = saturate((speed - 340.0) / 200.0);
+	float idle = (1.0 - go) * (1.0 - air);
 	float lie = PoseC.x;
 	float sit = PoseC.y * (1.0 - PoseC.x);
 	float up = PoseC.z;
 	float low = PoseC.w;
-	float side = part == 8 || part == 9 || (part >= 14 && part <= 16) || part == 4 ? -1.0 : 1.0;
-	float breath = sin(t * 1.15);
-	if (part == 0)
-	{
-		// On her back along the bed: up becomes sideways, forward becomes up.
-		q = psy_qMix(q, psy_qAxis(Y, 0.0), max(sit, low));
-		q = psy_qMul(psy_qAxis(float3(0.57735, 0.57735, 0.57735), -2.0944 * lie), psy_qMix(q, psy_qAxis(Y, 0.0), lie));
-		q = psy_qMul(q, psy_qAxis(Y, 0.22 * low));
-	}
-	else if (part == 1)
-	{
-		q = psy_qMix(q, psy_qAxis(Y, 0.02 * breath), max(sit, lie));
-		q = psy_qMul(q, psy_qAxis(Y, 0.3 * low - 0.2 * up + 0.12 * sit * (1.0 - up)));
-	}
-	else if (part == 2)
-	{
-		q = psy_qMix(q, psy_qAxis(Z, 0.16 + 0.03 * breath), lie);
-		q = psy_qMul(q, psy_qAxis(Y, 0.18 * sit * (1.0 - up) - 0.3 * up + 0.1 * low - 0.12 * lie));
-	}
-	else if (part == 3)
-	{
-		q = psy_qMul(q, psy_qAxis(Y, 0.62 * lie));		// the hat over her eyes
-	}
-	else if (part == 8 || part == 11)
-	{
-		float4 lap = psy_qMul(psy_qAxis(X, side * 0.12), psy_qAxis(Y, -0.42));
-		float4 rest = psy_qMul(psy_qAxis(X, side * 0.32), psy_qAxis(Y, part == 8 ? -0.35 : 0.1));
-		float4 high = psy_qMul(psy_qAxis(X, side * (-0.55 - 0.05 * sin(t * 2.0))), psy_qAxis(Y, -2.85));
-		float4 knees = psy_qMul(psy_qAxis(X, side * -0.08), psy_qAxis(Y, -0.95));
-		q = psy_qMix(psy_qMix(psy_qMix(psy_qMix(q, lap, sit), rest, lie), knees, low), high, up);
-	}
-	else if (part == 9 || part == 12)
-	{
-		float4 lap = psy_qMul(psy_qAxis(Z, side * -0.35), psy_qAxis(Y, -0.85));
-		float4 rest = part == 9 ? psy_qMul(psy_qAxis(Z, 0.9), psy_qAxis(Y, -1.35)) : psy_qAxis(Y, -0.25);
-		q = psy_qMix(psy_qMix(psy_qMix(psy_qMix(q, lap, sit), rest, lie), psy_qAxis(Y, -0.45), low), psy_qAxis(Y, -0.18), up);
-	}
-	else if (part == 10 || part == 13)
-	{
-		q = psy_qMix(q, float4(0.0, 0.0, 0.0, 1.0), max(max(sit, lie), max(up, low)));
-	}
-	else if (part == 14 || part == 17)
-	{
-		float4 seat = psy_qMul(psy_qAxis(X, side * -0.1), psy_qAxis(Y, -1.42 + (part == 14 ? 0.06 : 0.0)));
-		float4 flat_ = psy_qMul(psy_qAxis(X, side * -0.09), psy_qAxis(Y, part == 14 ? -0.42 : 0.0));
-		float4 deep = psy_qMul(psy_qAxis(X, side * -0.2), psy_qAxis(Y, part == 14 ? -1.95 : -1.2));
-		q = psy_qMix(psy_qMix(psy_qMix(q, seat, sit), flat_, lie), deep, low);
-	}
-	else if (part == 15 || part == 18)
-	{
-		float swing = 0.1 * sin(t * 1.6 + side) * sit;
-		q = psy_qMix(psy_qMix(psy_qMix(q, psy_qAxis(Y, 1.25 + swing), sit), psy_qAxis(Y, part == 15 ? 0.85 : 0.04), lie), psy_qAxis(Y, part == 15 ? 2.0 : 2.15), low);
-	}
-	else if (part == 16 || part == 19)
-	{
-		q = psy_qMix(psy_qMix(psy_qMix(q, psy_qAxis(Y, 0.15), sit), psy_qAxis(Y, 0.12), lie), psy_qAxis(Y, part == 16 ? -0.28 : 0.35), low);
-	}
-	return q;
-}
-
-// Turn of one part inside its parent.
-float4 psy_partTurn(int part, float4 PoseA, float4 PoseB, float4 PoseC)
-{
-	float3 X = float3(1.0, 0.0, 0.0);
-	float3 Y = float3(0.0, 1.0, 0.0);
-	float3 Z = float3(0.0, 0.0, 1.0);
-	float t = PoseA.x;
-	float walk = saturate(PoseA.y / 230.0);
-	float run = saturate((PoseA.y - 280.0) / 260.0);
-	float ph = PoseA.z;
-	float air = PoseA.w;
-	float idle = 1.0 - walk;
-	float swing = walk * (0.62 + 0.38 * run);
+	float free_ = (1.0 - max(PoseC.x, PoseC.y)) * (1.0 - low) * (1.0 - up);
+	float land = PoseE.z * (1.0 - air);
+	float drop = smoothstep(-0.35, 0.6, PoseE.w);
 	float raise = psy_raise(PoseB);
 	float chew = PoseB.x > 0.42 ? sin(PoseB.x * 60.0) * raise : 0.0;
-	float4 q = float4(0.0, 0.0, 0.0, 1.0);
-	if (part == 0)
+	float breath = sin(t * 1.7);
+	float circle = ph / pi2;
+	float duty = psy_contact(speed) / (2.0 * psy_stepLength(speed));
+	for (int i = 0; i < 24; i++)
 	{
-		q = psy_qMul(psy_qAxis(X, sin(ph) * 0.05 * walk), psy_qAxis(Y, 0.05 * walk + 0.16 * run));
+		psy_turn[i] = still;
 	}
-	else if (part == 1)
+
+	// ---- what the gesture asks for. Hands are seen from the middle of the body, x ahead, y to the right, z up.
+	int act = int(floor(PoseF.x + 0.5));
+	float g = PoseF.y * (1.0 - lie);
+	float s = PoseF.z;
+	float3 handL = float3(6.0, -17.0, 2.0);
+	float3 handR = float3(6.0, 17.0, 2.0);
+	float useL = 0.0;
+	float useR = 0.0;
+	float3 bendL = float3(-0.5, -0.8, -0.5);
+	float3 bendR = float3(-0.5, 0.8, -0.5);
+	float4 palmL = still;
+	float4 palmR = still;
+	float3 bodyAdd = float3(0.0, 0.0, 0.0);		// to the right, bow, lean left
+	float3 headAdd = float3(0.0, 0.0, 0.0);
+	float hatAdd = 0.0;
+	float dip = 0.0;
+	float ears = 0.0;
+	float bookOpen = 0.0;
+	float bookShut = 0.0;
+	psy_bookAt = float3(19.0, 0.0, 12.0);
+	float4 bookTurn = still;
+	if (act == 1)
 	{
-		q = psy_qMul(psy_qAxis(Z, sin(ph) * -0.1 * walk), psy_qAxis(Y, 0.03 * sin(t * 1.9) * idle + 0.05 * run));
+		// Looking around.
+		headAdd = float3(0.95 * sin(s * 1.45), -0.06 + 0.05 * sin(s * 2.3), 0.05 * sin(s * 1.1));
+		bodyAdd.x = 0.22 * sin(s * 1.45 - 0.35);
 	}
-	else if (part == 2)
+	else if (act == 2)
 	{
-		float glance = idle * 0.35 * (sin(t * 0.7) > 0.6 ? 1.0 : (sin(t * 0.53 + 2.0) > 0.7 ? -1.0 : 0.0));
-		q = psy_qMul(psy_qAxis(Z, glance + 0.05 * sin(ph) * walk), psy_qAxis(X, 0.07 * sin(t * 0.8) * idle + 0.05 * sin(ph + 0.6) * walk));
-		q = psy_qMul(q, psy_qAxis(Y, -0.05 - 0.14 * run + 0.1 * raise + 0.05 * chew - 0.1 * PoseB.y * idle));
+		// Hands on her hips.
+		handL = float3(3.0, -16.5, 0.0);
+		handR = float3(3.0, 16.5, 0.0);
+		bendL = float3(-0.4, -1.0, 0.1);
+		bendR = float3(-0.4, 1.0, 0.1);
+		useL = 1.0;
+		useR = 1.0;
+		headAdd = float3(0.12 * sin(s * 0.9), 0.04, -0.12);
 	}
-	else if (part == 3)
+	else if (act == 3)
 	{
-		q = psy_qMul(psy_qAxis(X, 0.05 * sin(ph * 2.0 - 0.7) * walk + 0.02 * sin(t * 1.3)), psy_qAxis(Y, -0.12 + air * 0.1 - 0.05 * run + 0.03 * sin(ph * 2.0) * walk));
+		// A hand above her eyes, against the sun.
+		handR = float3(15.0, 6.0, 44.5 + 0.4 * breath);
+		bendR = float3(0.2, 1.0, -0.2);
+		palmR = psy_qEuler(0.0, -0.9, 0.9);
+		useR = 1.0;
+		headAdd = float3(0.0, -0.08, 0.06);
+		bodyAdd.y = -0.05;
 	}
-	else if (part == 4 || part == 5)
+	else if (act == 4)
 	{
-		float side = part == 4 ? -1.0 : 1.0;
-		q = psy_qMul(psy_qAxis(X, side * (0.1 * sin(ph * 2.0 + 0.5) * walk + 0.05 * sin(t * 1.4) + air * 0.32 - 0.12 * run)), psy_qAxis(Z, side * -0.3 * run));
+		// Brushing off her cape.
+		float a = sin(s * 10.0);
+		handL = float3(15.0, -9.0, 3.0 - 6.0 * a);
+		handR = float3(15.0, 9.0, 3.0 + 6.0 * a);
+		useL = 1.0;
+		useR = 1.0;
+		bodyAdd = float3(0.12 * a, 0.26, 0.0);
+		headAdd = float3(0.0, 0.3, 0.0);
 	}
-	else if (part == 8)
+	else if (act == 5)
 	{
-		q = psy_qMul(psy_qAxis(X, -0.5 + 0.2 * raise), psy_qAxis(Y, -sin(ph) * 0.4 * swing - 0.3 - 0.75 * raise));
+		// Down to the ground for something, and up again.
+		handR = float3(lerp(12.0, 17.0, g), 6.0, lerp(12.0, -2.0, g));
+		useR = 1.0;
+		dip = 1.0;
+		bodyAdd.y = 0.16;
+		headAdd.y = -0.12;
 	}
-	else if (part == 9)
+	else if (act == 6)
 	{
-		q = psy_qMul(psy_qAxis(Z, 0.5 * raise), psy_qAxis(Y, -1.25 - 0.2 * run - 1.0 * raise + 0.08 * chew));
+		// Both hands on a lever.
+		float a = sin(s * 2.6);
+		handL = float3(21.0, -5.0, 15.0 + 7.0 * a);
+		handR = float3(21.0, 5.0, 15.0 + 7.0 * a);
+		useL = 1.0;
+		useR = 1.0;
+		bodyAdd.y = 0.14 - 0.12 * a;
+		headAdd.y = 0.12;
 	}
-	else if (part == 11)
+	else if (act == 7)
 	{
-		q = psy_qMul(psy_qAxis(X, 0.26 + 0.03 * sin(t * 1.3)), psy_qAxis(Y, sin(ph) * 0.6 * swing + 0.04));
+		// Reading in her journal.
+		handL = float3(14.5, -9.5, 13.0);
+		handR = float3(14.5, 9.5, 13.0);
+		useL = 1.0;
+		useR = 1.0;
+		headAdd = float3(0.1 * sin(s * 0.8), 0.34, 0.0);
+		bodyAdd.y = 0.05;
+		bookOpen = 1.0;
+		psy_bookAt = float3(20.0, 0.0, 14.0);
+		bookTurn = psy_qAxis(Y, -0.62);
 	}
-	else if (part == 12)
+	else if (act == 8 || act == 9)
 	{
-		q = psy_qMul(psy_qAxis(X, -0.08), psy_qAxis(Y, -0.3 - 0.2 * walk - 0.55 * run + 0.03 * sin(t * 1.3 + 1.0)));
+		// Holding the journal out, or bringing it back.
+		float out_ = act == 8 ? smoothstep(0.0, 0.6, s) : 1.0 - smoothstep(0.3, 1.0, s);
+		handL = lerp(float3(12.0, -7.0, 12.0), float3(23.0, -7.0, 18.0), out_);
+		handR = lerp(float3(12.0, 7.0, 12.0), float3(23.0, 7.0, 18.0), out_);
+		useL = 1.0;
+		useR = 1.0;
+		bodyAdd.y = 0.16 * out_;
+		headAdd.y = -0.1 * out_;
+		bookShut = 1.0;
+		psy_bookAt = lerp(float3(17.0, 0.0, 13.0), float3(28.0, 0.0, 19.0), out_);
+		bookTurn = psy_qAxis(Y, -0.2);
 	}
-	else if (part == 13)
+	else if (act == 10)
 	{
-		q = psy_qAxis(X, -0.1 + 0.05 * sin(t * 1.3 + 2.0));
+		// Talking with one hand.
+		handR = float3(18.0 + 2.0 * sin(s * 2.1), 12.0 + 4.0 * sin(s * 1.3), 15.0 + 5.0 * sin(s * 2.9));
+		palmR = psy_qEuler(0.3 * sin(s * 2.1), -0.4, -0.5);
+		useR = 1.0;
+		headAdd = float3(0.06 * sin(s * 1.7), 0.05 * sin(s * 3.3), 0.07 * sin(s * 1.2));
 	}
-	else if (part >= 14 && part <= 19)
+	else if (act == 11)
 	{
-		bool left = part <= 16;
-		float legPh = ph + (left ? 0.0 : 3.14159);
-		int joint = left ? part - 14 : part - 17;
-		if (joint == 0)
+		// A start: back, hands up, ears up.
+		handL = float3(13.0, -17.0, 27.0);
+		handR = float3(13.0, 17.0, 27.0);
+		useL = 1.0;
+		useR = 1.0;
+		bodyAdd.y = -0.24;
+		headAdd.y = -0.1;
+		hatAdd = -0.18;
+		ears = 0.5;
+	}
+	else if (act == 12)
+	{
+		// Turning something small in front of her eyes.
+		handL = float3(14.0, -5.0, 19.0);
+		handR = float3(17.0, 3.0, 27.0);
+		palmR = psy_qEuler(1.1 * sin(s * 2.0), -0.5, 0.0);
+		useL = 1.0;
+		useR = 1.0;
+		headAdd = float3(0.08, 0.22, 0.14 * sin(s * 1.4));
+	}
+	else if (act == 13)
+	{
+		// Waving.
+		handR = float3(6.0, 26.0 + 5.0 * sin(s * 9.0), 42.0);
+		bendR = float3(0.0, 1.0, -0.6);
+		useR = 1.0;
+		headAdd.z = -0.1;
+	}
+	else if (act == 14)
+	{
+		// Setting the hat straight.
+		handR = float3(9.0, 20.0, 46.0 + 1.5 * sin(s * 7.0));
+		bendR = float3(0.0, 1.0, -0.2);
+		useR = 1.0;
+		hatAdd = 0.1 * sin(s * 7.0);
+		headAdd.y = 0.06;
+	}
+	else if (act == 15)
+	{
+		handR = float3(29.0, 7.0, 22.0);
+		palmR = psy_qAxis(Y, 0.1);
+		useR = 1.0;
+		headAdd.y = -0.04;
+	}
+	else if (act == 16)
+	{
+		// A shrug.
+		handL = float3(11.0, -25.0, 13.0);
+		handR = float3(11.0, 25.0, 13.0);
+		bendL = float3(-0.3, 0.2, -1.0);
+		bendR = float3(-0.3, -0.2, -1.0);
+		palmL = psy_qEuler(0.0, -1.1, 0.0);
+		palmR = psy_qEuler(0.0, -1.1, 0.0);
+		useL = 1.0;
+		useR = 1.0;
+		headAdd.z = 0.2;
+		dip = -0.05;
+	}
+	else if (act == 17)
+	{
+		// Thinking, a hand at her chin.
+		handL = float3(14.0, 4.0, 13.0);
+		handR = float3(14.0, 4.0, 29.0 + 0.6 * sin(s * 3.0));
+		useL = 1.0;
+		useR = 1.0;
+		headAdd = float3(-0.12, -0.08, -0.12);
+	}
+	useL *= g;
+	useR *= g;
+	bodyAdd = bodyAdd * g;
+	headAdd = headAdd * g;
+	dip *= g;
+	low = max(low, saturate(dip) * 0.85 * free_);
+
+	// ---- hips
+	float side_ = (smoothstep(-0.35, 0.35, sin(t * 0.37)) * 2.0 - 1.0) * idle * free_ * (act == 2 ? 1.0 + g : 1.0);		// which leg she rests on
+	float beat = cos(2.0 * ph - pi2 * duty);		// highest when a foot is under her
+	float bob = go * (1.0 - air) * lerp(0.9, -3.4 - 2.4 * run, jog) * beat;
+	float chair = smoothstep(16.0, 32.0, PoseB.z);
+	psy_hipsAt = float3(26.0 * PoseD.x, 24.0 * PoseD.y + 2.6 * side_, 46.0 - 2.4 * go - 0.8 * jog + bob + idle * 0.5 * breath - 0.8 * abs(side_) - 1.0 * PoseG.y);
+	psy_hipsAt.z -= 23.0 * low + 13.0 * land;
+	psy_hipsAt.x -= 5.0 * low;
+	float bow = 0.04 * go + 0.1 * jog + 0.1 * run + PoseD.x + 0.22 * low + 0.12 * land - 0.1 * PoseE.x * go;
+	float4 stand = psy_qEuler(-0.1 * cos(ph) * go * (1.0 - air), bow, 0.05 * sin(ph) * go - PoseD.y - 0.045 * side_);
+	stand = psy_qMix(stand, still, sit);
+	psy_hipsAt = lerp(psy_hipsAt, float3(-PoseB.w, 0.0, PoseB.z + 5.0) + float3(-30.0, 38.0, 5.0) * lie, max(PoseC.x, PoseC.y));
+	// On her back along the bed: up becomes sideways, forward becomes up.
+	psy_turn[0] = psy_qMul(psy_qAxis(float3(0.57735, 0.57735, 0.57735), -2.0944 * lie), psy_qMix(stand, still, lie));
+
+	// ---- legs
+	for (int k = 0; k < 2; k++)
+	{
+		float side = k == 0 ? -1.0 : 1.0;
+		float own = circle + (k == 0 ? 0.0 : 0.5);
+		float3 way = psy_foot(own - floor(own), speed);
+		float3 at = float3(k == 0 ? 1.5 : -2.5, side * 8.5, 18.0);
+		float tip = 0.0;
+		// The first and the last step lift the foot instead of dragging it.
+		at = lerp(at, float3(way.x, side * lerp(7.0, 5.0, jog), way.y + 5.0 * go * (1.0 - go)), go);
+		tip = way.z * go;
+		float little = PoseG.y * max(0.0, sin(PoseG.x + (k == 0 ? 0.0 : 3.14159)));
+		at.z += 6.0 * little;
+		tip += 0.2 * little;
+		at = lerp(at, k == 0 ? float3(9.0, -9.0, 18.0) : float3(-17.0, 9.0, 24.5), low * (1.0 - go));
+		tip = lerp(tip, k == 0 ? 0.0 : 0.55, low * (1.0 - go));
+		// Both feet follow the ground, which may rise to any side.
+		float planted = 1.0 - air;
+		at.z += (PoseE.x * at.x + PoseE.y * at.y) * planted;
+		float splay = side * 0.2 * (1.0 - go) * free_;
+		float3 flown = k == 0 ? lerp(float3(11.0, -7.0, 36.0), float3(6.0, -8.5, 22.0), drop) : lerp(float3(-9.0, 7.0, 25.0), float3(-5.0, 8.5, 24.0), drop);
+		at = lerp(at, flown + float3(0.0, 0.0, 0.0), air);
+		tip = lerp(tip, k == 0 ? lerp(0.35, -0.05, drop) : lerp(0.95, 0.4, drop), air);
+		// Sitting: on a chair the feet hang or stand in front of it, on the ground her knees are up.
+		float3 seat = float3(psy_hipsAt.x + lerp(21.0, 17.0, chair), side * lerp(10.0, 8.5, chair), max(18.0, psy_hipsAt.z - 15.0 + 1.2 * sin(t * 1.6 + side) * chair));
+		at = lerp(at, seat, sit);
+		tip = lerp(tip, 0.12 * chair, sit);
+		float4 boot = psy_qMul(psy_qMul(psy_qAxis(X, PoseE.y * planted * (1.0 - sit)), psy_qAxis(Y, tip - PoseE.x * planted * (1.0 - sit))), psy_qAxis(Z, splay));
+		float4 back = psy_qBack(psy_turn[0]);
+		float3 local = psy_qRot(back, at - psy_hipsAt) - float3(0.0, side * 7.5, -1.0);
+		local = lerp(local, k == 0 ? float3(8.0, -2.0, -23.0) : float3(1.0, 1.5, -26.6), lie);
+		psy_leg(k == 0 ? 14 : 17, side, local, psy_qMix(psy_qMul(back, boot), psy_qAxis(Y, 0.12), lie));
+	}
+
+	// ---- body, head, hat and ears
+	float bodyBow = 0.03 * breath * idle + 0.06 * run - 0.2 * up + 0.12 * sit * (1.0 - up) + 0.28 * low + 0.2 * land - 0.1 * air * (1.0 - drop) + 0.12 * air * drop;
+	psy_turn[1] = psy_qEuler(0.16 * cos(ph) * go * (1.0 - air) + (bodyAdd.x + 0.22 * PoseD.z) * (1.0 - lie), lerp(bodyBow + bodyAdd.y, 0.02 * breath, lie), (0.06 * side_ - 0.03 * sin(ph) * go + bodyAdd.z) * (1.0 - lie));
+	float level = -0.75 * (bow + 0.06 * run + 0.2 * land) * (1.0 - sit);		// she keeps her eyes on the way
+	float4 look = psy_qEuler(0.78 * PoseD.z + headAdd.x + 0.03 * sin(t * 0.8) * idle, level + PoseD.w - 0.03 + 0.1 * raise + 0.05 * chew - 0.1 * PoseB.y * idle + headAdd.y + 0.1 * sit * (1.0 - up) - 0.3 * up + 0.1 * low,
+		headAdd.z + 0.05 * sin(t * 0.9) * idle + 0.04 * sin(ph + 0.6) * go - 0.35 * PoseD.y);
+	psy_turn[2] = psy_qMix(look, psy_qEuler(0.16 + 0.03 * breath, -0.12, 0.0), lie);
+	psy_turn[3] = psy_qMul(psy_qAxis(X, 0.03 * sin(ph - 0.7) * go + 0.02 * sin(t * 1.3)), psy_qAxis(Y, -0.12 + 0.1 * air * (1.0 - 2.0 * drop) - 0.05 * run - 0.5 * PoseD.x + 0.035 * sin(ph * 2.0) * go + 0.16 * land + hatAdd * g + 0.62 * lie));
+	for (int e = 4; e < 6; e++)
+	{
+		float side = e == 4 ? -1.0 : 1.0;
+		psy_turn[e] = psy_qMul(psy_qAxis(X, side * (0.1 * sin(ph * 2.0 + 0.5) * go + 0.05 * sin(t * 1.4) + air * lerp(-0.2, 0.42, drop) - 0.12 * run - 0.35 * land + ears * g)), psy_qAxis(Z, side * -0.3 * run));
+	}
+
+	// ---- arms: hanging and swinging, then resting, then the gesture
+	float swing = cos(ph) * go * (0.3 + 0.28 * jog + 0.3 * run) * (1.0 - air);
+	float elbowBend = -0.28 - 0.1 * go - 0.55 * jog - 0.6 * run - 0.03 * breath * idle;
+	float holds = max(raise, smoothstep(0.02, 0.06, PoseB.y));		// the left hand has a mushroom in it
+	for (int m = 0; m < 2; m++)
+	{
+		int first = m == 0 ? 8 : 11;
+		float side = m == 0 ? -1.0 : 1.0;
+		float out2 = 0.2 + 0.03 * breath * idle + 0.1 * jog + 0.55 * land + air * lerp(0.55, 1.05, drop) + 0.7 * abs(PoseD.y) + 0.06 * PoseG.y;
+		float4 a = psy_qMul(psy_qAxis(X, side * out2), psy_qAxis(Y, (m == 0 ? swing : -swing) + 0.1 * jog + 0.03 - 0.35 * land - 0.3 * air * (1.0 - drop)));
+		float4 b = psy_qMul(psy_qAxis(X, side * -0.08), psy_qAxis(Y, elbowBend - 0.25 * air - 0.3 * land));
+		float4 c = psy_qAxis(X, side * -0.08);
+		if (m == 0)
 		{
-			float a = lerp(-sin(legPh) * (0.55 + 0.32 * run) * walk, left ? -0.75 : 0.25, air);
-			q = psy_qMul(psy_qAxis(X, left ? 0.05 : -0.05), psy_qAxis(Y, a));
+			a = psy_qMix(a, psy_qMul(psy_qAxis(X, -0.5 + 0.2 * raise), psy_qAxis(Y, 0.4 * swing - 0.3 - 0.75 * raise)), holds);
+			b = psy_qMix(b, psy_qMul(psy_qAxis(Z, 0.5 * raise), psy_qAxis(Y, -1.25 - 0.2 * run - 1.0 * raise + 0.08 * chew)), holds);
+			c = psy_qMix(c, still, holds);
 		}
-		else if (joint == 1)
-		{
-			q = psy_qAxis(Y, lerp(max(0.0, cos(legPh)) * (0.75 + 0.75 * run) * walk, left ? 0.95 : 0.5, air));
-		}
-		else
-		{
-			q = psy_qAxis(Y, sin(legPh) * 0.42 * walk - max(0.0, cos(legPh)) * walk * 0.55 + air * 0.35);
-		}
+		// Hands in her lap, along the bed, on her knees, or stretched up high.
+		float4 lap = psy_qMul(psy_qAxis(X, side * 0.12), psy_qAxis(Y, lerp(-0.75, -0.42, chair)));
+		float4 bed = psy_qMul(psy_qAxis(X, side * 0.32), psy_qAxis(Y, m == 0 ? -0.35 : 0.1));
+		float4 high = psy_qMul(psy_qAxis(X, side * (-0.55 - 0.05 * sin(t * 2.0))), psy_qAxis(Y, -2.85));
+		float4 knees = psy_qMul(psy_qAxis(X, side * -0.08), psy_qAxis(Y, -0.95));
+		psy_turn[first] = psy_qMix(psy_qMix(psy_qMix(psy_qMix(a, lap, sit * (1.0 - raise)), bed, lie), knees, low * (1.0 - raise)), high, up);
+		float4 lap2 = psy_qMul(psy_qAxis(Z, side * -0.35), psy_qAxis(Y, -0.85));
+		float4 bed2 = m == 0 ? psy_qMul(psy_qAxis(Z, 0.9), psy_qAxis(Y, -1.35)) : psy_qAxis(Y, -0.25);
+		psy_turn[first + 1] = psy_qMix(psy_qMix(psy_qMix(psy_qMix(b, lap2, sit * (1.0 - raise)), bed2, lie), psy_qAxis(Y, -0.45), low * (1.0 - raise)), psy_qAxis(Y, -0.18), up);
+		psy_turn[first + 2] = psy_qMix(c, still, max(max(sit, lie), max(up, low)));
 	}
-	else if (part == 20 || part == 21)
-	{
-		q = psy_qAxis(Y, 1.55 + 1.1 * raise);
-	}
-	return psy_rest(part, q, t, PoseC);
+	psy_arm(8, -1.0, handL, bendL, palmL, useL * (1.0 - raise));
+	psy_arm(11, 1.0, handR, bendR, palmR, useR);
+
+	// ---- what she holds
+	psy_turn[20] = psy_qAxis(Y, 1.55 + 1.1 * raise);
+	psy_turn[21] = psy_turn[20];
+	psy_turn[22] = bookTurn;
+	psy_turn[23] = bookTurn;
+	float whole = PoseB.x >= 0.0 && PoseB.x < 0.42 ? 1.0 : 0.0;
+	float bitten = (PoseB.x >= 0.42 || (PoseB.x < 0.0 && PoseB.y > 0.02)) && useL < 0.25 && sit < 0.3 ? 1.0 : 0.0;
+	psy_seen = float4(whole, bitten, bookOpen * smoothstep(0.35, 0.6, g), bookShut * smoothstep(0.35, 0.6, g));
 }
 
-float3 psy_partPlace(int part, float4 PoseA, float4 PoseB, float4 PoseC)
+float3 psy_partPlace(int part)
 {
-	float3 p = psy_pivot(part);
-	if (part == 0)
-	{
-		float walk = saturate(PoseA.y / 230.0);
-		p.z += abs(sin(PoseA.z)) * 3.4 * walk - 1.4 * walk + (1.0 - walk) * 0.7 * sin(PoseA.x * 1.9) - PoseA.w;
-		p.z -= 25.0 * PoseC.w;
-		float down = max(PoseC.x, PoseC.y);
-		p = lerp(p, float3(-PoseB.w, 0.0, PoseB.z + 5.0) + float3(-30.0, 38.0, 5.0) * PoseC.x, down);
-	}
-	return p;
+	return part == 0 ? psy_hipsAt : (part >= 22 ? psy_bookAt : psy_pivot(part));
 }
 
-float3 psy_partSize(int part, float4 PoseA, float4 PoseB, float4 PoseC)
+float3 psy_partSize(int part, float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseE)
 {
-	float walk = saturate(PoseA.y / 230.0);
-	float run = saturate((PoseA.y - 280.0) / 260.0);
+	float run = saturate((PoseA.y - 340.0) / 200.0);
+	float idle = 1.0 - smoothstep(4.0, 75.0, PoseA.y);
 	float3 s = float3(1.0, 1.0, 1.0);
 	if (part == 1)
 	{
-		s = float3(1.0 + 0.06 * run, 1.0, lerp(1.0 - 0.015 * sin(PoseA.x * 1.9) * (1.0 - walk), 0.9, PoseA.w));
+		float squash = 0.1 * PoseE.z * (1.0 - PoseA.w);
+		s = float3(1.0 + 0.05 * run + 0.6 * squash, 1.0 + 0.6 * squash, (1.0 - 0.015 * sin(PoseA.x * 1.7) * idle) * (1.0 - squash) + 0.04 * PoseA.w * (1.0 - PoseE.z));
 	}
 	else if (part == 6 || part == 7)
 	{
 		s.z = frac(PoseA.x * 0.31) > 0.95 || PoseC.x > 0.45 || (PoseC.z > 0.35 && PoseC.z < 0.98) ? 0.12 : 1.0 + 0.1 * PoseB.y;
 	}
-	else if (part == 20)
+	else if (part >= 20)
 	{
-		float whole = PoseB.x >= 0.0 && PoseB.x < 0.42 ? 1.0 : 0.001;
-		s = float3(whole, whole, whole);
-	}
-	else if (part == 21)
-	{
-		float bitten = PoseB.x >= 0.42 || (PoseB.x < 0.0 && PoseB.y > 0.02) ? 1.0 : 0.001;
-		s = float3(bitten, bitten, bitten);
+		float there = part == 20 ? psy_seen.x : (part == 21 ? psy_seen.y : (part == 22 ? psy_seen.z : psy_seen.w));
+		s = s * max(0.001, there);
 	}
 	return s;
 }
 
 // A point of one part, seen from the ground under her feet.
-float3 psy_chain(int part, float3 p, float4 PoseA, float4 PoseB, float4 PoseC)
+float3 psy_witchPoint(int part, float3 p, float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseE)
 {
-	float3 q = p;
+	float3 q = p * psy_partSize(part, PoseA, PoseB, PoseC, PoseE);
 	int at = part;
 	for (int i = 0; i < 6; i++)
 	{
 		if (at >= 0)
 		{
-			q = psy_qRot(psy_partTurn(at, PoseA, PoseB, PoseC), q) + psy_partPlace(at, PoseA, PoseB, PoseC);
+			q = psy_qRot(psy_turn[at], q) + psy_partPlace(at);
 			at = psy_parent(at);
 		}
 	}
-	return q;
+	return q + float3(0.0, 0.0, psy_high);
 }
 
-float3 psy_chainNormal(int part, float3 n, float4 PoseA, float4 PoseB, float4 PoseC)
+float3 psy_witchNormal(int part, float3 n)
 {
 	float3 q = n;
 	int at = part;
@@ -256,36 +528,9 @@ float3 psy_chainNormal(int part, float3 n, float4 PoseA, float4 PoseB, float4 Po
 	{
 		if (at >= 0)
 		{
-			q = psy_qRot(psy_partTurn(at, PoseA, PoseB, PoseC), q);
+			q = psy_qRot(psy_turn[at], q);
 			at = psy_parent(at);
 		}
 	}
 	return q;
-}
-
-// Keeps the lower boot exactly on the ground, whatever the legs do.
-float psy_plant(float4 PoseA, float4 PoseB, float4 PoseC)
-{
-	float low = 1000.0;
-	for (int i = 0; i < 8; i++)
-	{
-		int boot = i < 4 ? 16 : 19;
-		int corner = i < 4 ? i : i - 4;
-		float3 c = float3(corner < 2 ? -9.6 : 27.0, corner == 0 || corner == 2 ? 9.0 : -9.0, -18.0);
-		low = min(low, psy_chain(boot, c, PoseA, PoseB, PoseC).z);
-	}
-	return clamp(-low, -14.0 - 10.0 * PoseC.w, 14.0 + 10.0 * PoseC.w) * (1.0 - PoseA.w) * (1.0 - max(PoseC.x, PoseC.y));
-}
-
-float3 psy_witchPoint(int part, float3 p, float4 PoseA, float4 PoseB, float4 PoseC)
-{
-	float3 q = p * psy_partSize(part, PoseA, PoseB, PoseC);
-	q = psy_chain(part, q, PoseA, PoseB, PoseC);
-	q.z += psy_plant(PoseA, PoseB, PoseC);
-	return q;
-}
-
-float3 psy_witchNormal(int part, float3 n, float4 PoseA, float4 PoseB, float4 PoseC)
-{
-	return psy_chainNormal(part, n, PoseA, PoseB, PoseC);
 }

@@ -138,7 +138,7 @@ w = fresh()
 start(w)
 s, store = w.setup, w.store
 finished = sorted(a["label"] for a in w.level.saved[0])
-for path in [p for p in store if "M_PsycheWanderer" in p or "SM_WitchBare" in p]:
+for path in [p for p in store if "M_PsycheWanderer" in p or "SM_WitchReader" in p]:
     del store[path]
     w.disk.discard(path)
 for folder, kind, names in ((s.MODELS, "StaticMesh", ("SM_Witch", "SM_WitchInk")), (s.MATERIALS, "Material", tuple(s.OLD_LOOKS))):
@@ -168,6 +168,16 @@ assert sum(a["label"].startswith("Mushroom") for a in w.level.actors) == 1
 for bp in bodies:
     looks = [(p.get_editor_property("static_mesh").get_name(), p.get_editor_property("override_materials")[0].get_name()) for p in bp.parts if isinstance(p, w.unreal.StaticMeshComponent)]
     assert looks == list(s.LOOKS.values()), looks
+# The version after it had a model without the journal, with the same materials.
+store[s.MODELS + "/SM_WitchBare"] = fake_unreal.Obj("StaticMesh", "SM_WitchBare")
+w.disk.add(s.MODELS + "/SM_WitchBare")
+for part in [p for p in bodies[1].parts if isinstance(p, w.unreal.StaticMeshComponent)]:
+    part.set_editor_property("static_mesh", store[s.MODELS + "/SM_WitchBare"])
+os.remove(s.STAMP)
+w.crash_and_restart()
+start(w)
+looks = [(p.get_editor_property("static_mesh").get_name(), p.get_editor_property("override_materials")[0].get_name()) for p in bodies[1].parts if isinstance(p, w.unreal.StaticMeshComponent)]
+assert looks == list(s.LOOKS.values()) and not problems(w), looks
 assert len(w.unreal.BlueprintEditorLibrary.nodes) == drawn and open(saved).read() == "what the player has done"
 
 # ---- the editor opened another level: the map is opened first, and never again if that crashed

@@ -22,8 +22,10 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 
 | | Keyboard and mouse | Gamepad |
 |---|---|---|
-| Walk, look | WASD, mouse | Left stick, right stick |
-| Run | Left Shift | Click left stick |
+| Move, look | WASD, mouse | Left stick, right stick |
+| Run | Hold Left Shift | Right trigger, or click left stick |
+| Stroll, and back to the normal pace | Left Ctrl | Push the stick less |
+| Look at something closely | Hold the right mouse button | Left trigger |
 | Jump | Space | A |
 | Use what is in front of you: door, stove, chairs, bed, books, windows, a mushroom | E | X |
 | At a mushroom: document, consume, leave | E, F, Q | X, Y, B |
@@ -31,12 +33,15 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 | Turn its pages | Mouse wheel, A and D | Bumpers |
 | Go to a part of it | Click a cloth mark, or 1 to 5 | D-pad up and down |
 | Look closer at a page | Click it, click again to go back | A, with the left stick as pointer |
+| Step back from something, close the journal | Q or Escape | B |
 | Get up at once in the opening | Space | A |
 | Wake up at home again | R | Menu |
 
-The game starts black, with birds. She wakes up in bed, sits, stretches and stands, and then she is yours. The journal lies on the desk under the window. Outside, a trail leads from the porch around the big log to a post at the fork, over the plank bridge and to a fallen tree, about 40 seconds without a stop. What grows there can be written down, eaten or left alone. After a bite the transformation takes 20 seconds and you can keep walking the whole time.
+The game starts black, with birds. She wakes up in bed, sits, stretches and stands, and then she is yours. The journal lies on the desk under the window. Outside, a trail leads from the porch around the big log to a post at the fork, over the plank bridge and to a fallen tree, about half a minute without a stop, or a minute at a stroll. What grows there can be written down, eaten or left alone. After a bite the transformation takes 20 seconds and you can keep walking the whole time.
 
 **What is remembered:** that she got up and took the journal, the landmarks on its map, what you did with the mushroom, its entries, the shelf at home. It is saved on its own each time something changes, in `Saved/SaveGames/PsychedExplorer.sav`, or in `Saved/PsycheProgress.json` if the editor script had to do it. Setting the project up again never touches either. For trying things out: **Ctrl+End** completes the mushroom's dimension, so that the journal tells the rest, and **Ctrl+Delete** forgets everything and starts from the opening.
+
+**Escape** stops Play when you play in the Unreal editor, before the game hears of it. There, use **Q** or **J**. In a packaged game Escape closes what is open.
 
 ### If something goes wrong
 
@@ -51,7 +56,9 @@ The game starts black, with birds. She wakes up in bed, sits, stretches and stan
 
 | What | Where |
 |---|---|
-| Walking speed, jump, camera | `BP_Witch_...`, in its components. The one that `BP_ForestGameMode` starts the game with is the one in use |
+| Walking speeds, turning, jump, camera | The numbers at the top of `Content/Python/psyche_body.py`. The setup then makes a new `BP_Witch_...` the next time the project opens |
+| What her poses look like | `SourceArt/Shaders/PsycheRig.hlsl`. When a gesture happens and how long it takes is in `psyche_body.py` |
+| What she glances at | Actors with the tag **Curious** |
 | What she does each frame, and the Timeline | Event graph of `BP_Witch_...`. It is drawn from `Content/Python/psyche_logic.py`, which is easier to read |
 | Life at home, the journal, the first mushroom, saving | Event graph of `BP_Home_...`. It is drawn from `Content/Python/psyche_home.py`, which is easier to read |
 | A thing that can be used | The actors in **Home/Things** and the cameras in **Home/Cameras** can be moved. A new `BP_InteractiveObject` needs the tags `Interactable` and what it is, such as `Board` |
@@ -73,7 +80,7 @@ To rebuild, close Unreal, delete the folder `Content/MushroomForest` and open th
 
 - **One world, three shapes.** Every vertex carries its place in the forest, at the half-way point and in the other dimension. The materials blend between them with World Position Offset, so nothing is loaded, swapped or teleported.
 - **Ground you can trust.** Walking uses the resting ground the whole time. The witch and the camera ride on the ground as it is drawn.
-- **A puppet, not a skeleton.** The witch's poses are worked out in her material, twelve drawings a second. Her shadow is the same model laid on the ground, which is why it can start to do things she does not. The creatures work the same way.
+- **A puppet, not a skeleton.** The witch's poses are worked out in her material: the feet stay on the spot they step on, follow slopes, and the hands reach for places. There are no animation files. Her shadow is the same model laid on the ground, which is why it can start to do things she does not. The creatures work the same way.
 - **Painted light.** Materials are unlit and do their own three tones, hatching and outlines. The tree shadows are a painted map, which is why they can wander away from their trees.
 - **`MPC_Transformation`** holds the strength of every effect. `BP_Witch_...` writes to it each frame. **`MPC_Home`** does the same for the home and the journal, and every further part of the game has one, too.
 - **A house without lamps.** The cabin's light was worked out beforehand by a small path tracer (`Tools/home/bake.cpp`) and lies on a sheet: sun, fire and sky apart, so the fire can flicker and leaves can move in front of the sun.

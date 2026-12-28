@@ -23,6 +23,7 @@ import traceback
 
 import unreal
 
+import psyche_body
 import psyche_files
 import psyche_home
 import psyche_logic
@@ -500,11 +501,14 @@ def make_world_materials(mpc, look):
     return world, outline, water
 
 
+POSES = ["Pose" + c for c in "ABCDEFG"]        # what PsycheRig.hlsl poses her from
+
+
 def witch_offset(g, hull):
     """Her pose, worked out in her own space, turned the way she faces and lifted with the drawn ground."""
     posed = g.custom("Witch pose", shader("WitchOffset.hlsl", rig=True), {
         "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal), "UV1": g.uv(1),
-        "HullWidth": g.scalar("HullWidth", hull), "CamRel": g.camera_relative(False), **g.values("PoseA", "PoseB", "PoseC")})
+        "HullWidth": g.scalar("HullWidth", hull), "CamRel": g.camera_relative(False), **g.values(*POSES)})
     return g.custom("Rides the ground", "return float3(Move.x, Move.y, Move.z + Lift);", {"Move": g.to_world(posed), "Lift": g.mpc_value("Lift")}, 4)
 
 
@@ -552,7 +556,7 @@ def make_figure_materials(mpc, look):
                                                                          "WitchShadowColor.hlsl"))
     if g:
         pos = g.simple(unreal.MaterialExpressionPreSkinnedPosition)
-        posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values("PoseA", "PoseB", "PoseC", "ShadowDrift", "Clock")})
+        posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values(*POSES, "ShadowDrift", "Clock")})
         rest = g.to_world(pos)
         offset = g.custom("Lay it on the ground", shader("WitchShadowPlace.hlsl"), {
             "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values("ShadowDrift", "Clock", "ShadowDir", "GroundInfo", "Undulate", "PlayerPos", "CameraPos")}, 4)
@@ -781,7 +785,7 @@ def template_of(handle, bp):
 
 
 # Part of the witch -> its model and its material. Both get new names when they change, and dress() brings them to a witch that is already there.
-LOOKS = {"Witch": ("SM_WitchBare", "M_PsycheWanderer"), "WitchInk": ("SM_WitchBareInk", "M_PsycheWandererInk"), "WitchShadow": ("SM_WitchBare", "M_PsycheWandererShadow")}
+LOOKS = {"Witch": ("SM_WitchReader", "M_PsycheWanderer"), "WitchInk": ("SM_WitchReaderInk", "M_PsycheWandererInk"), "WitchShadow": ("SM_WitchReader", "M_PsycheWandererShadow")}
 OLD_LOOKS = {"M_PsycheExplorer": "Witch", "M_PsycheExplorerInk": "WitchInk", "M_PsycheExplorerShadow": "WitchShadow"}
 
 
@@ -799,16 +803,18 @@ def parts_of(bp):
 
 
 def dress(bp, name):
-    """A witch from version 5 still holds cards. Her nodes stay as they are, she only gets the new models."""
+    """A witch from an earlier version has an earlier model. Her nodes stay as they are, she only gets the new one."""
+    names = {**OLD_LOOKS, **{material: n for n, (_, material) in LOOKS.items()}}
     changed = 0
     for part in parts_of(bp):
         if isinstance(part, unreal.StaticMeshComponent):
             worn = [m.get_name() for m in part.get_editor_property("override_materials") if m]
-            if worn and worn[0] in OLD_LOOKS:
-                put_on(part, OLD_LOOKS[worn[0]])
+            model = part.get_editor_property("static_mesh")
+            if worn and worn[0] in names and (worn[0] in OLD_LOOKS or not model or model.get_name() != LOOKS[names[worn[0]]][0]):
+                put_on(part, names[worn[0]])
                 changed += 1
     if changed:
-        note(unreal.BlueprintEditorLibrary.compile_blueprint(bp), "%s puts her cards away" % name)
+        note(unreal.BlueprintEditorLibrary.compile_blueprint(bp), "%s has her new model" % name)
         keep(bp)
 
 
@@ -823,11 +829,11 @@ def build_witch(bp):
     if root is None:
         raise RuntimeError("the Character has no capsule")
     boom_handle, boom = add_component(bp, unreal.SpringArmComponent, "Boom", root)
-    for key, value in {"relative_location": unreal.Vector(0, 0, psyche_logic.CAMERA - psyche_logic.FEET), "target_arm_length": 340.0, "use_pawn_control_rotation": True,
-                       "enable_camera_lag": True, "camera_lag_speed": 12.0, "probe_size": 14.0}.items():
+    for key, value in {"relative_location": unreal.Vector(0, 0, psyche_logic.CAMERA - psyche_logic.FEET), "target_arm_length": psyche_body.ARM, "use_pawn_control_rotation": True,
+                       "enable_camera_lag": True, "camera_lag_speed": 14.0, "camera_lag_max_distance": 60.0, "probe_size": 14.0, "do_collision_test": False}.items():
         boom.set_editor_property(key, value)
     _, camera = add_component(bp, unreal.CameraComponent, "Camera", boom_handle)
-    camera.set_editor_property("field_of_view", 80.0)
+    camera.set_editor_property("field_of_view", psyche_body.VIEW)
     for name in LOOKS:
         _, part = add_component(bp, unreal.StaticMeshComponent, name, root)
         put_on(part, name)
@@ -845,23 +851,39 @@ def tune_witch(bp):
     capsule.set_editor_property("capsule_radius", 26.0)
     body.set_editor_property("use_controller_rotation_yaw", False)
     move = body.get_editor_property("character_movement")
-    for key, value in {"orient_rotation_to_movement": True, "rotation_rate": unreal.Rotator(roll=0, pitch=0, yaw=520), "max_walk_speed": 520.0, "max_acceleration": 1500.0,
-                       "braking_deceleration_walking": 1600.0, "jump_z_velocity": 430.0, "air_control": 0.35, "max_step_height": 38.0}.items():
-        move.set_editor_property(key, value)
+    for key, value in {**psyche_body.MOVEMENT, "rotation_rate": unreal.Rotator(roll=0, pitch=0, yaw=psyche_body.TURNS)}.items():
+        try:
+            move.set_editor_property(key, value)
+        except Exception as problem:
+            note(False, "her movement goes without %s: %s" % (key, problem))
     move.set_walkable_floor_angle(52.0)
+
+
+def arm_minds_walls(bp):
+    """If the camera cannot be moved from her nodes, Unreal's own camera arm has to keep it out of the ground."""
+    for part in parts_of(bp):
+        if isinstance(part, unreal.SpringArmComponent):
+            part.set_editor_property("do_collision_test", True)
 
 
 def make_simple_witch():
     """The witch with her camera and her size, but without a single node. Nothing here can go wrong in a graph."""
     bp, new = new_blueprint(SIMPLE_WITCH, unreal.Character)
-    if not new:
-        dress(bp, SIMPLE_WITCH)
-    else:
+    mark = psyche_parts.digest(inspect.getsource(tune_witch), inspect.getsourcefile(psyche_body))
+    if new:
         build_witch(bp)
         unreal.BlueprintEditorLibrary.compile_blueprint(bp)
-        tune_witch(bp)
-        keep(bp)
-        note(True, "made " + SIMPLE_WITCH)
+    else:
+        dress(bp, SIMPLE_WITCH)
+        if made_from.get(SIMPLE_WITCH) == mark:
+            return
+        for part in parts_of(bp):
+            if isinstance(part, unreal.SpringArmComponent):
+                part.set_editor_property("do_collision_test", False)
+    tune_witch(bp)
+    keep(bp)
+    remember(SIMPLE_WITCH, mark)
+    note(True, ("made " if new else "tuned ") + SIMPLE_WITCH)
 
 
 def make_witch():
@@ -876,6 +898,8 @@ def make_witch():
         unreal.BlueprintEditorLibrary.compile_blueprint(bp)
         nodes, skipped = psyche_blueprint.draw(bp, asset_paths(), INFO)
         tune_witch(bp)
+        if any(text.startswith("the moving camera") for text in skipped):
+            arm_minds_walls(bp)
         psyche_blueprint.compile_it(bp)
         keep(bp)
         note(True, "made %s with its Timeline and %d nodes" % (WITCH, nodes))
@@ -1131,6 +1155,15 @@ def put_what_is_missing():
     if "PlayerStart" in kinds:
         attempt("Moving the start to the bed", move_start)
     placed += psyche_home_setup.put_what_is_missing(labels)
+    # Unseen points for her to glance at. The creatures of the other dimension count only there.
+    glances = {"Curious" + n: ("Curious", at) for n, at in psyche_body.THINGS.items()}
+    for k, w in enumerate(INFO["watchers"]):
+        x, y, z = w["at"]
+        glances["CuriousWatcher%02d" % k] = ("CuriousThere", (x, y, z + w["other"] + INFO["heads"][w["kind"]][2]))
+    for label, (tag, at) in glances.items():
+        if label not in labels:
+            attempt("Placing " + label, lambda label=label, tag=tag, at=at: psyche_home_setup.tagged(put(unreal.TargetPoint, label, "Unseen", *at), tag))
+            placed += 1
     for part in PARTS:
         if exists(blueprint_of(part)) and "Part" + part.NAME not in labels:
             attempt("Placing the part " + part.NAME, lambda: put(class_of(blueprint_of(part)), "Part" + part.NAME, "Parts"))
@@ -1179,7 +1212,7 @@ def map_exists():
 
 
 def assets_exist():
-    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWandererShadow", MATERIALS + "/MPC_Home", MATERIALS + "/M_PsycheJournal", MODELS + "/SM_HomeRoom", MODELS + "/SM_Journal", MODELS + "/SM_WitchBare", MODELS + "/SM_CollisionSolidb",
+    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWandererShadow", MATERIALS + "/MPC_Home", MATERIALS + "/M_PsycheJournal", MODELS + "/SM_HomeRoom", MODELS + "/SM_Journal", MODELS + "/SM_WitchReader", MODELS + "/SM_CollisionSolidb",
               BLUEPRINTS + "/" + SIMPLE_WITCH, BLUEPRINTS + "/" + RULES, *(MATERIALS + "/" + title for title, _, _ in collections())]
     return all(EAL.does_asset_exist(p) for p in needed)
 

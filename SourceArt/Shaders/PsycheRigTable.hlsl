@@ -29,7 +29,7 @@ int psy_parent(int part)
 {
 	if (part == 0) { return -1; }
 	if (part == 1 || part == 14 || part == 17) { return 0; }
-	if (part == 2 || part == 8 || part == 11) { return 1; }
+	if (part == 2 || part == 8 || part == 11 || part == 22 || part == 23) { return 1; }
 	if (part == 3 || part == 4 || part == 5 || part == 6 || part == 7) { return 2; }
 	if (part == 9) { return 8; }
 	if (part == 10) { return 9; }

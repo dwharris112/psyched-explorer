@@ -102,7 +102,7 @@ namespace psy
 		V3 sunDir;						// towards the sun
 
 		/**
-		 * Lays a flat puppet shadow (see castShadow) on the ground as a dark piece of that same ground.
+		 * Lays a flat puppet shadow on the ground as a dark piece of that same ground.
 		 * Feet above the ground make the shadow slide away along the light, as in a jump.
 		 */
 		void shadowPatch(const std::vector<V3>& Flat, const std::vector<uint32_t>& Tris, const V3& Feet, float Yaw, Mesh& Out) const;

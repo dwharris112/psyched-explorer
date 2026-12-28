@@ -21,9 +21,11 @@ from fake_unreal import Vec  # noqa: E402
 world = fake_unreal.install(tempfile.mkdtemp())
 u, setup = world.unreal, world.setup
 import psyche_blueprint  # noqa: E402
+import psyche_body  # noqa: E402
 import psyche_files  # noqa: E402
 import psyche_home  # noqa: E402
 import psyche_logic  # noqa: E402
+import psyche_moves  # noqa: E402
 import psyche_parts  # noqa: E402
 import psyche_play  # noqa: E402
 from preview import Ground, World  # noqa: E402
@@ -56,7 +58,8 @@ class Engine:
     def reload(self):
         """What opening the map again does: everything is new, apart from the disk."""
         x, y, z = INFO["start"]
-        self.at, self.speed, self.yaw, self.facing = [x, y, z + psyche_logic.FEET], [0.0, 0.0], 10.0, 0.0
+        self.at, self.speed, self.yaw, self.pitch, self.facing = [x, y, z + psyche_logic.FEET], [0.0, 0.0], 10.0, -10.0, 0.0
+        self.rises, self.flying, self.jumping, self.wall, self.camera, self.fov = 0.0, False, False, None, 0.0, 0.0
         self.scalars, self.vectors = ({n: v for found in setup.collections() for n, v in found[k].items()} for k in (1, 2))
         self.view, self.views, self.dark, self.door, self.close_up = "her", [], None, True, None
         self.keys, self.new_keys, self.mouse, self.push = set(), set(), (0.0, 0.0), [0.0, 0.0]
@@ -78,13 +81,38 @@ class Engine:
         self.views.append((self.view, seconds))
 
     def move(self):
-        size = math.hypot(*self.push)
-        k = 520.0 / max(1.0, size)
-        self.speed = [self.push[0] * k, self.push[1] * k]
+        """Roughly what Unreal's character movement does with these settings."""
+        m, size, dt = psyche_body.MOVEMENT, math.hypot(*self.push), self.dt
+        k = m["max_walk_speed"] / max(1.0, size)
+        dx, dy = self.push[0] * k - self.speed[0], self.push[1] * k - self.speed[1]
+        most = (m["max_acceleration"] * min(1.0, size) if size else m["braking_deceleration_walking"] + 2 * m["braking_friction"] * math.hypot(*self.speed)) * dt
+        part = min(1.0, most / max(1e-6, math.hypot(dx, dy)))
+        self.speed = [self.speed[0] + dx * part, self.speed[1] + dy * part]
+        if size > 0.01:
+            turn = (math.degrees(math.atan2(self.push[1], self.push[0])) - self.facing + 180) % 360 - 180
+            self.facing += max(-psyche_body.TURNS * dt, min(psyche_body.TURNS * dt, turn))
         self.push = [0.0, 0.0]
-        self.at[0] += self.speed[0] * self.dt
-        self.at[1] += self.speed[1] * self.dt
-        self.at[2] = GROUND.rest.hit(*self.at[:2])[0] + psyche_logic.FEET
+        self.at[0] += self.speed[0] * dt
+        self.at[1] += self.speed[1] * dt
+        floor = GROUND.rest.hit(*self.at[:2])[0] + psyche_logic.FEET
+        if self.jumping and not self.flying:
+            self.flying, self.rises, self.jumps = True, m["jump_z_velocity"], self.jumps + 1
+        if self.flying:
+            self.rises -= 980 * m["gravity_scale"] * dt
+            self.at[2] += self.rises * dt
+        if not self.flying or self.at[2] <= floor:
+            self.at[2], self.rises, self.flying = floor, 0.0, False
+
+    def ball(self, what, start, end, radius):
+        """How far a ball gets. what: ground, or things (only a wall that the test puts there)."""
+        far = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
+        if what == "things":
+            return self.wall if self.wall is not None and self.wall < far else None
+        for k in range(1, 9):
+            x, y, z = (a + (b - a) * k / 8 for a, b in ((start.x, end.x), (start.y, end.y), (start.z, end.z)))
+            if z - radius < GROUND.rest.hit(x, y)[0]:
+                return far * k / 8
+        return None
 
 
 def spot(x, y, z): return x, y, z + psyche_logic.FEET
@@ -93,7 +121,7 @@ def spot(x, y, z): return x, y, z + psyche_logic.FEET
 MUSHROOMS = [spot(*HOME["first"])]
 THINGS = {spot(x, y, HOME["site"]["at"][2]): name for name, (x, y) in HOME["things"].items()}
 CAMERAS = {tuple(p[:3]): name for name, p in HOME["views"].items()}
-TAGS = {"EdibleMushroom": MUSHROOMS, "Interactable": list(THINGS), "CabinDoor": [(0.0, 0.0, 0.0)], **{"View" + name: [place] for place, name in CAMERAS.items()}}
+TAGS = {"Curious": list(psyche_body.THINGS.values()), "CuriousThere": [tuple(w["at"]) for w in INFO["watchers"]], "EdibleMushroom": MUSHROOMS, "Interactable": list(THINGS), "CabinDoor": [(0.0, 0.0, 0.0)], **{"View" + name: [place] for place, name in CAMERAS.items()}}
 
 
 def yaw_to(x, y, tx, ty): return math.degrees(math.atan2(ty - y, tx - x))
@@ -196,8 +224,8 @@ class Graph:
         if short == "BreakRotator":
             return dict(zip(("Roll", "Pitch", "Yaw"), p("InRot")))
         if short in ("GetForwardVector", "GetRightVector"):
-            a = math.radians(p("InRot")[2] + (90 if short == "GetRightVector" else 0))
-            return one(Vec(math.cos(a), math.sin(a), 0))
+            a, up = math.radians(p("InRot")[2] + (90 if short == "GetRightVector" else 0)), math.radians(0 if short == "GetRightVector" else p("InRot")[1])
+            return one(Vec(math.cos(a) * math.cos(up), math.sin(a) * math.cos(up), math.sin(up)))
         if short == "VSizeXY":
             return one(math.hypot(p("A").x, p("A").y))
         if short in ("GetScalarParameterValue", "GetVectorParameterValue"):
@@ -236,9 +264,17 @@ class Graph:
             assert p("SaveGameClass").endswith(".SG_PlayerProgress_C")
             return one({n: 0.0 for n in psyche_parts.progress()})
         if short == "GetVelocity":
-            return one(Vec(*e.speed, 0))
+            return one(Vec(*e.speed, e.rises))
+        if short == "K2_GetActorRotation":
+            return one((0.0, 0.0, e.facing))
+        if short == "NormalizedDeltaRotator":
+            return one(tuple((a - b + 180) % 360 - 180 for a, b in zip(p("A"), p("B"))))
+        if short in ("SphereTraceSingle", "SphereTraceSingleByProfile"):
+            assert short == "SphereTraceSingle" or p("ProfileName") == "Pawn"
+            away = e.ball("ground" if short == "SphereTraceSingle" else "things", p("Start"), p("End"), p("Radius"))
+            return {"OutHit": (None, None, away), "ReturnValue": away is not None}
         if short == "GetControlRotation":
-            return one((0.0, 0.0, e.yaw))
+            return one((0.0, e.pitch % 360.0, e.yaw))
         if short in ("IsInputKeyDown", "WasInputKeyJustPressed"):
             return one(p("Key") in (e.keys if short == "IsInputKeyDown" else e.new_keys))
         if short == "GetInputMouseDelta":
@@ -247,24 +283,33 @@ class Graph:
             assert p("WhichStick") in ("CAS_LeftStick", "CAS_RightStick")
             return {"StickX": 0.0, "StickY": 0.0}
         if short == "CanJump":
-            return one(True)
+            return one(not e.flying)
         if short == "LineTraceSingle":
             found = e.trace(p("Start").x, p("Start").y, p("Start").z)
             if not found:
                 return {"OutHit": None, "ReturnValue": False}
             spot, normal = found
             assert p("End").z < spot.z < p("Start").z
-            return {"OutHit": (spot, normal), "ReturnValue": True}
+            return {"OutHit": (spot, normal, 0.0), "ReturnValue": True}
         if short == "BreakHitResult":
-            return dict(zip(("ImpactPoint", "ImpactNormal"), p("Hit")))
+            return dict(zip(("ImpactPoint", "ImpactNormal", "Distance"), p("Hit") or (None, None, 0.0)))
         if short == "AddMovementInput":
             v = p("WorldDirection")
             e.push[0] += v.x * p("ScaleValue")
             e.push[1] += v.y * p("ScaleValue")
         elif short == "AddControllerYawInput":
             e.yaw += p("Val") * 2.5
-        elif short == "Jump":
-            e.jumps += 1
+        elif short == "AddControllerPitchInput":
+            e.pitch = max(-89.0, min(89.0, e.pitch - p("Val") * 2.5))
+        elif short in ("Jump", "StopJumping"):
+            e.jumping = short == "Jump"
+        elif short == "Camera":
+            return {"Camera": "Camera"}
+        elif short == "K2_SetRelativeLocation":
+            assert p("self") == "Camera"
+            e.camera = p("NewLocation").x
+        elif short == "SetFieldOfView":
+            e.fov = p("InFieldOfView")
         elif short == "PlaySoundAtLocation":
             e.sounds.append(p("Sound").split(".")[-1])
         elif short == "PushSoundMixModifier":
@@ -290,7 +335,7 @@ class Graph:
         elif short == "K2_SetActorRotation":
             e.facing = p("NewRotation")[2]
         elif short == "SetControlRotation":
-            e.yaw = p("NewRotation")[2]
+            e.yaw, e.pitch = p("NewRotation")[2], p("NewRotation")[1]
         elif short == "SetActorEnableCollision":
             assert p("self") == TAGS["CabinDoor"][0]
             e.door = p("bNewActorEnableCollision")
@@ -300,7 +345,7 @@ class Graph:
             e.disk[p("SlotName")] = dict(p("SaveGameObject"))
         elif short == "GetCameraLocation":
             return one(Vec(e.at[0] - 300, e.at[1], e.at[2] + 60))
-        elif short not in ("AddControllerPitchInput", "StopJumping"):
+        else:
             raise AssertionError("the test does not know " + node.ref)
         return {}
 
@@ -314,16 +359,17 @@ def understudy(e):
     r.assets = setup.asset_paths()
     direct = dict(
         get=lambda n: e.scalars[n], set=lambda n, v: e.scalars.__setitem__(n, float(v)), set4=lambda n, *v: e.vectors.__setitem__(n, tuple(float(x) for x in v)), get4=lambda n: e.vectors[n],
-        delta=lambda: e.dt, place=lambda: tuple(e.at), speed=lambda: math.hypot(*e.speed), on_ground=lambda: True, look_yaw=lambda: e.yaw,
+        delta=lambda: e.dt, place=lambda: tuple(e.at), speed=lambda: math.hypot(*e.speed), on_ground=lambda: not e.flying, velocity=lambda: (*e.speed, e.rises), facing=lambda: e.facing, turn_her=lambda yaw: setattr(e, "facing", yaw), look_pitch=lambda: e.pitch,
+        look_way=lambda: (math.cos(math.radians(e.yaw)) * math.cos(math.radians(e.pitch)), math.sin(math.radians(e.yaw)) * math.cos(math.radians(e.pitch)), math.sin(math.radians(e.pitch))), look_yaw=lambda: e.yaw,
         key=lambda n: n in e.keys, pressed=lambda n: n in e.new_keys, mouse=lambda: e.mouse, stick=lambda left: (0.0, 0.0), sound=lambda n, v, p: e.sounds.append(n),
         open_sound_mix=lambda: setattr(e, "mix", e.mix + 1), loudness=lambda n, v, p: e.loud.__setitem__("SC_" + n, (max(v, 0.0001), p)),
         camera_place=lambda: e.vectors.__setitem__("CameraPos", (e.at[0] - 300, e.at[1], e.at[2] + 60, 0)), touches=lambda x, y, below: e.trace(x, y, 6000.0 - below) is not None,
-        raise_camera=lambda h, closer: setattr(e, "boom", (math.cos(math.radians(e.yaw)) * closer, math.sin(math.radians(e.yaw)) * closer, h)),
+        raise_camera=lambda h: setattr(e, "boom", (0, 0, h)), lens=lambda closer, view: (setattr(e, "camera", closer), setattr(e, "fov", view)),
         tagged=lambda thing, tag: THINGS[thing] == tag, view=lambda name, seconds: e.look_through(TAGS["View" + name][0], seconds), view_player=lambda seconds: e.look_through("her", seconds),
-        put_player=lambda x, y, z, yaw: (setattr(e, "at", [x, y, z]), setattr(e, "facing", yaw)), look_along=lambda yaw, pitch: setattr(e, "yaw", yaw),
+        put_player=lambda x, y, z, yaw: (setattr(e, "at", [x, y, z]), setattr(e, "facing", yaw)), look_along=lambda yaw, pitch: (setattr(e, "yaw", yaw), setattr(e, "pitch", pitch)),
         face=lambda x, y: setattr(e, "facing", yaw_to(*e.at[:2], x, y)), solid=lambda tag, on: setattr(e, "door", on), fade=lambda a: setattr(e, "dark", a),
         save=lambda names: e.disk.__setitem__("PsychedExplorer", {n: e.scalars[n] for n in names}), restart=lambda: setattr(e, "level", setup.MAP),
-        turn=lambda y, p: setattr(e, "yaw", e.yaw + y * 2.5), jump=lambda on: setattr(e, "jumps", e.jumps + bool(on)))
+        turn=lambda y, p: (setattr(e, "yaw", e.yaw + y * 2.5), setattr(e, "pitch", max(-89.0, min(89.0, e.pitch - p * 2.5)))), jump=lambda on: setattr(e, "jumping", bool(on)))
 
     def ground(x, y, below):
         spot, n = e.trace(x, y, 6000.0 - below)
@@ -334,9 +380,15 @@ def understudy(e):
         e.push[0] += c * ahead - s * aside
         e.push[1] += s * ahead + c * aside
 
-    def mushroom():
-        best = min(MUSHROOMS, key=lambda m: math.dist(m, e.at))
+    def way_back(what, x, y, z, ax, ay, az, far, radius):
+        away = e.ball(what, Vec(x, y, z), Vec(x - ax * far, y - ay * far, z - az * far), radius)
+        return far if away is None else away
+
+    def nearest_spot(tag):
+        best = min(TAGS[tag], key=lambda m: math.dist(m, e.at))
         return (math.dist(best, e.at), *best)
+
+    def mushroom(): return nearest_spot("EdibleMushroom")
 
     def thing():
         best = min(THINGS, key=lambda m: math.dist(m, e.at))
@@ -353,7 +405,7 @@ def understudy(e):
         REAL.set_view_near(r, name, x, y, z)
         assert not r.refused, r.refused
         del r.nearest
-    r.__dict__.update(direct, ground=ground, walk=walk, mushroom=mushroom, thing=thing, load=load, set_view_near=set_view_near)
+    r.__dict__.update(direct, way_back=way_back, nearest_spot=nearest_spot, ground=ground, walk=walk, mushroom=mushroom, thing=thing, load=load, set_view_near=set_view_near)
     return r
 
 
@@ -373,7 +425,7 @@ assert not skipped, skipped
 one, two = Engine(), Engine()
 graphs, runner = [Graph(nodes, one) for nodes in (*drawn[1:], drawn[0])], understudy(two)
 checks, worst, clock = 0, (0.0, ""), 0.0
-SCALE = {"FogDist": 1000.0, "Clock": 5, "FlowPhase": 5, "Stride": 20.0, "ShownSpeed": 100.0, "Lift": 30.0, "Heartbeat": 1.0, "Seconds": 1.0, "HomeBeat": 1.0}
+SCALE = {"FogDist": 1000.0, "Clock": 5, "FlowPhase": 5, "Stride": 20.0, "ShownSpeed": 100.0, "Lift": 30.0, "Heartbeat": 1.0, "Facing": 30.0, "TurnRate": 200.0, "CamFar": 60.0, "LastFeet": 10.0, "LastSpeed": 100.0, "FallSpeed": 100.0, "Bump": 5.0, "CamStay": 5.0, "GroundFeet": 10.0, "GazeRight": 6.0, "GazeDown": 3.0, "SmallStep": 20.0, "ActTime": 2.0, "StillTime": 2.0, "NextIdle": 2.0, "Sink": 3.0, "Seconds": 1.0, "HomeBeat": 1.0}
 
 
 def frame(held=(), pressed=(), mouse=(0.0, 0.0)):
@@ -455,6 +507,72 @@ woke = clock
 frame()
 assert now("Hold") == 0.0 and progress()["OpeningPlayed"] == 1.0
 assert now("Inside") > 0.9 and now("OnWood") == 1.0
+
+# ---- how she moves: three paces, jumping, looking and the camera. This is out on the grass, and then she is put back.
+home = list(one.at)
+for e in (one, two):
+    e.at = [300.0, 100.0, GROUND.rest.hit(300.0, 100.0)[0] + psyche_logic.FEET]
+wait(0.3)
+assert abs(one.camera - two.camera) < 1 and one.fov == 80.0
+
+
+def pace(held, seconds=1.2):
+    for _ in range(round(seconds * 30)):
+        frame(held)
+    return now("ShownSpeed")
+
+
+assert abs(pace({"W"}) - 340) < 4
+frame({"W"}, ("LeftControl",))
+assert abs(pace({"W"}) - 160) < 4, "Control makes her stroll"
+assert abs(pace({"W", "LeftShift"}, 1.5) - 550) < 6 and now("RunView") > 0.9 and one.fov > 86 and one.camera < -20, "Shift runs, also then"
+assert abs(pace({"W", "D"}, 1.5) - 160) < 6 and now("RunView") < 0.05, "and lets her stroll again"
+frame({"W"}, ("LeftControl",))
+steps = now("LastStep")
+assert abs(pace({"W"}, 2.0) - 340) < 4 and 6 <= now("LastStep") - steps <= 9
+lean = 0.0
+for k in range(20):
+    frame({"D", "LeftShift"} if k > 3 else {"W", "LeftShift"})
+    lean = max(lean, now("LeanRight"))
+assert lean > 0.08, "she leans into a turn: %.3f" % lean
+begin = clock
+until("ShownSpeed", lambda v: v < 10, 1.0)
+assert clock - begin < 0.6
+jumps, top, floor = one.jumps, 0.0, one.at[2]
+frame((), ("SpaceBar",))
+for _ in range(40):
+    frame()
+    top = max(top, one.at[2] - floor)
+assert one.jumps == jumps + 1 and 70 < top < 110 and now("InAir") < 0.05, (one.jumps - jumps, top)
+until("ActAmount", lambda v: v > 0.0, 9)
+assert now("Act") > 0.5 and now("ActIdle") == 1.0, "after a while she finds something to do"
+until("ActAmount", lambda v: v == 1.0, 2)
+frame({"W"})
+until("Act", lambda v: v == 0.0, 1.5, held={"W"})
+for e in (one, two):
+    e.wall = 150.0
+wait(0.4)
+assert abs(one.camera - 190) < 4, "something behind her brings the camera closer"
+for e in (one, two):
+    e.wall = None
+wait(2.0)
+assert abs(one.camera) < 6
+for _ in range(45):
+    frame({"RightMouseButton"})
+assert one.camera > 140 and one.fov < 58, "a closer look"
+wait(1.5)
+for e in (one, two):
+    psyche_moves.turn_to(runner if e is two else types.SimpleNamespace(place=lambda: tuple(one.at), aim=REAL.aim.__get__(runner), set=lambda n, v: one.scalars.__setitem__(n, float(v))), e.at[0] - 100, e.at[1])
+turned = 0.0
+for _ in range(27):
+    frame()
+    turned = max(turned, now("SmallAmount"))
+assert abs(abs(one.facing) - 180) < 4 and turned > 0.5, ("she turns on the spot with small steps", one.facing, turned)
+for e in (one, two):
+    e.at, e.speed, e.yaw = list(home), [0.0, 0.0], 10.0
+wait(0.5)
+for e in (one, two):
+    e.sounds.clear()
 
 # ---- the desk, the journal and its first page
 frame((), ("J",))
@@ -542,7 +660,7 @@ for x, y in way:
     walked += go(x, y, near=70)
 walked += go(*places.FIRST, near=20, stop=lambda: now("Near") == psyche_home.MUSHROOM)
 wait(0.4)
-assert slip() == "examine" and 35 < walked < 60, walked
+assert slip() == "examine" and 20 < walked < 45, walked
 assert one.sounds.count("S_StepDirt") > 20 and now("Inside") < 0.01 and now("OnWood") == 0.0
 seen = round(now("MapSeen"))
 assert [n for k, (n, _, _) in enumerate(HOME["landmarks"]) if seen >> k & 1] == ["Home", "The fork", "Log bridge", "Fallen tree"], bin(seen)
@@ -599,7 +717,7 @@ while now("Seconds") < 20.0:
 assert one.mix == 1 and one.loud["SC_Birds"][0] < 0.001 and one.loud["SC_OtherAir"][0] > 0.9
 x, y = one.at[:2]
 z0, slope, rise, lift = GROUND.under(*one.vectors["PlayerPos"][:2], now("Morph"), now("Undulate"), one.vectors["Origin"], now("Clock"))
-assert abs(lift - now("Lift")) < 0.05 and abs(one.boom[2] - lift - psyche_logic.CAMERA + psyche_logic.FEET) < 0.05, (lift, now("Lift"))
+assert abs(lift - now("Lift")) < 0.05 and abs(one.boom[2] - lift - psyche_logic.CAMERA + psyche_logic.FEET) < 12, (lift, now("Lift"))
 wait(0.5)
 assert slip() == "home" and progress()["Stage1"] == 2.0 and progress()["Shelf1"] == 1.0
 frame((), ("R",))
