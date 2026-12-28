@@ -1,0 +1,24 @@
+{
+  "comment": "Colours of every forest material in both worlds, as sRGB hex. The setup script turns each entry into a material instance (MI_<name>), where the colours can be changed with the normal colour picker.",
+  "materials": {
+    "Bark":      {"tex": "T_InkBark",   "a": "#7A5A3C", "b": "#5E1830", "ink": 0.95, "breath": 1.0, "face": 1.0},
+    "PaleBark":  {"tex": "T_InkBark",   "a": "#C2B594", "b": "#85304A", "ink": 0.75, "breath": 1.0, "face": 1.0},
+    "LeafA":     {"tex": "T_InkLeaf",   "a": "#74803F", "b": "#B08A2A", "ink": 0.75},
+    "LeafB":     {"tex": "T_InkLeaf",   "a": "#4C6648", "b": "#8A3438", "ink": 0.75},
+    "LeafC":     {"tex": "T_InkLeaf",   "a": "#94994B", "b": "#C09A34", "ink": 0.7},
+    "LooseLeaf": {"tex": "T_InkLeaf",   "a": "#7E8A44", "b": "#BE8C30", "ink": 0.4, "loose": 1.0},
+    "Ground":    {"tex": "T_InkGround", "a": "#7F7E4B", "b": "#7E5084", "path_a": "#A3835A", "path_b": "#A8668C", "path": 1.0, "ink": 0.9, "shadow": 1.0},
+    "Rock":      {"tex": "T_InkRock",   "a": "#8E8C7C", "b": "#A84E78", "ink": 0.9, "shadow": 0.8},
+    "Grass":     {"tex": "T_InkCloth",  "a": "#8A9048", "b": "#B8902F", "ink": 0.25, "shadow": 1.0, "grass": 1.0, "hatch_tile": 0.12},
+    "Fern":      {"tex": "T_InkLeaf",   "a": "#647A42", "b": "#B9982F", "ink": 0.6, "shadow": 0.9, "grass": 0.5, "hatch_tile": 0.35},
+    "RedFern":   {"tex": "T_InkLeaf",   "a": "#56683F", "b": "#99403C", "ink": 0.6, "shadow": 0.9, "grass": 0.5, "hatch_tile": 0.35},
+    "Wood":      {"tex": "T_InkRock",   "a": "#C39A63", "b": "#C2607A", "ink": 0.6, "shadow": 0.6, "hatch_tile": 0.5},
+    "Hill":      {"tex": "T_InkRock",   "a": "#6E8266", "b": "#7C3C6A", "ink": 0.6, "haze": 0.36},
+    "Spore":     {"tex": "T_InkLeaf",   "a": "#D8D67A", "b": "#DDD66A", "ink": 0.0, "spore": 1.0},
+    "MushroomCap":    {"tex": "T_InkCloth", "a": "#8E5B3A", "b": "#8A3A3A", "ink": 0.6, "shadow": 0.6},
+    "MushroomEdible": {"tex": "T_InkCloth", "a": "#A8CC28", "b": "#C6DC3A", "ink": 0.6, "shadow": 0.3},
+    "MushroomStem":   {"tex": "T_InkCloth", "a": "#CDB99A", "b": "#D8A98C", "ink": 0.5, "shadow": 0.6}
+  },
+  "water": {"a": "#5E8484", "b": "#7A2E5C", "pale_a": "#C9D4B4", "pale_b": "#E08A6A"},
+  "ink": {"a": "#24141F", "b": "#22091E", "rim": "#F08A3C"}
+}
