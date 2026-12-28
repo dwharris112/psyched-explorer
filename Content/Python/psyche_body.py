@@ -32,12 +32,14 @@ STATE = {
     "Stroll": 0.0, "JumpWant": 0.0, "TurnRate": 0.0, "LastSpeed": 0.0, "LeanAhead": 0.0, "LeanRight": 0.0, "GazeRight": 0.0, "GazeDown": 0.0, "SlopeAhead": 0.0, "SlopeRight": 0.0,
     "InAir": 0.0, "AirTime": 0.0, "FallSpeed": 0.0, "Falling": 0.0, "Landing": 0.0, "LandWant": 0.0, "Bump": 0.0, "LastFeet": -99999.0, "Sink": 0.0, "SmallStep": 0.0, "SmallAmount": 0.0,
     "ActCut": 0.0, "NextIdle": 7.0, "IdleCount": 0.0, "WasSat": 0.0, "Reacted": 0.0, "RunView": 0.0, "Closely": 0.0, "CamFar": ARM, "GroundFeet": 0.0, "CamStay": 0.0,
+    "Drift": 0.0, "Lead": 0.0, "WantYaw": 0.0, "Wants": 0.0, "ReachOn": 0.0, "ReachAhead": 0.0, "ReachRight": 0.0, "ReachHigh": 0.0,
 }
-STATE4 = {"Gaze": (0, 0, 0, 0), "PoseD": (0, 0, 0, 0), "PoseE": (0, 0, 0, 0), "PoseF": (0, 0, 0, 0), "PoseG": (0, 0, 0, 0)}
+STATE4 = {"Gaze": (0, 0, 0, 0), "PoseD": (0, 0, 0, 0), "PoseE": (0, 0, 0, 0), "PoseF": (0, 0, 0, 0), "PoseG": (0, 0, 0, 0), "PoseH": (0, 0, 0, 0)}
 
 # How long each gesture takes, in seconds. The same order as psyche_moves.GESTURES.
 SECONDS = dict(look_around=4.4, shift=3.6, shade_eyes=3.4, dust_off=1.9, pick_up=1.0, operate=2.4, read=3.0, hand_over=1.6, take_back=1.4, talk=2.6, startle=0.9, examine_thing=3.0, wave=1.7, hat=1.5, point=1.8,
-               shrug=1.1, think=3.4)
+               shrug=1.1, think=3.4, touch=0.75)
+REACH = 36.0            # how far to the side or ahead her hand is sent. Things further away give the direction
 IDLE = ("look_around", "hat", "shade_eyes", "shift", "think")       # one after the other while she stands around
 
 
@@ -96,6 +98,10 @@ def controls(b, dt):
     # Walking slantwise is not faster than walking straight.
     pace = b.mul(b.mul(pace, b.lerp(1.0, 0.7071, b.absolute(b.mul(ahead, aside)))), free)
     b.walk(b.look_yaw(), b.mul(ahead, pace), b.mul(aside, pace))
+    # Where she wants to go, for the head and the shoulders, which are quicker than her feet.
+    wants = b.both(may_walk, b.gt(b.add(b.absolute(ahead), b.absolute(aside)), 0.15))
+    b.set("Wants", yes(b, wants))
+    b.when(wants, lambda: b.set("WantYaw", b.add(b.look_yaw(), b.aim(0.0, 0.0, 0.0, ahead, aside, 0.0)[0])))
 
     mx, my = b.mouse()
     rx, ry = b.stick(False)
@@ -137,11 +143,15 @@ def stand(b, dt, x, y, feet, z0):
     b.when(b.gt(b.get("FaceTime"), 0.0), swing)
 
     # ---- leaning into a turn, and with the push of starting and stopping
+    # While she turns, and along a wall, she does not move where she faces. Her steps go where she really goes.
+    drift = b.keep("Drift", b.mul(b.pick(b.gt(speed, 12.0), wrap(b, b.sub(b.aim(0.0, 0.0, 0.0, vx, vy, 0.0)[0], yaw)), 0.0), PI / 180.0))
+    lead = b.mul(b.clamp(b.mul(wrap(b, b.sub(b.get("WantYaw"), yaw)), PI / 180.0), -1.3, 1.3), b.get("Wants"))
+    ease(b, "Lead", lead, dt, b.pick(b.gt(b.absolute(lead), b.absolute(b.get("Lead"))), 16.0, 6.0))
     pushed = b.mul(b.sub(speed, b.get("LastSpeed")), per)
     b.set("LastSpeed", speed)
     planted = yes(b, grounded)
-    ease(b, "LeanAhead", b.mul(b.clamp(b.div(pushed, 11000.0), -0.13, 0.15), planted), dt, 7.0)
-    ease(b, "LeanRight", b.mul(b.clamp(b.mul(b.get("TurnRate"), b.mul(speed, 1.0 / 260000.0)), -0.24, 0.24), planted), dt, 7.0)
+    ease(b, "LeanAhead", b.mul(b.mul(b.clamp(b.div(pushed, 11000.0), -0.13, 0.15), b.cos(drift)), planted), dt, 7.0)
+    ease(b, "LeanRight", b.mul(b.clamp(b.add(b.mul(b.get("TurnRate"), b.mul(speed, 1.0 / 260000.0)), b.mul(b.clamp(b.div(pushed, 16000.0), -0.08, 0.1), b.sin(drift))), -0.24, 0.24), planted), dt, 7.0)
     ease(b, "ShownSpeed", speed, dt, 22.0)
     # Small steps while she turns on the spot.
     turns = b.absolute(b.get("TurnRate"))
@@ -234,6 +244,7 @@ def gestures(b, dt, sun_yaw):
         b.set("ActWant", 0.0)
         b.set("ActTime", 0.0)
         b.set("ActCut", 0.0)
+        starts(b)
     b.when(b.both(waiting, b.lt(b.get("ActAmount"), 0.04)), begin)
     b.set("ActTime", b.add(b.get("ActTime"), dt))
     lasts = table(b, b.get("Act"), [SECONDS[n] for n in moves.GESTURES])
@@ -244,6 +255,47 @@ def gestures(b, dt, sun_yaw):
         b.set("Act", 0.0)
         b.set("ActIdle", 0.0)
     b.when(b.both(b.both(b.gt(b.get("Act"), 0.5), b.lt(b.get("ActAmount"), 0.01)), b.gt(b.get("ActTime"), 0.2)), over)
+
+
+# ---------------------------------------------------------------- what she reaches for
+
+
+def seen_from_her(b, feet_yaw):
+    """The thing, ahead of her and to her right."""
+    x, y, _ = b.place()
+    tx, ty, high, kind = b.get4("Thing")
+    turn = b.mul(feet_yaw, PI / 180.0)
+    c, s = b.cos(turn), b.sin(turn)
+    dx, dy = b.sub(tx, x), b.sub(ty, y)
+    return b.add(b.mul(dx, c), b.mul(dy, s)), b.sub(b.mul(dy, c), b.mul(dx, s)), high, kind, tx, ty
+
+
+def starts(b):
+    """A gesture begins: does it have a place, and which hand is nearer? 1 is the right one, -1 the left one, 0 none."""
+    ahead, right, _, kind, _, _ = seen_from_her(b, b.get("Facing"))
+    near = b.lt(b.root(b.add(b.mul(ahead, ahead), b.mul(right, right))), 300.0)
+    by_itself = b.both(b.gt(kind, 1.5), b.either(*(b.lt(b.absolute(b.sub(b.get("Act"), moves.number(n))), 0.5) for n in ("pick_up", "operate"))))
+    left = b.both(b.lt(right, -10.0), b.lt(b.get("Started"), 0.5))      # later there is a mushroom in it
+    b.set("ReachOn", b.pick(b.both(near, b.either(b.gt(b.get("ActAt"), 0.5), by_itself)), b.pick(left, -1.0, 1.0), 0.0))
+    b.set("ActAt", 0.0)
+
+
+def reach(b, dt, feet):
+    """Where the hand has to go, as she sees it."""
+    ahead, right, high, kind, tx, ty = seen_from_her(b, b.get("Facing"))
+    away = b.root(b.add(b.mul(ahead, ahead), b.mul(right, right)))
+    near = b.div(REACH, b.maximum(away, REACH))
+    low = b.lt(b.absolute(b.sub(b.get("Act"), moves.number("pick_up"))), 0.5)
+    high = b.pick(b.gt(kind, 1.5), b.pick(low, 7.0, 60.0), high)
+    fast = b.pick(b.lt(b.get("ActAmount"), 0.06), 60.0, 13.0)
+    ease(b, "ReachAhead", b.maximum(b.mul(ahead, near), 9.0), dt, fast)
+    ease(b, "ReachRight", b.mul(right, near), dt, fast)
+    ease(b, "ReachHigh", b.clamp(high, 3.0, 108.0), dt, fast)
+    on = b.both(b.gt(b.absolute(b.get("ReachOn")), 0.5), b.gt(b.get("Act"), 0.5))
+    b.when(b.both(on, b.lt(b.get("ActTime"), 0.9)), lambda: moves.look_at(b, tx, ty, b.add(feet, high)))
+    # The mushroom is eaten where it grew.
+    eats = b.both(b.gt(b.get("EatClock"), -0.5), b.both(b.gt(kind, 0.5), b.lt(away, 300.0)))
+    b.set4("PoseH", b.get("ReachAhead"), b.get("ReachRight"), b.get("ReachHigh"), b.pick(on, b.get("ReachOn"), yes(b, eats)))
 
 
 # ---------------------------------------------------------------- where she looks
@@ -342,8 +394,8 @@ def poses(b):
     b.set4("PoseA", b.get("AnimTime"), b.get("ShownSpeed"), b.get("Stride"), b.get("InAir"))
     b.set4("PoseD", b.get("LeanAhead"), b.get("LeanRight"), b.get("GazeRight"), b.get("GazeDown"))
     b.set4("PoseE", b.get("SlopeAhead"), b.get("SlopeRight"), b.get("Landing"), b.get("Falling"))
-    b.set4("PoseF", b.get("Act"), soft(b, b.get("ActAmount")), b.get("ActTime"), 0.0)
-    b.set4("PoseG", b.get("SmallStep"), b.get("SmallAmount"), b.sub(b.get("Bump"), b.get("Sink")), 0.0)
+    b.set4("PoseF", b.get("Act"), soft(b, b.get("ActAmount")), b.get("ActTime"), b.get("Drift"))
+    b.set4("PoseG", b.get("SmallStep"), b.get("SmallAmount"), b.sub(b.get("Bump"), b.get("Sink")), b.get("Lead"))
 
 
 def yaw_of(direction): return math.degrees(math.atan2(direction[1], direction[0]))

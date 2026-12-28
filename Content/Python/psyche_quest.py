@@ -491,6 +491,7 @@ def places(b):
             b.set("Hail", spot(b, "tag", near))
 
             def use():
+                moves.at_thing(b, spot(b, "x", b.get("SpotNear")), spot(b, "y", b.get("SpotNear")))
                 begin(b, spot(b, "scene", b.get("SpotNear")))
                 b.set("SpotNear", -1.0)
             # The slip has to be there first. The press that ends a conversation must not begin the next one.

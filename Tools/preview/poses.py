@@ -1,4 +1,4 @@
-"""Pictures of the witch's poses, for looking at them side by side.  python Tools/preview/poses.py OUT.jpg [walk|gestures|other] [side|front|both]"""
+"""Pictures of the witch's poses, for looking at them side by side.  python Tools/preview/poses.py OUT.jpg [walk|gestures|ways|other] [side|front|both]"""
 import math
 import os
 import sys
@@ -26,6 +26,27 @@ def gestures():
             yield "%s %.1f s" % (name, s), dict(a=(1, 0, 0, 0), b=NONE, f=(k + 1, 1, s, 0))
 
 
+def ways():
+    """How she looks while she sets out to a side or backwards, and what her hand goes to."""
+    for name, turn in (("right", 0.9), ("round", 2.6), ("left", -0.9)):
+        for k in range(4):
+            left = turn * (1 - k / 4)
+            yield "%s %d/4" % (name, k), dict(a=(1, 300, 1.2 + k * 0.8, 0), b=NONE, d=(0.06, 0.05 * turn, 0.5 * left, 0), f=(0, 0, 0, left), g=(0, 0, 0, max(-1.2, min(1.2, left))))
+    act = lambda name, s=0.5: (psyche_moves.number(name), 1, s, 0)       # noqa: E731
+    still = dict(a=(1, 0, 0, 0), b=NONE)
+    for name, h, look in (("door", (30, 18, 62, 1), 0.5), ("book, left", (28, -22, 70, -1), -0.6), ("shelf", (32, 10, 95, 1), 0.3), ("mushroom", (30, 14, 14, 1), 0.4)):
+        yield name, {**still, "f": act("touch"), "h": h, "d": (0, 0, look, 0.2 if h[2] < 40 else -0.1)}
+    yield "pick up, right", {**still, "f": act("pick_up"), "h": (26, 22, 7, 1), "d": (0, 0, 0.5, 0.4)}
+    yield "pick up, left", {**still, "f": act("pick_up"), "h": (26, -22, 7, -1), "d": (0, 0, -0.5, 0.4)}
+    yield "lever, right", {**still, "f": act("operate"), "h": (28, 14, 60, 1), "d": (0, 0, 0.3, 0.2)}
+    for s in (0.1, 0.35, 0.7):
+        yield "journal %.2f s" % s, {**still, "f": act("read", s)}
+    for k in (0.3, 0.6):
+        yield "sitting %.1f" % k, {**still, "c": (0, k, 0, 0), "b": (-1, 0, 46, 40)}
+    for k in (0.05, 0.12, 0.3):
+        yield "eating %.2f" % k, {**still, "b": (k, 0, 46, 46), "h": (28, 8, 14, 1)}
+
+
 def others():
     still = dict(a=(1, 0, 0, 0), b=NONE)
     yield "still", still
@@ -49,7 +70,7 @@ def others():
 def main():
     out, what, side = (sys.argv + ["walk", "both"])[1:4]
     pv, pictures = Preview(size=(300, 400), ss=2), []
-    for name, w in {"walk": walks, "gestures": gestures, "other": others}[what]():
+    for name, w in {"walk": walks, "gestures": gestures, "ways": ways, "other": others}[what]():
         for view, eye in (("side", (0, -330, 80)), ("front", (300, 140, 95))):
             if side in (view, "both"):
                 im = pv.render(0, eye, (0, 0, 52), fov=36, witch=dict(pos=(0, 0, 0), yaw=0.0, **w), only=("Witch", "WitchInk"), bg=(.62, .72, .6))

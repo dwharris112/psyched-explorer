@@ -122,6 +122,7 @@ def tick(b, info):
     # ---- the witch
     grounded = body.stand(b, dt, x, y, feet, z0)
     body.gestures(b, dt, body.yaw_of(info["sun"]))
+    body.reach(b, dt, feet)
     body.gaze(b, dt, x, y, b.add(feet, 92.0))
     b.when(grounded, lambda: body.stride(b, dt, x, y))
     body.camera(b, dt, x, y, z, CAMERA - FEET, lift)
