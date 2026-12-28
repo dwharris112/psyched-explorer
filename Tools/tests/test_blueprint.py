@@ -448,7 +448,8 @@ assert not skipped, skipped
 one, two = Engine(), Engine()
 graphs, runner = [Graph(nodes, one) for nodes in (*drawn[1:], drawn[0])], understudy(two)
 checks, worst, clock = 0, (0.0, ""), 0.0
-SCALE = {"FogDist": 1000.0, "Clock": 5, "FlowPhase": 5, "Stride": 20.0, "ShownSpeed": 100.0, "Lift": 30.0, "Heartbeat": 1.0, "Facing": 30.0, "TurnRate": 200.0, "CamFar": 60.0, "LastFeet": 10.0, "LastSpeed": 100.0, "FallSpeed": 100.0, "Bump": 5.0, "CamStay": 5.0, "GroundFeet": 10.0, "GazeRight": 6.0, "GazeDown": 3.0, "SmallStep": 20.0, "Drift": 5.0, "Lead": 5.0, "ActTime": 2.0, "StillTime": 2.0, "NextIdle": 2.0, "Sink": 3.0, "Seconds": 1.0, "HomeBeat": 1.0}
+# UnderZ is measured 245 cm away in a direction that turns with the clock, so one frame apart it is some cm further along a slope.
+SCALE = {"FogDist": 1000.0, "Clock": 5, "FlowPhase": 5, "Stride": 20.0, "ShownSpeed": 100.0, "Lift": 30.0, "Heartbeat": 1.0, "Facing": 30.0, "TurnRate": 200.0, "CamFar": 60.0, "LastFeet": 10.0, "LastSpeed": 100.0, "FallSpeed": 100.0, "Bump": 5.0, "CamStay": 5.0, "GroundFeet": 10.0, "UnderZ": 30.0, "GazeRight": 6.0, "GazeDown": 3.0, "SmallStep": 20.0, "Drift": 5.0, "Lead": 5.0, "ActTime": 2.0, "StillTime": 2.0, "NextIdle": 2.0, "Sink": 3.0, "Seconds": 1.0, "HomeBeat": 1.0}
 
 
 def frame(held=(), pressed=(), mouse=(0.0, 0.0)):

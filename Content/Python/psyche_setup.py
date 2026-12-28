@@ -30,6 +30,7 @@ import psyche_journal
 import psyche_logic
 import psyche_moves
 import psyche_parts
+import psyche_shadow
 
 ROOT = "/Game/MushroomForest"
 MATERIALS, TEXTURES, AUDIO, MODELS, BLUEPRINTS, MAPS = (ROOT + "/" + n for n in ("Materials", "Textures", "Audio", "Models", "Blueprints", "Maps"))
@@ -561,7 +562,7 @@ def make_figure_materials(mpc, look):
         posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values(*POSES, "ShadowDrift", "Clock")})
         rest = g.to_world(pos)
         offset = g.custom("Lay it on the ground", shader("WitchShadowPlace.hlsl"), {
-            "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values("ShadowDrift", "Clock", "ShadowDir", "GroundInfo", "Undulate", "PlayerPos", "CameraPos", "Evening")}, 4)
+            "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values(*psyche_shadow.STATE4, "Clock", "GroundInfo", "Undulate", "PlayerPos", "CameraPos")}, 4)
         spot = g.interpolate(g.custom("Place on the ground", "return Rest + Move;", {"Rest": rest, "Move": offset}, 4))
         ground = look["materials"]["Ground"]
         inputs = {

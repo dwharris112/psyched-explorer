@@ -20,6 +20,7 @@ SHADERS = os.path.join(ROOT, "SourceArt", "Shaders")
 sys.path.insert(0, os.path.join(ROOT, "Content", "Python"))
 sys.dont_write_bytecode = True
 import psyche_files  # noqa: E402
+import psyche_shadow  # noqa: E402
 import psyche_evening  # noqa: E402
 
 GLSL_HEAD = """#version 330
@@ -110,6 +111,20 @@ class World:
         return z0, slope, rise, rise + undulate * 38 * swell
 
 
+class Numbers(dict):
+    """Does the sums of the game's logic with plain numbers."""
+    get = dict.__getitem__
+    get4 = dict.__getitem__
+    def set4(self, name, *v): self[name] = tuple(float(x) for x in v)
+    def add(self, a, b): return a + b
+    def sub(self, a, b): return a - b
+    def mul(self, a, b): return a * b
+    def div(self, a, b): return a / b
+    def sin(self, a): return math.sin(a)
+    def cos(self, a): return math.cos(a)
+    def clamp(self, v, a, b): return max(a, min(b, v))
+
+
 class Preview(World):
     shade_at, evening, shy = (-2300.0, 5000.0, 5000.0), 0.0, 950.0
     extra_forest, replaced = [], ()        # models that other scripts put in the place of some of the forest
@@ -150,7 +165,7 @@ uniform float Evening, ShyAt, BreathAmount, GrassAmount, LooseAmount, SporeAmoun
 uniform float FogScale, ShadeAmount, RimAmount, Yaw;
 uniform vec3 CameraPos, SunDir, ShadowDir, SunTint, ShadeTint, FogColor, ColorA, ColorB, PathColorA, PathColorB, InkColor, InkColorOther, RimColor, PlayerPos;
 uniform float OnWood;
-uniform vec4 PoseA, PoseB, PoseC, PoseD, PoseE, PoseF, PoseG, PoseH, GroundInfo, Eaten, Origin;
+uniform vec4 PoseA, PoseB, PoseC, PoseD, PoseE, PoseF, PoseG, PoseH, ShadeWay, ShadeA, ShadeB, ShadeC, ShadeD, GroundInfo, Eaten, Origin;
 uniform sampler2D HatchTex, FaceTex, ShadowTex, ShadeTex;
 uniform vec3 ShadeAt;
 uniform mat4 VP;
@@ -216,6 +231,16 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
             if k in p:
                 p[k].value = tuple(float(x) for x in v) if isinstance(v, (list, tuple, np.ndarray)) else (v if isinstance(v, int) else float(v))
 
+    def shadow(self, x, y, feet, look, origin, clock, inside):
+        """The ground under her shadow, measured as in the game."""
+        b = Numbers(ShadowDrift=look["ShadowDrift"], Clock=clock, Inside=inside, Evening=self.evening)
+
+        def under(px, py):
+            z, slope, rise, _ = self.under(px, py, look["Morph"], 0.0, origin, clock)
+            return z + rise, slope[0], slope[1]
+        psyche_shadow.fall(b, self.info["sun"], x, y, feet, under)
+        return {n: b[n] for n in psyche_shadow.STATE4}
+
     def render(self, t, cam, look_at, clock=None, flow=0.0, fov=80, witch=None, origin=(0, 0, 0), eaten=None, only=None, bg=None, watched_from=None):
         """t: seconds into the transformation. witch: dict(pos, yaw, a, b, c ... h), a to h as PoseA to PoseH."""
         clock = 3.0 + t if clock is None else clock
@@ -248,7 +273,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
         glob_.update(psyche_evening.looks(self.evening, ch["Palette"], {n: glob_[n] for n in ("SunTint", "ShadeTint", "FogColor", "SunDir", "SunSize")}))
         glob_.update(Clock=clock, FlowPhase=flow, ShadowHalf=self.info["map_half"], Origin=(*origin[:2], 0, 0), CameraPos=cam, ShadowDir=self.info["sun"], InkColor=lin(ink["a"]),
                      InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, ShadeTex=3, ShadeAt=self.shade_at, Evening=self.evening, ShyAt=self.shy, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), PoseH=w.get("h", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
-                     GroundInfo=(*slope, rise, z0 - feet[2]), Eaten=(*eaten[:3], 1.0) if eaten else (0, 0, 0, 0))
+                     **self.shadow(x, y, feet[2], ch, origin, clock, w.get("inside", 0.0)), GroundInfo=(*slope, rise, min(z0 - feet[2], 0.0)), Eaten=(*eaten[:3], 1.0) if eaten else (0, 0, 0, 0))
         for p in self.p.values():
             self.setu(p, **glob_)
             if "VP" in p:
