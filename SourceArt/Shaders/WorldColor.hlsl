@@ -24,7 +24,7 @@ float2 thrown = world - ShadowDir.xy / ShadowDir.z * height + drift * ShadowDrif
 float2 suv = thrown / (2.0 * ShadowHalf) + float2(0.5, 0.5);
 float shade = Texture2DSample(ShadowTex, ShadowTexSampler, suv).x * ShadowAmount;
 float light = dot(n, normalize(SunDir.xyz)) * 0.5 + 0.5;
-light = lerp(light, light * 0.42, smoothstep(0.42, 0.58, max(shade, ForceShade) + (hatch.x - 0.5) * 0.35));
+light = lerp(light, light * 0.42, smoothstep(0.42, 0.58, shade + (hatch.x - 0.5) * 0.35));
 float3 c = psy_cel(base, light, hatch, InkAmount, SunTint.xyz, ShadeTint.xyz);
 
 // Eyes and faces come up out of the bark grain, first as pale scratches, then with a dark edge.

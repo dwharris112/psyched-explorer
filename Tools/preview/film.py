@@ -1,5 +1,5 @@
 """Preview film: walk to a mushroom, eat it, and keep walking through all twenty seconds.
-Drawn by preview.py, not by Unreal.  python Tools/preview/film.py OUT.mp4 [--part 0/1]"""
+Drawn by preview.py, not by Unreal.  python Tools/preview/film.py FOLDER [part/parts]"""
 import math
 import os
 import subprocess
@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from preview import CHAN, Preview  # noqa: E402
+from preview import Preview  # noqa: E402
 
 FPS, BEFORE, AFTER = 15, 5.0, 4.0
 PATH = [(-5.0, -260, -30), (-1.6, 500, -200), (0.8, 520, -205), (6, 900, 60), (12, 1500, 560), (20, 2150, 1500), (24, 2330, 1900)]
@@ -34,9 +34,9 @@ def main():
     clock, flow, stride, yaw = 3.0, 0.0, 0.0, -0.2
     for k in range(int((BEFORE + 20 + AFTER) * FPS)):
         t = k / FPS - BEFORE
-        ch = dict(zip(CHAN, pv.ask(f"c {max(0, t)}")))
-        clock += ch["WorldSpeed"] / FPS
-        flow += ch["Flow"] * 0.55 / FPS
+        now = max(0, t)
+        clock += pv.curve("WorldSpeed", now) / FPS
+        flow += pv.curve("Flow", now) * 0.55 / FPS
         a, b = smooth(PATH, t), smooth(PATH, t + 1 / FPS)
         speed = math.hypot(*(b - a)) * FPS
         stride += speed / FPS / 78 * math.pi
@@ -47,9 +47,10 @@ def main():
             continue
         eat = (t + 0.92) / 2.2
         q = int(k * 12 / FPS) / 12
-        pose = f"{q} {speed} {stride} 0 {eat if 0 <= eat <= 1 else -1} {max(ch['Morph'], 0.03 if t > 0 else 0)}"
+        doing = (eat if 0 <= eat <= 1 else -1, max(pv.curve("Morph", now), 0.03 if t > 0 else 0))
         look = smooth(LOOK, t)
-        im = pv.follow(max(0, t), (a[0], a[1]), look[0], look[1], face=math.degrees(yaw), pose=pose, clock=clock, flow=flow, origin=(520, -205, 0))
+        im = pv.follow(max(0, t), (a[0], a[1]), look[0], look[1], face=math.degrees(yaw), a=(q, speed, stride, 0), b=doing, clock=clock, flow=flow, origin=(520, -205, 0),
+                       eaten=pv.info["edible"][0] if eat >= 0 else None)
         im.save(os.path.join(out, "f%04d.jpg" % k), quality=93)
 
 

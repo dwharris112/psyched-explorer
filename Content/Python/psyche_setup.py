@@ -15,26 +15,35 @@ import traceback
 
 import unreal
 
+import psyche_files
+import psyche_logic
+
 ROOT = "/Game/Psyche"
-MATERIALS, TEXTURES, AUDIO, BLUEPRINTS, MAPS = (ROOT + "/" + n for n in ("Materials", "Textures", "Audio", "Blueprints", "Maps"))
+MATERIALS, TEXTURES, AUDIO, MODELS, BLUEPRINTS, MAPS = (ROOT + "/" + n for n in ("Materials", "Textures", "Audio", "Models", "Blueprints", "Maps"))
 MAP = MAPS + "/Forest"
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 SOURCE = os.path.join(PROJECT, "SourceArt")
+REPORT = os.path.join(PROJECT, "Saved", "PsycheSetup.txt")
 
 MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
 # Defaults are the ordinary forest, so the editor view looks right before Play is pressed.
 SCALARS = {
-    "Clock": 0.0, "FlowPhase": 0.0, "Morph": 0.0, "Undulate": 0.0, "ShadowDrift": 0.0, "Breath": 0.0, "GrassWave": 0.0, "LeafLift": 0.0,
-    "Stretch": 0.0, "Faces": 0.0, "Spores": 0.0, "Warm": 0.0, "Palette": 0.0, "SkyPink": 0.0, "SkyOrange": 0.0, "SunSize": 0.0, "FogDist": 13000.0,
+    "Morph": 0.0, "Undulate": 0.0, "ShadowDrift": 0.0, "Breath": 0.0, "GrassWave": 0.0, "LeafLift": 0.0, "Stretch": 0.0, "Faces": 0.0, "Spores": 0.0, "Warm": 0.0,
+    "Palette": 0.0, "Fog": 0.0, "SkyPink": 0.0, "SkyOrange": 0.0, "SunSize": 0.0, "Watchers": 0.0, "FogDist": 13000.0, **psyche_logic.STATE,
 }
 VECTORS = {
-    "SunTint": (1.10, 1.02, 0.84), "ShadeTint": (0.72, 0.84, 0.92), "FogColor": (0.60, 0.68, 0.60), "SunDir": (0.612, 0.537, 0.581),
-    "ShadowDir": (0.612, 0.537, 0.581), "Origin": (0.0, 0.0, 0.0), "CameraPos": (0.0, 0.0, 200.0),
+    "SunTint": (1.10, 1.02, 0.84, 0), "ShadeTint": (0.72, 0.84, 0.92, 0), "FogColor": (0.60, 0.68, 0.60, 0), "SunDir": (0.612, 0.537, 0.581, 0),
+    "ShadowDir": (0.612, 0.537, 0.581, 0), "Origin": (0, 0, 0, 0), "CameraPos": (0, 0, 200, 0), **psyche_logic.STATE4,
 }
-SHADOW_HALF = 11000.0
-LOOPS = ("S_Wind", "S_Leaves", "S_Creek", "S_OtherAir", "S_Rumble", "S_TreeBreath")
+# Sound -> (sound class, loops, volume, how near it is at full loudness, how far it carries). No distance: heard everywhere.
+SOUNDS = {
+    "S_Wind": ("Air", True, 0.45, 0, 0), "S_Leaves": ("Air", True, 0.4, 540, 3600), "S_Creek": ("Air", True, 0.7, 390, 2600),
+    "S_BirdsA": ("Birds", True, 0.6, 700, 6500), "S_BirdsB": ("Birds", True, 0.6, 700, 6500), "S_BirdsC": ("Birds", True, 0.6, 700, 6500),
+    "S_TreeBreath": ("TreeBreath", True, 0.55, 285, 1900), "S_OtherAir": ("OtherAir", True, 0.6, 0, 0), "S_Rumble": ("Rumble", True, 0.8, 0, 0),
+    "S_Bite": (None, False, 1.0, 0, 0), "S_Step": (None, False, 1.0, 0, 0),
+}
 
 report = []
 
@@ -44,9 +53,26 @@ def note(ok, text):
     (unreal.log if ok else unreal.log_warning)("Psyche setup: " + text)
 
 
+def write_report():
+    os.makedirs(os.path.dirname(REPORT), exist_ok=True)
+    with open(REPORT, "w", encoding="utf-8") as f:
+        f.write("Unreal " + unreal.SystemLibrary.get_engine_version() + "\n" + "\n".join(report) + "\n")
+
+
+def note_later(ok, text):
+    """For lines that come after the setup, while playing."""
+    note(ok, text)
+    os.makedirs(os.path.dirname(REPORT), exist_ok=True)
+    with open(REPORT, "a", encoding="utf-8") as f:
+        f.write(report[-1] + "\n")
+
+
 def read(*parts):
     with open(os.path.join(SOURCE, *parts), encoding="utf-8") as f:
         return f.read()
+
+
+INFO = json.loads(read("forest.json"))
 
 
 def linear(hex_color):
@@ -90,20 +116,50 @@ def make_textures():
         if f.lower().endswith(".png"):
             tex, new = import_file(os.path.join(folder, f), TEXTURES)
             if tex and new:
-                # Three ink layers packed as plain numbers, not as a colour picture.
+                # Three layers packed as plain numbers, not as a colour picture.
                 tex.set_editor_property("srgb", False)
                 tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+                if f.startswith("T_ForestMap"):
+                    tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+                    tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
                 EAL.save_loaded_asset(tex)
 
 
+def factory(*names):
+    for n in names:
+        if hasattr(unreal, n):
+            return getattr(unreal, n)()
+    return None
+
+
 def make_sounds():
-    folder = os.path.join(SOURCE, "Audio")
-    for f in sorted(os.listdir(folder)):
-        if f.lower().endswith(".wav"):
-            wave, new = import_file(os.path.join(folder, f), AUDIO)
-            if wave and new:
-                wave.set_editor_property("looping", wave.get_name() in LOOPS)
-                EAL.save_loaded_asset(wave)
+    for name in psyche_logic.SOUND_CLASSES:
+        sound_class, new = create("SC_" + name, AUDIO, unreal.SoundClass, factory("SoundClassFactory", "SoundClassFactoryNew"))
+        if new:
+            note(sound_class is not None, "made sound class SC_" + name)
+            EAL.save_loaded_asset(sound_class)
+    mix, new = create("Mix_Psyche", AUDIO, unreal.SoundMix, factory("SoundMixFactory", "SoundMixFactoryNew"))
+    if new:
+        note(mix is not None, "made the sound mix")
+        EAL.save_loaded_asset(mix)
+    for name, (group, loops, _, near, far) in SOUNDS.items():
+        wave, new = import_file(os.path.join(SOURCE, "Audio", name + ".wav"), AUDIO)
+        if wave and new:
+            wave.set_editor_property("looping", loops)
+            if group:
+                wave.set_editor_property("sound_class_object", unreal.load_asset(AUDIO + "/SC_" + group))
+            if loops:
+                # A silent loop keeps running, so it is in step when it comes back.
+                wave.set_editor_property("virtualization_mode", unreal.VirtualizationMode.PLAY_WHEN_SILENT)
+            EAL.save_loaded_asset(wave)
+        if far:
+            reach, new = create("SA_" + name[2:], AUDIO, unreal.SoundAttenuation, factory("SoundAttenuationFactory", "SoundAttenuationFactoryNew"))
+            if new:
+                settings = reach.get_editor_property("attenuation")
+                settings.set_editor_property("attenuation_shape_extents", unreal.Vector(near, 0, 0))
+                settings.set_editor_property("falloff_distance", float(far))
+                reach.set_editor_property("attenuation", settings)
+                EAL.save_loaded_asset(reach)
 
 
 # ---------------------------------------------------------------- materials
@@ -121,7 +177,7 @@ def make_collection():
         for name, value in VECTORS.items():
             p = unreal.CollectionVectorParameter()
             p.set_editor_property("parameter_name", name)
-            p.set_editor_property("default_value", unreal.LinearColor(value[0], value[1], value[2], 0.0))
+            p.set_editor_property("default_value", unreal.LinearColor(*value))
             vectors.append(p)
         mpc.set_editor_property("scalar_parameters", scalars)
         mpc.set_editor_property("vector_parameters", vectors)
@@ -190,16 +246,37 @@ class Graph:
             self.link(node, output, n, name)
         return n
 
+    def pair(self, title, code):
+        """Colour and painted light of a vertex travel in UV sets 4 and 5, where nothing converts them."""
+        return self.once(title, lambda: self.custom(title, code, {"A": self.uv(4), "B": self.uv(5)}, 1, 3 if "float3" in code else 1))
+
+    def tint(self):
+        return self.pair("Vertex colour", "return float3(A.x, A.y, B.x);")
+
+    def aux(self):
+        return self.pair("Vertex aux", "return B.y + A.x * 0.0;")
+
+    def to_world(self, source):
+        """Turns a direction from the model's own space into the world."""
+        n = self.node(unreal.MaterialExpressionTransform, 3, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                      transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        self.link(source, "", n, "")
+        return n
+
+    def values(self, *names):
+        return {n: self.mpc_value(n) for n in names}
+
     def interpolate(self, source):
         n = self.node(unreal.MaterialExpressionVertexInterpolator, 3)
         self.link(source, "", n, "")
         return n
 
 
-def shader(name):
+def shader(name, rig=False):
     """Shared functions become methods of a struct, because a Custom node is the inside of a function."""
     body = read("Shaders", name)
-    return "struct PsycheLib\n{\n%s\n};\nPsycheLib Lib;\n%s" % (read("Shaders", "PsycheCommon.hlsl"), re.sub(r"\bpsy_", "Lib.psy_", body))
+    shared = "\n".join(read("Shaders", f) for f in ["PsycheCommon.hlsl"] + (["PsycheRigTable.hlsl", "PsycheRig.hlsl"] if rig else []))
+    return "struct PsycheLib\n{\n%s\n};\nPsycheLib Lib;\n%s" % (shared, re.sub(r"\bpsy_", "Lib.psy_", body))
 
 
 def new_material(name, mpc, two_sided):
@@ -223,18 +300,16 @@ def finish(material, color, offset=None):
 
 
 def world_offset(g, hull):
-    color = g.simple(unreal.MaterialExpressionVertexColor)
     spores = g.node(unreal.MaterialExpressionMultiply, 1)
     g.link(g.scalar("SporeAmount", 0), "", spores, "A")
     g.link(g.mpc_value("Spores"), "", spores, "B")
     inputs = {
         "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal),
-        "UV0": g.uv(0), "D1xy": g.uv(1), "D1zD2x": g.uv(2), "D2yz": g.uv(3), "VColor": color, "VAlpha": (color, "A"),
-        "BreathAmount": g.scalar("BreathAmount", 1 if hull else 0), "GrassAmount": g.scalar("GrassAmount", 0),
-        "LooseAmount": g.scalar("LooseAmount", 0), "SporeAmount": spores, "HullWidth": g.scalar("HullWidth", 1 if hull else 0),
+        "UV0": g.uv(0), "D1xy": g.uv(1), "D1zD2x": g.uv(2), "D2yz": g.uv(3), "VColor": g.tint(), "VAlpha": g.aux(),
+        "BreathAmount": g.scalar("BreathAmount", 1 if hull else 0), "GrassAmount": g.scalar("GrassAmount", 0), "LooseAmount": g.scalar("LooseAmount", 0),
+        "SporeAmount": spores, "EatAmount": g.scalar("EatAmount", 0), "HullWidth": g.scalar("HullWidth", 1 if hull else 0),
+        **g.values("Morph", "Breath", "Clock", "GrassWave", "Undulate", "LeafLift", "Stretch", "Origin", "CameraPos", "Eaten"),
     }
-    for name in ("Morph", "Breath", "Clock", "GrassWave", "Undulate", "LeafLift", "Stretch", "Origin", "CameraPos"):
-        inputs[name] = g.mpc_value(name)
     return g.custom("Forest movement", shader("WorldOffset.hlsl"), inputs)
 
 
@@ -244,17 +319,14 @@ def fog_depth(g, rest):
 
 def forest_inputs(g, offset):
     """Inputs shared by the forest and the creek."""
-    color = g.simple(unreal.MaterialExpressionVertexColor)
     rest = g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition))
-    black = linear("#808080")
-    inputs = {
-        "RestPos": rest, "Offset": g.interpolate(offset), "UV0": g.uv(0), "VColor": color, "VAlpha": (color, "A"), "FogDepth": fog_depth(g, rest),
-        "ColorA": g.vector("ColorA", black), "ColorB": g.vector("ColorB", black), "PathColorA": g.vector("PathColorA", black), "PathColorB": g.vector("PathColorB", black),
-        "ShadowTex": g.texture("ShadowTex", "T_NoShadow"), "ShadowHalf": g.scalar("ShadowHalf", SHADOW_HALF),
+    grey = linear("#808080")
+    return {
+        "RestPos": rest, "Offset": g.interpolate(offset), "UV0": g.uv(0), "FogDepth": fog_depth(g, rest),
+        "ColorA": g.vector("ColorA", grey), "ColorB": g.vector("ColorB", grey), "PathColorA": g.vector("PathColorA", grey), "PathColorB": g.vector("PathColorB", grey),
+        "ShadowTex": g.texture("ShadowTex", "T_ForestMap"), "ShadowHalf": g.scalar("ShadowHalf", INFO["map_half"]),
+        **g.values("Palette", "Warm", "Clock", "ShadowDrift", "ShadowDir", "SunTint", "ShadeTint", "FogColor", "FogDist"),
     }
-    for name in ("Palette", "Warm", "Clock", "ShadowDrift", "ShadowDir", "SunTint", "ShadeTint", "FogColor", "FogDist"):
-        inputs[name] = g.mpc_value(name)
-    return inputs
 
 
 def make_world_materials(mpc, look):
@@ -263,66 +335,99 @@ def make_world_materials(mpc, look):
         offset = world_offset(g, False)
         inputs = forest_inputs(g, offset)
         inputs.update({
+            "VColor": g.tint(), "VAlpha": g.aux(),
             "CamRel": g.camera_relative(True), "HatchTex": g.texture("HatchTex", "T_InkBark"), "FaceTex": g.texture("FaceTex", "T_BarkFaces"),
             "HatchTile": g.scalar("HatchTile", 1), "InkAmount": g.scalar("InkAmount", 0.8), "ShadowAmount": g.scalar("ShadowAmount", 0),
-            "FaceAmount": g.scalar("FaceAmount", 0), "PathAmount": g.scalar("PathAmount", 0), "FogScale": g.scalar("FogScale", 1), "ForceShade": g.scalar("ForceShade", 0),
+            "FaceAmount": g.scalar("FaceAmount", 0), "PathAmount": g.scalar("PathAmount", 0), "FogScale": g.scalar("FogScale", 1),
+            **g.values("Origin", "Faces", "SunDir"),
         })
-        for name in ("Origin", "Faces", "SunDir"):
-            inputs[name] = g.mpc_value(name)
         finish(world, g.custom("Forest colour", shader("WorldColor.hlsl"), inputs, 5), offset)
 
     outline, g = new_material("M_PsycheOutline", mpc, False)
     if g:
         offset = world_offset(g, True)
         rest = g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition))
-        inputs = {"InkColor": g.vector("InkColor", linear(look["ink"]["a"])), "InkColorOther": g.vector("InkColorOther", linear(look["ink"]["b"])), "FogDepth": fog_depth(g, rest)}
-        for name in ("Palette", "FogColor", "FogDist"):
-            inputs[name] = g.mpc_value(name)
+        inputs = {"InkColor": g.vector("InkColor", linear(look["ink"]["a"])), "InkColorOther": g.vector("InkColorOther", linear(look["ink"]["b"])),
+                  "FogDepth": fog_depth(g, rest), **g.values("Palette", "FogColor", "FogDist")}
         finish(outline, g.custom("Forest ink", shader("WorldOutline.hlsl"), inputs, 5), offset)
 
     water, g = new_material("M_PsycheWater", mpc, True)
     if g:
         offset = world_offset(g, False)
-        inputs = forest_inputs(g, offset)
-        inputs["FlowPhase"] = g.mpc_value("FlowPhase")
-        del inputs["VColor"], inputs["VAlpha"]
+        inputs = {**forest_inputs(g, offset), **g.values("FlowPhase")}
         finish(water, g.custom("Creek colour", shader("WaterColor.hlsl"), inputs, 5), offset)
 
     sky, g = new_material("M_PsycheSky", mpc, True)
     if g:
-        inputs = {"RestPos": g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition))}
-        for name in ("SkyPink", "SkyOrange", "SunSize", "SunDir", "Clock", "Warm", "FogColor"):
-            inputs[name] = g.mpc_value(name)
+        inputs = {"RestPos": g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition)), **g.values("SkyPink", "SkyOrange", "SunSize", "SunDir", "Clock", "Warm", "FogColor")}
         finish(sky, g.custom("Painted sky", shader("SkyColor.hlsl"), inputs, 5))
     return world, outline, water
 
 
-def make_character_materials(mpc, look):
-    paint, g = new_material("M_PsycheCharacter", mpc, True)
-    if g:
-        color = g.simple(unreal.MaterialExpressionVertexColor)
-        rel = g.camera_relative(True)
-        inputs = {
-            "CamRel": rel, "UV0": g.uv(0), "VColor": color, "VAlpha": (color, "A"), "HatchTex": g.texture("HatchTex", "T_InkCloth"),
-            "InkAmount": g.scalar("InkAmount", 0.95), "ShadeHere": g.scalar("ShadeHere", 0), "ShadeAmount": g.scalar("ShadeAmount", 1),
-            "Silhouette": g.scalar("Silhouette", 0), "FogDepth": g.custom("Distance", "return length(CamRel);", {"CamRel": rel}, 3, 1),
-        }
-        for name in ("SunDir", "SunTint", "ShadeTint", "FogColor", "FogDist"):
-            inputs[name] = g.mpc_value(name)
-        finish(paint, g.custom("Character colour", shader("CharacterColor.hlsl"), inputs, 5))
+def witch_offset(g, hull):
+    """Her pose, worked out in her own space, turned the way she faces and lifted with the drawn ground."""
+    posed = g.custom("Witch pose", shader("WitchOffset.hlsl", rig=True), {
+        "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal), "UV1": g.uv(1),
+        "HullWidth": g.scalar("HullWidth", hull), "CamRel": g.camera_relative(False), **g.values("PoseA", "PoseB")})
+    return g.custom("Rides the ground", "return float3(Move.x, Move.y, Move.z + Lift);", {"Move": g.to_world(posed), "Lift": g.mpc_value("Lift")}, 4)
 
-    ink, g = new_material("M_PsycheCharacterInk", mpc, False)
+
+def watcher_offset(g, hull):
+    return g.custom("Watcher moves", shader("WatcherOffset.hlsl", rig=True), {
+        "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal),
+        "UV1": g.uv(1), "UV2": g.uv(2), "UV3": g.uv(3), "HullWidth": g.scalar("HullWidth", hull),
+        **g.values("Clock", "Morph", "Undulate", "Watchers", "Origin", "PlayerPos", "CameraPos")})
+
+
+def make_figure_materials(mpc, look):
+    """The witch, her shadow and the watchers."""
+    for name, move, hull, rim in (("Witch", witch_offset, 0.9, 1.0), ("Watchers", watcher_offset, 0.35, 0.7)):
+        paint, g = new_material("M_Psyche" + name, mpc, True)
+        if g:
+            offset = move(g, 0.0)
+            rel = g.camera_relative(True)
+            if name == "Witch":
+                shade = g.custom("Shade where she stands", shader("ShadeHere.hlsl"), {
+                    "ShadowTex": g.texture("ShadowTex", "T_ForestMap"), "ShadowHalf": g.scalar("ShadowHalf", INFO["map_half"]), **g.values("PlayerPos", "ShadowDir", "ShadowDrift", "Clock")}, 4, 1)
+                dark = g.scalar("Silhouette", 0)
+            else:
+                shade = g.scalar("ShadeHere", 0)
+                dark = g.custom("Only a shape at first", "return clamp((1.0 - Watchers) * 3.0, 0.0, 1.0);", {"Watchers": g.mpc_value("Watchers")}, 4, 1)
+            inputs = {
+                "CamRel": rel, "UV0": g.uv(0), "VColor": g.tint(), "VAlpha": g.aux(), "HatchTex": g.texture("HatchTex", "T_InkCloth"), "InkAmount": g.scalar("InkAmount", 0.95),
+                "ShadeHere": shade, "ShadeAmount": g.scalar("ShadeAmount", 1), "Silhouette": dark, "FogDepth": g.custom("Distance", "return length(CamRel);", {"CamRel": rel}, 3, 1),
+                **g.values("SunDir", "SunTint", "ShadeTint", "FogColor", "FogDist"),
+            }
+            finish(paint, g.custom("Figure colour", shader("CharacterColor.hlsl"), inputs, 5), offset)
+
+        ink, g = new_material("M_Psyche" + name + "Ink", mpc, False)
+        if g:
+            offset = move(g, hull)
+            dark = g.scalar("Silhouette", 0) if name == "Witch" else g.custom("Only a shape at first", "return clamp((1.0 - Watchers) * 3.0, 0.0, 1.0);", {"Watchers": g.mpc_value("Watchers")}, 4, 1)
+            inputs = {
+                "Normal": g.simple(unreal.MaterialExpressionVertexNormalWS), "InkColor": g.vector("InkColor", linear(look["ink"]["a"])), "RimColor": g.vector("RimColor", linear(look["ink"]["rim"])),
+                "RimAmount": g.scalar("RimAmount", rim), "Silhouette": dark, "FogDepth": g.custom("Distance", "return length(CamRel);", {"CamRel": g.camera_relative(True)}, 3, 1),
+                **g.values("SunDir", "FogColor", "FogDist"),
+            }
+            finish(ink, g.custom("Figure ink", shader("CharacterOutline.hlsl"), inputs, 5), offset)
+
+    shadow, g = new_material("M_PsycheWitchShadow", mpc, True)
     if g:
-        normal = g.simple(unreal.MaterialExpressionVertexNormalWS)
+        pos = g.simple(unreal.MaterialExpressionPreSkinnedPosition)
+        posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values("PoseA", "PoseB", "ShadowDrift", "Clock")})
+        rest = g.to_world(pos)
+        offset = g.custom("Lay it on the ground", shader("WitchShadowPlace.hlsl"), {
+            "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values("ShadowDrift", "Clock", "ShadowDir", "GroundInfo", "Undulate", "PlayerPos", "CameraPos")}, 4)
+        spot = g.interpolate(g.custom("Place on the ground", "return Rest + Move;", {"Rest": rest, "Move": offset}, 4))
+        ground = look["materials"]["Ground"]
         inputs = {
-            "Normal": normal, "InkColor": g.vector("InkColor", linear(look["ink"]["a"])), "RimColor": g.vector("RimColor", linear(look["ink"]["rim"])),
-            "RimAmount": g.scalar("RimAmount", 1), "Silhouette": g.scalar("Silhouette", 0),
-            "FogDepth": g.custom("Distance", "return length(CamRel);", {"CamRel": g.camera_relative(True)}, 3, 1),
+            "Spot": spot, "CamRel": g.camera_relative(True), "HatchTex": g.texture("HatchTex", ground["tex"]), "ShadowTex": g.texture("ShadowTex", "T_ForestMap"),
+            "ShadowHalf": g.scalar("ShadowHalf", INFO["map_half"]), "InkAmount": g.scalar("InkAmount", ground["ink"]),
+            "ColorA": g.vector("ColorA", linear(ground["a"])), "ColorB": g.vector("ColorB", linear(ground["b"])),
+            "PathColorA": g.vector("PathColorA", linear(ground["path_a"])), "PathColorB": g.vector("PathColorB", linear(ground["path_b"])),
+            **g.values("PlayerPos", "Origin", "Palette", "Warm", "GroundInfo", "SunDir", "SunTint", "ShadeTint", "FogColor", "FogDist"),
         }
-        for name in ("SunDir", "FogColor", "FogDist"):
-            inputs[name] = g.mpc_value(name)
-        offset = g.custom("Ink shell", read("Shaders", "CharacterOffset.hlsl"), {"Normal": normal, "CamRel": g.camera_relative(False), "HullWidth": g.scalar("HullWidth", 0.9)})
-        finish(ink, g.custom("Character ink", shader("CharacterOutline.hlsl"), inputs, 5), offset)
+        finish(shadow, g.custom("Shadow colour", shader("WitchShadowColor.hlsl"), inputs, 5), offset)
 
 
 def make_instance(name, parent, scalars=None, vectors=None, textures=None):
@@ -345,161 +450,405 @@ def make_materials():
     look = json.loads(read("look.json"))
     mpc = make_collection()
     world, outline, water = make_world_materials(mpc, look)
-    make_character_materials(mpc, look)
+    make_figure_materials(mpc, look)
     for name, m in look["materials"].items():
         make_instance(name, world, {
             "InkAmount": m["ink"], "ShadowAmount": m.get("shadow", 0), "GrassAmount": m.get("grass", 0), "LooseAmount": m.get("loose", 0), "BreathAmount": m.get("breath", 0),
-            "SporeAmount": m.get("spore", 0), "FaceAmount": m.get("face", 0), "HatchTile": m.get("hatch_tile", 1), "PathAmount": m.get("path", 0), "FogScale": m.get("haze", 1),
+            "SporeAmount": m.get("spore", 0), "FaceAmount": m.get("face", 0), "HatchTile": m.get("hatch_tile", 1), "PathAmount": m.get("path", 0), "FogScale": m.get("haze", 1), "EatAmount": m.get("eat", 0),
         }, {"ColorA": m["a"], "ColorB": m["b"], "PathColorA": m.get("path_a", m["a"]), "PathColorB": m.get("path_b", m["b"])}, {"HatchTex": m["tex"]})
     w = look["water"]
     make_instance("Water", water, None, {"ColorA": w["a"], "ColorB": w["b"], "PathColorA": w["pale_a"], "PathColorB": w["pale_b"]})
     make_instance("Outline", outline)
 
 
+# ---------------------------------------------------------------- models
+
+
+def material_of(name):
+    for path in (MATERIALS + "/MI_" + name, MATERIALS + "/M_Psyche" + name):
+        if EAL.does_asset_exist(path):
+            return unreal.load_asset(path)
+    return None
+
+
+def build_model(model, turned=False):
+    """Turns one packed model into a Static Mesh asset, with the engine's Geometry Script."""
+    path = MODELS + "/SM_" + model.name
+    if EAL.does_asset_exist(path):
+        return unreal.load_asset(path)
+    solid = model.name.startswith("Collision")
+    c = model.corners()
+    buffers = unreal.GeometryScriptSimpleMeshBuffers()
+    buffers.set_editor_property("vertices", list(map(unreal.Vector, *(model.column(k) for k in (0, 1, 2)))))
+    buffers.set_editor_property("normals", list(map(unreal.Vector, *(model.column(k) for k in (3, 4, 5)))))
+    for uv in range(1 if solid else 6):
+        buffers.set_editor_property("uv%d" % uv, list(map(unreal.Vector2D, model.column(6 + uv * 2), model.column(7 + uv * 2))))
+    buffers.set_editor_property("triangles", list(map(unreal.IntVector, c[0::3], c[2::3] if turned else c[1::3], c[1::3] if turned else c[2::3])))
+    shape = unreal.new_object(unreal.DynamicMesh)
+    unreal.GeometryScript_MeshEdits.append_buffers_to_mesh(shape, buffers, 0)
+
+    options = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
+    options.set_editor_property("enable_recompute_normals", False)
+    options.set_editor_property("enable_recompute_tangents", False)
+    options.set_editor_property("enable_nanite", False)
+    options.set_editor_property("enable_collision", solid)
+    options.set_editor_property("collision_mode", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+    unreal.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(shape, path, options)
+    mesh = unreal.load_asset(path)
+    if not mesh:
+        raise RuntimeError("Unreal made no asset for " + model.name)
+
+    meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    if not solid:
+        # The spare UV sets carry shapes and colours. Nothing may be written over them.
+        settings = meshes.get_lod_build_settings(mesh, 0)
+        if settings.get_editor_property("generate_lightmap_u_vs") or settings.get_editor_property("recompute_normals"):
+            settings.set_editor_property("generate_lightmap_u_vs", False)
+            settings.set_editor_property("recompute_normals", False)
+            meshes.set_lod_build_settings(mesh, 0, settings)
+        if meshes.get_num_uv_channels(mesh, 0) < 6:
+            note(False, "%s has only %d UV sets" % (model.name, meshes.get_num_uv_channels(mesh, 0)))
+        if mesh.get_num_triangles(0) < model.triangles * 0.98:
+            note(False, "%s kept only %d of %d triangles" % (model.name, mesh.get_num_triangles(0), model.triangles))
+        material = material_of(model.material)
+        if material:
+            mesh.set_material(0, material)
+    else:
+        body = mesh.get_editor_property("body_setup")
+        if body:
+            body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            body.set_editor_property("double_sided_geometry", True)
+    EAL.save_loaded_asset(mesh)
+    return mesh
+
+
+def model_files():
+    folder = os.path.join(SOURCE, "Forest")
+    return [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.endswith(".mesh")]
+
+
+def front_faces_agree():
+    """The files wind their triangles like Unreal's own box. If that ever changes, outlines would cover everything."""
+    box = unreal.new_object(unreal.DynamicMesh)
+    unreal.GeometryScript_Primitives.append_box(box, unreal.GeometryScriptPrimitiveOptions(), unreal.Transform(), 100.0, 100.0, 100.0, 0, 0, 0, unreal.GeometryScriptPrimitiveOriginMode.CENTER)
+    found = [v for v in unreal.GeometryScript_MeshQueries.get_triangle_positions(box, 0) if isinstance(v, unreal.Vector)]
+    a, b, c = found[:3]
+    n = (b - a).cross(c - a)
+    return n.dot(a + b + c) < 0
+
+
+def make_models(step):
+    turned = False
+    try:
+        turned = not front_faces_agree()
+        note(True, "front faces wind %s" % ("the other way round, so the models are turned" if turned else "the way the models expect"))
+    except Exception as problem:
+        note(True, "front faces could not be checked: %s" % problem)
+    count = 0
+    for path in model_files():
+        step("Models: " + os.path.splitext(os.path.basename(path))[0])
+        for model in psyche_files.read(path):
+            build_model(model, turned)
+            count += 1
+        unreal.SystemLibrary.collect_garbage()
+    note(True, "%d models are there" % count)
+
+
 # ---------------------------------------------------------------- Blueprints
+
+
+def asset_paths():
+    def full(folder, name):
+        return "%s/%s.%s" % (folder, name, name)
+    return {
+        "collection": full(MATERIALS, "MPC_Transformation"), "mix": full(AUDIO, "Mix_Psyche"), "map": "Forest", "tag": "EdibleMushroom",
+        "sounds": {n: full(AUDIO, n) for n in ("S_Bite", "S_Step")}, "classes": {n: full(AUDIO, "SC_" + n) for n in psyche_logic.SOUND_CLASSES},
+    }
 
 
 def new_blueprint(name, parent):
     path = BLUEPRINTS + "/" + name
     if EAL.does_asset_exist(path):
         return unreal.load_asset(path), False
-    lib = unreal.BlueprintEditorLibrary
-    if hasattr(lib, "create_blueprint_asset_with_parent"):
-        bp = lib.create_blueprint_asset_with_parent(path, parent)
-    else:
-        factory = unreal.BlueprintFactory()
-        factory.set_editor_property("parent_class", parent)
-        bp = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, BLUEPRINTS, None, factory)
-    return bp, bp is not None
+    bp = unreal.BlueprintEditorLibrary.create_blueprint_asset_with_parent(path, parent)
+    if not bp:
+        raise RuntimeError("could not make " + name)
+    return bp, True
 
 
-def call_node(graph, function, where):
-    """Places a call to one of the Blueprint's own functions. Tries each way the engine can name it."""
-    lib = unreal.BlueprintEditorLibrary
-    for reference in ("self." + function, "PsycheDirector." + function):
-        node = lib.create_node_from_reference(graph, reference, where)
-        if node:
-            return node
-    for match in lib.find_node_references(graph, function):
-        for text in match.to_tuple():
-            node = lib.create_node_from_reference(graph, text, where) if isinstance(text, str) and "AdvanceFromTimeline" in text else None
-            if node:
-                return node
-    return None
+def class_of(name):
+    return unreal.BlueprintEditorLibrary.generated_class(unreal.load_asset(BLUEPRINTS + "/" + name))
 
 
-def draw_timeline(bp):
-    """On Mushroom Eaten -> Timeline (Play from Start), Timeline Update -> Advance From Timeline."""
-    lib = unreal.BlueprintEditorLibrary
-    graph = lib.find_event_graph(bp)
-    eaten = lib.add_event_override(bp, "OnMushroomEaten", unreal.IntPoint(0, 0))
-    timeline = lib.add_timeline(graph, "Transformation", unreal.Vector2D(360, -20))
-    advance = call_node(graph, "AdvanceFromTimeline", unreal.Vector2D(760, 0))
-    if not (eaten and timeline and advance):
-        raise RuntimeError("a node could not be made (event %s, timeline %s, call %s)" % (bool(eaten), bool(timeline), bool(advance)))
-    links = (
-        (lib.find_then_pin(eaten), lib.find_input_pin(timeline, "PlayFromStart")),
-        (lib.find_output_pin(timeline, "Update"), lib.find_execute_pin(advance)),
-    )
-    for a, b in links:
-        if not a.try_create_connection(b):
-            raise RuntimeError("two pins would not connect")
-    if not lib.compile_blueprint(bp):
-        raise RuntimeError("the Blueprint did not compile")
+def add_component(bp, cls, name, parent):
+    """Adds a component to a Blueprint and returns its handle and its template."""
+    system = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    params = unreal.AddNewSubobjectParams()
+    params.set_editor_property("parent_handle", parent)
+    params.set_editor_property("new_class", cls)
+    params.set_editor_property("blueprint_context", bp)
+    handle, why = system.add_new_subobject(params)
+    template = template_of(handle, bp)
+    if not template:
+        raise RuntimeError("could not add %s: %s" % (name, why))
+    system.rename_subobject(handle, unreal.Text(name))
+    return handle, template
+
+
+def template_of(handle, bp):
+    lib = unreal.SubobjectDataBlueprintFunctionLibrary
+    data = lib.get_data(handle)
+    return lib.get_object_for_blueprint(data, bp) or lib.get_associated_object(data)
+
+
+def build_witch(bp):
+    """Camera arm, camera and the three models of the witch on an ordinary Unreal Character."""
+    system = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    root = None
+    for handle in system.k2_gather_subobject_data_for_blueprint(bp):
+        if isinstance(template_of(handle, bp), unreal.CapsuleComponent):
+            root = handle
+            break
+    if root is None:
+        raise RuntimeError("the Character has no capsule")
+    boom_handle, boom = add_component(bp, unreal.SpringArmComponent, "Boom", root)
+    for key, value in {"relative_location": unreal.Vector(0, 0, psyche_logic.CAMERA - psyche_logic.FEET), "target_arm_length": 340.0, "use_pawn_control_rotation": True,
+                       "enable_camera_lag": True, "camera_lag_speed": 12.0, "probe_size": 14.0}.items():
+        boom.set_editor_property(key, value)
+    _, camera = add_component(bp, unreal.CameraComponent, "Camera", boom_handle)
+    camera.set_editor_property("field_of_view", 80.0)
+    for name, model, material in (("Witch", "SM_Witch", "M_PsycheWitch"), ("WitchInk", "SM_WitchInk", "M_PsycheWitchInk"), ("WitchShadow", "SM_Witch", "M_PsycheWitchShadow")):
+        _, part = add_component(bp, unreal.StaticMeshComponent, name, root)
+        part.set_editor_property("static_mesh", unreal.load_asset(MODELS + "/" + model))
+        part.set_editor_property("override_materials", [unreal.load_asset(MATERIALS + "/" + material)])
+        part.set_editor_property("relative_location", unreal.Vector(0, 0, -psyche_logic.FEET))
+        part.set_editor_property("cast_shadow", False)
+        part.set_editor_property("bounds_scale", 5.0)
+        part.set_collision_profile_name("NoCollision")
+
+
+def tune_witch(bp):
+    """Size and movement. These live on the Blueprint's class defaults."""
+    body = unreal.get_default_object(unreal.BlueprintEditorLibrary.generated_class(bp))
+    capsule = body.get_editor_property("capsule_component")
+    capsule.set_editor_property("capsule_half_height", psyche_logic.HALF_HEIGHT)
+    capsule.set_editor_property("capsule_radius", 26.0)
+    body.set_editor_property("use_controller_rotation_yaw", False)
+    move = body.get_editor_property("character_movement")
+    for key, value in {"orient_rotation_to_movement": True, "rotation_rate": unreal.Rotator(roll=0, pitch=0, yaw=520), "max_walk_speed": 520.0, "max_acceleration": 1500.0,
+                       "braking_deceleration_walking": 1600.0, "jump_z_velocity": 430.0, "air_control": 0.35, "max_step_height": 38.0}.items():
+        move.set_editor_property(key, value)
+    move.set_walkable_floor_angle(52.0)
 
 
 def make_blueprints():
-    bp, new = new_blueprint("BP_PsycheDirector", unreal.PsycheDirector)
+    import psyche_blueprint
+    assets = asset_paths()
+    bp, new = new_blueprint("BP_PsycheExplorer", unreal.Character)
+    if new:
+        build_witch(bp)
+        unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+        try:
+            nodes = psyche_blueprint.draw(bp, assets, INFO)
+            note(True, "made BP_PsycheExplorer with its Timeline and %d nodes" % nodes)
+        except Exception:
+            note(False, "the nodes of BP_PsycheExplorer could not all be made. Playing in the editor still works, the editor script steps in:\n" + traceback.format_exc())
+            # A half-drawn graph would complain on every Play, so start again with the parts only.
+            EAL.delete_asset(BLUEPRINTS + "/BP_PsycheExplorer")
+            bp, _ = new_blueprint("BP_PsycheExplorer", unreal.Character)
+            build_witch(bp)
+            unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+        tune_witch(bp)
+        EAL.save_loaded_asset(bp)
+
+    hud, new = new_blueprint("BP_PsycheHUD", unreal.HUD)
     if new:
         try:
-            draw_timeline(bp)
-            note(True, "made BP_PsycheDirector with its Timeline")
-        except Exception as problem:
-            # A Blueprint with a broken graph would complain on every Play, so start it again empty.
-            # The transformation then keeps its own time in C++ and still runs.
-            EAL.delete_asset(BLUEPRINTS + "/BP_PsycheDirector")
-            bp, _ = new_blueprint("BP_PsycheDirector", unreal.PsycheDirector)
-            note(False, "BP_PsycheDirector has no Timeline, the built-in clock is used instead: %s" % problem)
-        EAL.save_loaded_asset(bp)
-    bp, new = new_blueprint("BP_PsycheExplorer", unreal.PsycheExplorer)
+            psyche_blueprint.draw_prompt(hud, assets["collection"])
+            note(True, "made BP_PsycheHUD")
+        except Exception:
+            note(False, "the on-screen hint could not be made. Press E next to a yellow-green mushroom:\n" + traceback.format_exc())
+            EAL.delete_asset(BLUEPRINTS + "/BP_PsycheHUD")
+            hud, _ = new_blueprint("BP_PsycheHUD", unreal.HUD)
+            unreal.BlueprintEditorLibrary.compile_blueprint(hud)
+        EAL.save_loaded_asset(hud)
+
+    mode, new = new_blueprint("BP_PsycheGameMode", unreal.GameModeBase)
     if new:
-        EAL.save_loaded_asset(bp)
-        note(True, "made BP_PsycheExplorer")
+        unreal.BlueprintEditorLibrary.compile_blueprint(mode)
+        rules = unreal.get_default_object(unreal.BlueprintEditorLibrary.generated_class(mode))
+        rules.set_editor_property("default_pawn_class", class_of("BP_PsycheExplorer"))
+        rules.set_editor_property("hud_class", class_of("BP_PsycheHUD"))
+        EAL.save_loaded_asset(mode)
+        note(True, "made BP_PsycheGameMode")
 
 
 # ---------------------------------------------------------------- map
 
 
-def make_map():
-    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+def actors():
+    return unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+
+
+def put(cls, label, folder, x=0.0, y=0.0, z=0.0, yaw=0.0):
+    actor = actors().spawn_actor_from_class(cls, unreal.Vector(x, y, z), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+    if not actor:
+        raise RuntimeError("could not place " + label)
+    actor.set_actor_label(label)
+    actor.set_folder_path(folder)
+    return actor
+
+
+def put_model(model):
+    solid = model.name.startswith("Collision")
+    below = {"CollisionGroundMiddle": psyche_logic.MIDDLE, "CollisionGroundOther": psyche_logic.OTHER}.get(model.name, 0.0)
+    actor = put(unreal.StaticMeshActor, model.name, "Unseen" if solid else ("Creatures" if model.name.startswith("Watchers") else "Forest"), z=-below)
+    part = actor.static_mesh_component
+    part.set_static_mesh(unreal.load_asset(MODELS + "/SM_" + model.name))
+    part.set_editor_property("cast_shadow", False)
+    if solid:
+        # The ground stops everything. Trees, rocks and the edge of the valley let the camera and the ground checks through.
+        part.set_collision_profile_name("BlockAll" if "Ground" in model.name else "PsycheSolid")
+        actor.set_actor_hidden_in_game(True)
+        part.set_editor_property("visible", False)
+    else:
+        part.set_collision_profile_name("NoCollision")
+        # The materials push the vertices far outside the resting shape during the transformation.
+        part.set_editor_property("bounds_scale", 3.0)
+        material = material_of(model.material)
+        if material:
+            part.set_material(0, material)
+
+
+def put_sound(name, x=0.0, y=0.0, z=0.0):
+    group, _, volume, _, far = SOUNDS[name]
+    actor = put(unreal.AmbientSound, name[2:], "Sounds", x, y, z)
+    part = actor.get_editor_property("audio_component")
+    part.set_editor_property("sound", unreal.load_asset(AUDIO + "/" + name))
+    part.set_editor_property("volume_multiplier", volume)
+    if far:
+        part.set_editor_property("attenuation_settings", unreal.load_asset(AUDIO + "/SA_" + name[2:]))
+    else:
+        part.set_editor_property("allow_spatialization", False)
+
+
+def fixed_picture(volume):
+    """Shows painted colours as they are: fixed exposure, no film curve, no lens effects."""
+    volume.set_editor_property("unbound", True)
+    s = volume.get_editor_property("settings")
+    values = {
+        "auto_exposure_method": unreal.AutoExposureMethod.AEM_MANUAL, "auto_exposure_apply_physical_camera_exposure": False, "auto_exposure_bias": 0.0, "tone_curve_amount": 0.0,
+        "expand_gamut": 0.0, "blue_correction": 0.0, "bloom_intensity": 0.0, "motion_blur_amount": 0.0, "vignette_intensity": 0.0, "scene_fringe_intensity": 0.0,
+        "lens_flare_intensity": 0.0, "ambient_occlusion_intensity": 0.0,
+    }
+    for key, value in values.items():
+        try:
+            s.set_editor_property("override_" + key, True)
+            s.set_editor_property(key, value)
+        except Exception as problem:
+            note(False, "picture setting %s: %s" % (key, problem))
+    volume.set_editor_property("settings", s)
+
+
+def make_map(step):
     if EAL.does_asset_exist(MAP):
         return
+    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.new_level(MAP):
-        note(False, "the Forest map could not be made. Play still works on an empty map")
+        note(False, "the Forest map could not be made")
         return
-    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    director = unreal.load_object(None, BLUEPRINTS + "/BP_PsycheDirector.BP_PsycheDirector_C") or unreal.PsycheDirector
-    actors.spawn_actor_from_class(unreal.PsycheForest, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
-    actors.spawn_actor_from_class(director, unreal.Vector(0, 0, 200), unreal.Rotator(0, 0, 0))
-    actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(-250, -40, 160), unreal.Rotator(roll=0, pitch=0, yaw=10))
+    step("Map: placing the forest")
+    for path in model_files():
+        for model in psyche_files.read(path):
+            if EAL.does_asset_exist(MODELS + "/SM_" + model.name) and not model.name.startswith("Witch"):
+                put_model(model)
+    fixed_picture(put(unreal.PostProcessVolume, "Picture", "Unseen"))
+    x, y, z = INFO["start"]
+    put(unreal.PlayerStart, "Start", "Unseen", x, y, z + psyche_logic.HALF_HEIGHT + 10.0, 10.0)
+    for k, (x, y, z) in enumerate(INFO["edible"]):
+        spot = put(unreal.TargetPoint, "Mushroom%02d" % (k + 1), "Mushrooms", x, y, z + psyche_logic.FEET)
+        spot.set_editor_property("tags", [asset_paths()["tag"]])
+    for name in ("S_Wind", "S_OtherAir", "S_Rumble"):
+        put_sound(name)
+    for x, y, z in INFO["creek"]:
+        put_sound("S_Creek", x, y, z)
+    for k, (x, y, z) in enumerate(INFO["perches"]):
+        put_sound("S_Leaves", x, y, z)
+        put_sound(("S_BirdsA", "S_BirdsB", "S_BirdsC")[k % 3], x, y, z)
+        put_sound("S_TreeBreath", x, y, z * 0.3)
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    world.get_world_settings().set_editor_property("default_game_mode", class_of("BP_PsycheGameMode"))
     note(levels.save_current_level(), "made the Forest map")
 
 
-def show_forest():
-    """Grows the forest in the editor view and looks at it from the start."""
-    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    for actor in actors.get_all_level_actors():
-        if isinstance(actor, unreal.PsycheForest):
-            actor.show_forest()
-            unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(
-                unreal.Vector(-700, -200, 260), unreal.Rotator(roll=0, pitch=-4, yaw=14))
+def look_from_start():
+    x, y, z = INFO["start"]
+    unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(unreal.Vector(x - 420, y - 130, z + 230), unreal.Rotator(roll=0, pitch=-6, yaw=14))
 
 
 # ---------------------------------------------------------------- run
 
 
 def complete():
-    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheCharacterInk", BLUEPRINTS + "/BP_PsycheDirector",
-              BLUEPRINTS + "/BP_PsycheExplorer", MAP]
+    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWitchShadow", MODELS + "/SM_Witch", MODELS + "/SM_CollisionSolid",
+              BLUEPRINTS + "/BP_PsycheExplorer", BLUEPRINTS + "/BP_PsycheGameMode", MAP]
     return all(EAL.does_asset_exist(p) for p in needed)
 
 
 def run():
     del report[:]
-    steps = (("Ink textures", make_textures), ("Sounds", make_sounds), ("Materials", make_materials), ("Blueprints", make_blueprints), ("Map", make_map))
-    with unreal.ScopedSlowTask(len(steps), "Making the mushroom forest's assets") as task:
+    steps = (("Ink textures", make_textures, 1), ("Sounds", make_sounds, 1), ("Materials", make_materials, 3), ("Models", make_models, len(model_files())),
+             ("Blueprints", make_blueprints, 2), ("Map", make_map, 2))
+    with unreal.ScopedSlowTask(sum(n for _, _, n in steps) + 1, "Making the mushroom forest. This happens once and takes a few minutes") as task:
         task.make_dialog(False)
-        for title, step in steps:
+
+        def step(title):
             task.enter_progress_frame(1, title)
+        for title, job, amount in steps:
+            if job in (make_models, make_map):
+                if job is make_map:
+                    step(title)
+            else:
+                task.enter_progress_frame(amount, title)
             try:
-                step()
+                job(step) if job in (make_models, make_map) else job()
             except Exception:
                 note(False, title + " stopped:\n" + traceback.format_exc())
-    path = os.path.join(PROJECT, "Saved", "PsycheSetup.txt")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("Unreal " + unreal.SystemLibrary.get_engine_version() + "\n" + "\n".join(report) + "\n")
+            write_report()
     problems = [line for line in report if line.startswith("PROBLEM")]
-    if problems:
-        text = "The setup finished with %d problem(s). Details are in Saved/PsycheSetup.txt." % len(problems)
+    if not complete():
+        text = "The forest could not be finished. The file Saved/PsycheSetup.txt in the project folder says where it stopped."
+    elif problems:
+        text = "The forest is there, but %d thing(s) went wrong. Press Play and see. Saved/PsycheSetup.txt in the project folder has the details." % len(problems)
     else:
-        text = "The forest is ready. Unreal still compiles shaders for a few minutes, then press Play."
+        text = "The forest is ready. Unreal still prepares shaders for a few minutes. Then press Play and click into the picture."
+    note(not problems and complete(), text)
+    write_report()
     unreal.EditorDialog.show_message("Psyched Explorer", text, unreal.AppMsgType.OK)
 
 
+def watch():
+    """Lets the understudy look on whenever Play is pressed."""
+    import psyche_play
+    unreal.register_slate_post_tick_callback(psyche_play.Watch(asset_paths(), INFO, note_later))
+
+
 def ensure():
-    if not hasattr(unreal, "PsycheForest"):
-        unreal.log_error("Psyche setup: the game's C++ code is not built yet. Close the editor and run Build-And-Open.bat.")
-        return
     if not complete():
         run()
-    show_forest()
+        if complete():
+            unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)
+        look_from_start()
+    watch()
 
 
 def rebuild():
     """Deletes everything under /Game/Psyche and makes it again. Changes made there are lost."""
-    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).new_level("/Game/PsycheRebuild")
+    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    levels.new_level("/Game/PsycheRebuild")
     EAL.delete_directory(ROOT)
     run()
+    if complete():
+        levels.load_level(MAP)
     EAL.delete_asset("/Game/PsycheRebuild")
-    show_forest()
+    look_from_start()

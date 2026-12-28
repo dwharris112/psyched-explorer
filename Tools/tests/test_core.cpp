@@ -1,9 +1,9 @@
 // Checks the generated world without Unreal: valid geometry, walkable ground, reachable mushrooms,
 // feet on the drawn ground during the whole transformation, and the timing of the four stages.
-// g++ -std=c++17 -O2 Tools/tests/test_core.cpp Source/PsychedExplorer/Core/*.cpp -o test_core && ./test_core
-#include "../../Source/PsychedExplorer/Core/PsyForest.h"
-#include "../../Source/PsychedExplorer/Core/PsyPuppet.h"
-#include "../../Source/PsychedExplorer/Core/PsyTimeline.h"
+// g++ -std=c++17 -O2 Tools/tests/test_core.cpp Tools/forest/Psy*.cpp -o test_core && ./test_core
+#include "../forest/PsyForest.h"
+#include "../forest/PsyPuppet.h"
+#include "../forest/PsyTimeline.h"
 
 #include <cstdio>
 

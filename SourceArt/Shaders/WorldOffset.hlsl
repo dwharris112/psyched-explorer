@@ -33,6 +33,9 @@ off.z += step(0.28, phase) * go * go * go * smoothstep(0.55, 1.0, LeafLift) * 90
 // Spores climb slowly and start again near the ground.
 off += float3(sin(Clock * 0.4 + phase * 50.0) * 60.0, cos(Clock * 0.33 + phase * 44.0) * 60.0, frac(Clock * 0.035 + phase) * 420.0) * SporeAmount;
 
+// The mushroom that was eaten goes underground. Eaten: its place, and 1 once it is gone.
+off.z -= EatAmount * Eaten.w * step(length(float2(Pos.x - Eaten.x, Pos.y - Eaten.y)), 30.0) * 500.0;
+
 // Outline hulls grow along the outward direction, a little more when far away.
 float2 toCam = float2(Pos.x - CameraPos.x, Pos.y - CameraPos.y);
 float camDist = length(toCam);
