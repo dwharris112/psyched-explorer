@@ -1,4 +1,5 @@
-// The ground's own colour in full shade, so the shadow looks like the shadows of the trees.
+// The ground's own colour in full shade. It is all in the darkest of the three tones, a little darker than under the trees: if it
+// went back and forth between two tones like the ground there, some of it would vanish and leave a piece, like her hat, on its own.
 float2 xy = PlayerPos.xy + Spot.xy;
 float3 hatch = Texture2DSample(HatchTex, HatchTexSampler, xy * 0.0022).xyz;
 float3 map = Texture2DSample(ShadowTex, ShadowTexSampler, xy / (2.0 * ShadowHalf) + float2(0.5, 0.5)).xyz;
@@ -13,6 +14,6 @@ a = a * lerp(float3(1.0, 1.0, 1.0), float3(1.22, 0.99, 0.72), Warm * (1.0 - p));
 float3 base = lerp(a, b, p) * (0.78 + 0.44 * map.z);
 // On boards the shadow takes the colour of the boards.
 base = lerp(base, float3(0.21, 0.125, 0.07) * (0.7 + 0.6 * hatch.x), OnWood);
-float light = (dot(normalize(float3(-GroundInfo.x, -GroundInfo.y, 1.0)), normalize(SunDir.xyz)) * 0.5 + 0.5) * 0.42;
+float light = (dot(normalize(float3(-GroundInfo.x, -GroundInfo.y, 1.0)), normalize(SunDir.xyz)) * 0.5 + 0.5) * 0.24;
 float3 c = lerp(psy_cel(base, light, hatch, InkAmount, SunTint.xyz, ShadeTint.xyz), base * 0.2, OnWood);
 return psy_fog(c, length(CamRel), FogColor.xyz, FogDist);

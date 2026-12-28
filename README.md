@@ -106,7 +106,7 @@ To rebuild, close Unreal, delete the folder `Content/MushroomForest` and open th
 
 - **One world, three shapes.** Every vertex carries its place in the forest, at the half-way point and in the other dimension. The materials blend between them with World Position Offset, so nothing is loaded, swapped or teleported.
 - **Ground you can trust.** Walking uses the resting ground the whole time. The witch and the camera ride on the ground as it is drawn.
-- **A puppet, not a skeleton.** The witch's poses are worked out in her material: the feet stay on the spot they step on, follow slopes, and the hands go to where the door, the lever or the mushroom really is. Her head and shoulders turn first, her feet a moment later. There are no animation files. Her shadow is the same model laid on the ground, which is why it can start to do things she does not. The creatures work the same way.
+- **A puppet, not a skeleton.** The witch's poses are worked out in her material: the feet stay on the spot they step on, follow slopes, and the hands go to where the door, the lever or the mushroom really is. Her head and shoulders turn first, her feet a moment later. There are no animation files. Her shadow is the same model laid on the ground, which is measured at eight places along the way, so it follows bumps and slopes from her feet to the tip of her hat. That is also why it can start to do things she does not. The creatures work the same way.
 - **Painted light.** Materials are unlit and do their own three tones, hatching and outlines. The tree shadows are a painted map, which is why they can wander away from their trees.
 - **`MPC_Transformation`** holds the strength of every effect. `BP_Witch_...` writes to it each frame. **`MPC_Home`** does the same for the home and the journal, and every further part of the game has one, too.
 - **A house without lamps.** The cabin's light was worked out beforehand by a small path tracer (`Tools/home/bake.cpp`) and lies on a sheet: sun, fire and sky apart, so the fire can flicker and leaves can move in front of the sun.
@@ -130,6 +130,7 @@ These run without Unreal. They cannot show that Unreal accepts the result.
 ```
 g++ -std=c++17 -O2 Tools/tests/test_core.cpp Tools/forest/Psy*.cpp -o test_core && ./test_core
 python Tools/tests/test_rig.py
+python Tools/tests/test_shadow.py
 python Tools/tests/test_setup.py
 python Tools/tests/test_blueprint.py
 python Tools/tests/test_quest.py

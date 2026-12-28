@@ -9,6 +9,7 @@ MPC_Transformation, together with the numbers the materials read.
 """
 import psyche_body as body
 import psyche_evening
+import psyche_shadow
 
 HALF_HEIGHT = 62.0          # of the witch's capsule
 FEET = HALF_HEIGHT + 1.5    # Unreal keeps a walking capsule a little above the floor
@@ -26,9 +27,9 @@ SOUND_CLASSES = ("Air", "Birds", "TreeBreath", "OtherAir", "Rumble", "Indoors", 
 STATE = {
     "Seconds": 0.0, "Started": 0.0, "EatClock": -1.0, "Clock": 0.0, "FlowPhase": 0.0, "AnimTime": 0.0, "PoseFrame": -1.0, "Stride": 0.0, "LastStep": 0.0,
     "ShownSpeed": 0.0, "Lift": 0.0, "Prompt": 0.0, "Heartbeat": 0.0, "Blend": 0.0, "BlendMiddle": 0.0, "BlendOther": 0.0, "OtherSound": 0.0,
-    **body.STATE,
+    **body.STATE, "UnderZ": 0.0, "UnderX": 0.0, "UnderY": 0.0,
 }
-STATE4 = {"PoseA": (0, 0, 0, 0), "PoseB": (-1, 0, 0, 0), "GroundInfo": (0, 0, 0, 0), "Eaten": (0, 0, 0, 0), "PlayerPos": (0, 0, 0, 0), **body.STATE4}
+STATE4 = {"PoseA": (0, 0, 0, 0), "PoseB": (-1, 0, 0, 0), "GroundInfo": (0, 0, 0, 0), "Eaten": (0, 0, 0, 0), "PlayerPos": (0, 0, 0, 0), **body.STATE4, **psyche_shadow.STATE4}
 
 
 def curve(b, keys, t):
@@ -118,6 +119,21 @@ def tick(b, info):
     swell = b.add(b.mul(b.sin(b.add(b.mul(x, 0.0038), b.mul(clock, 0.9))), b.cos(b.sub(b.mul(y, 0.0032), b.mul(clock, 0.7)))),
                   b.mul(b.sin(b.add(b.mul(b.add(x, y), 0.0044), b.mul(clock, 1.35))), 0.45))
     lift = b.keep("Lift", b.add(rise, b.mul(swell, b.mul(undulate, 38.0))))
+
+    # ---- the ground under her shadow
+    def under(px, py):
+        rest, rx, ry = b.ground(px, py, 0.0)
+        for name, value in (("UnderZ", rest), ("UnderX", rx), ("UnderY", ry)):
+            b.set(name, value)
+
+        def changed():
+            one, ox1, oy1 = b.ground(px, py, MIDDLE)
+            two, ox2, oy2 = b.ground(px, py, OTHER)
+            for name, value in (("UnderZ", blended(rest, one, two)), ("UnderX", blended(rx, ox1, ox2)), ("UnderY", blended(ry, oy1, oy2))):
+                b.set(name, b.add(b.get(name), value))
+        b.when(b.gt(m, 0.0001), changed)
+        return b.get("UnderZ"), b.get("UnderX"), b.get("UnderY")
+    psyche_shadow.fall(b, info["sun"], x, y, feet, under)
 
     # ---- the witch
     grounded = body.stand(b, dt, x, y, feet, z0)

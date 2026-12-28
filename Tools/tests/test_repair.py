@@ -234,9 +234,11 @@ real_import = s.import_file
 s.import_file = lambda path, folder, again=False: (imported.append(path) if again else None, real_import(path, folder, again))[1]
 s.VERSION = "newer"
 marks = json.load(open(s.MADE))
-marks["T_InkRock"] = "older"
+marks["T_InkRock"] = marks["M_PsycheWandererShadow"] = "older"
 json.dump(marks, open(s.MADE, "w"))
 w.crash_and_restart()
 start(w)
 assert [os.path.basename(p) for p in imported] == ["T_InkRock.png"] and not problems(w), imported
+again = [n for n in w.setup.report if "is made again" in n]
+assert len(again) == 1 and "M_PsycheWandererShadow" in again[0], again
 print("the setup finds the right nodes, plays with the simple witch if it cannot, and mends an unfinished or older forest by itself")
