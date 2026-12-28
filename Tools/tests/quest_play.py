@@ -72,9 +72,9 @@ def use(scene, near=70.0, most=1.0):
 
 
 def step():
-    """What stands on the slip in her journal."""
-    k = round(now("Step"))
-    return TEXTS[round(now("StepText"))][1] if k else ""
+    """What the slip on her map says."""
+    k = round(now("NextStep"))
+    return next((s["text"].replace("\n", " ") for w in quest.journal.WORLDS for s in w["steps"] if s["when"][0][0] == "NextStep" and s["when"][0][1] <= k <= s["when"][0][2]), "")
 
 
 def carry_on(seconds=2.0):

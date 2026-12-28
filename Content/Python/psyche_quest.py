@@ -649,7 +649,7 @@ def next_step(b, dt):
     looking = b.pick(b.both(got("Prism", 2.0), got("Weight", 2.0)), b.pick(got("Guest", 1.0), 9.0, 8.0), first)
     there = b.pick(b.lt(q, 2.5), 1.0, b.pick(b.lt(q, 3.5), b.pick(b.lt(b.get("HillTold"), 0.5), 2.0, looking), b.minimum(b.add(q, 6.0), 14.0)))
     home = b.pick(b.both(b.gt(b.get("HomeEvening"), 0.5), b.lt(b.get("SitDown"), 0.5)), 15.0, 0.0)
-    b.set("NextStep", b.pick(b.gt(b.get("Here"), 0.5), there, b.pick(b.gt(b.get("Here"), -0.5), home, 0.0)))
+    b.set("NextStep", b.pick(b.gt(b.get("World"), 0.5), there, b.pick(b.gt(b.get("Here"), -0.5), home, 0.0)))
 
     some = b.both(b.gt(b.get("NextStep"), 0.5), b.either(b.lt(q, 8.5), b.lt(b.get("Here"), 0.5)))      # later nobody has to hurry home
 

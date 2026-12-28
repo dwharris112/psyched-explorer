@@ -46,15 +46,15 @@ for _ in range(240):
     listen()
 hill = quest.mark("m_hill")
 assert one.vectors["MorrowAt"][:2] == (hill[0], hill[1]) and now("MorrowUp") == 1.0 and now("MSit") == 0.0
-assert said("He has gone up the hill") and step().startswith("Go up the hill")
+assert said("He has gone up the hill") and step().startswith("Follow Morrow up")
 
-# ---- the slip in the journal
-frame((), ("J",))
+# ---- the slip on the map says the same
+frame((), ("M",))
 until("BookOpen", lambda v: v > 0.95, 5)
-until("StepUp", lambda v: v == 1.0, 2)
+slips = [s["text"].replace("\n", " ") for w in quest.journal.WORLDS for s in w["steps"]]
+assert slips[round(now("Step"))] == step()
 frame((), ("Q",))
 until("Mode", lambda v: v == 0.0, 5)
-assert now("StepUp") == 0.0
 
 # ---- the invention
 go(*hill[:2], near=200)
@@ -64,7 +64,7 @@ frame((), ("E",))
 frame()
 until("LineWait", lambda v: v == 1.0, 5)
 talk("What happens if it works")
-assert said("The Tomorrow Machine.") and said("Prism first.") and progress()["HillTold"] == 1.0 and step().startswith("Prism: go to")
+assert said("The Tomorrow Machine.") and said("Prism first.") and progress()["HillTold"] == 1.0 and step().startswith("Prism: to the crystal")
 wait(1.7)
 assert 3 < now("Hint") < 5, "the key for the map is shown for a moment"
 seen = next(w for w in quest.journal.WORLDS if w["number"] == 1)["landmarks"]
@@ -101,5 +101,5 @@ for e in (one, two):
     e.reload()
 graphs[:] = [Graph(g.nodes, one) for g in graphs]
 wait(1)
-assert now("Quest") == 3.0 and now("MetMorrow") == 1.0 and not one.things and one.vectors["MorrowB"][3] == 0.0 and now("Step") == 0.0
+assert now("Quest") == 3.0 and now("MetMorrow") == 1.0 and not one.things and one.vectors["MorrowB"][3] == 0.0 and now("NextStep") == 0.0
 report("the stranger and his machine")

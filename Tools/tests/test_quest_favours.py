@@ -21,7 +21,7 @@ for n, times in zip("ABC", turns):
         wait(0.7 if (n, k) != ("C", times - 1) else 0.0)
 assert now("BeamAt") == 4.0 and now("Lit") == 2.0
 carry_on(1.0)
-assert now("Prism") == 2.0 and now("CrystalOpen") == 1.0 and said("It's mostly yesterday.") and said("Million.") and step().startswith("Counterweight: walk") and progress()["Prism"] == 2.0
+assert now("Prism") == 2.0 and now("CrystalOpen") == 1.0 and said("It's mostly yesterday.") and said("Million.") and step().startswith("Counterweight: to") and progress()["Prism"] == 2.0
 
 # ---- the counterweight: three stones that count for one, two and three
 put("try_odd")
@@ -45,7 +45,7 @@ wait(0.5)
 assert now("CarryStone") == 2.0 and now("StoneB") == 3.0
 use("put_left", 80)
 wait(2)
-assert step().startswith("Counterweight: the pans are level") and now("Balance") == 0.0 and abs(now("Tilt")) < 0.05
+assert step().startswith("Three stones") and now("Balance") == 0.0 and abs(now("Tilt")) < 0.05
 use("lever")
 carry_on(1.0)
 assert now("Weight") == 2.0 and said("Now it's finished.") and now("WeightDown") == 1.0 and said("There was only the one.") and said("Come up the hill again.") and step().startswith("I have both")
@@ -59,7 +59,7 @@ wait(0.6)
 frame((), ("E",))
 frame()
 talk()
-assert now("Guest") == 1.0 and said("I ran at them once.") and step().startswith("Morrow's friend")
+assert now("Guest") == 1.0 and said("I ran at them once.") and step().startswith("Walk to the bench")
 put("try_bench")
 wait(1)
 far = quest.mark("f_far")

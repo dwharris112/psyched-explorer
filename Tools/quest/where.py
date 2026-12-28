@@ -172,7 +172,6 @@ SPOTS = [
     {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "hill_again", "if": [("NextStep", 3, 4)]},
     {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "hill_weight", "if": [("NextStep", 5, 7)]},
     {"at": "m_hill", "near": 420, "scene": "ready_hint", "once": True, "if": [("Quest", 4, 4)]},
-    {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "whole_again", "if": [("Quest", 5, 5)]},
     # the prism
     {"at": CRYSTALS, "near": 640, "scene": "prism_find", "auto": True, "if": [("Prism", 0, 0), ("Quest", 3, 3)]},
     {"at": CRYSTALS, "near": 640, "scene": "come_prism", "aside": True, "if": [("Prism", 1, 1), ("FarPrism", 1, 1)]},

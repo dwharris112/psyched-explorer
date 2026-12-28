@@ -16,7 +16,7 @@ def on(most=200, till=lambda: now("TAt") < -0.5 and now("Held") < 0.5):
     start = clock
     while not till():
         listen()
-        if now("Step") and (not steps or steps[-1] != step()):
+        if now("NextStep") and (not steps or steps[-1] != step()):
             steps.append(step())
         key = ()
         if now("TStop") == 1.0 and now("LineTime") > max(0.2, now("LineLong")):
@@ -78,6 +78,6 @@ use("home_seat", 100)
 wait(3)
 assert now("Mode") == 4.0 and progress()["Quest"] == 9.0 and progress()["PageMorrow"] == 1.0
 assert len(asked) == 3 and all(len(a) == 2 for a in asked), asked
-assert len(steps) == 14 == len(set(steps)), steps
+assert len(steps) == 12 == len(set(steps)), steps
 print("\n".join(steps))
 report("the whole story, %d questions, %d key presses to go on" % (len(asked), pressed))

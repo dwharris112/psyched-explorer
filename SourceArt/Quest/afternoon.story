@@ -287,7 +287,7 @@ save
 W: It's heavy.
 M: It's mostly yesterday.
 wait 0.8
-W: Can you really not die here?
+W: Does anybody here ever die?
 M: Nobody can. It just never came up.
 M: People say it must be wonderful. And it was. For the first four or five.
 W: Years?
@@ -651,8 +651,8 @@ end
 == machine_whole
 set Quest 5
 save
-M: That's all of it.
-wait 1
+M: That's all of it. Let me look at it for a minute. Nothing's gone wrong yet.
+wait 1.5
 W: Why do you want one so much?
 M: I've seen everything else.
 wait 1.6
@@ -660,13 +660,6 @@ M: That's not all of it. But it's what I tell people.
 wait 1
 M: Go on. The big lever. You do it.
 end
-== whole_again
-hold
-face morrow
-M: Let me look at it for a minute. Nothing's gone wrong yet.
-M: All right. The big lever. You do it.
-end
-
 == machine_start
 hold
 camera Machine 2.2

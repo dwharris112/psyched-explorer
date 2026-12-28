@@ -18,15 +18,18 @@
   {"id": "bench", "name": "The bench by the water", "text": "a bench. (sit, wait)", "at": [-2330, 2330], "when": ["Guest", 1], "mark": "chair"}
  ],
  "steps": [
-  {"when": [["MetMorrow", 0, 0]], "text": "Somebody is hammering.\nGo and see who it is.", "at": "workshop"},
-  {"when": [["HillTold", 0, 0]], "text": "Follow Morrow\nup to his machine.", "at": "machine"},
-  {"when": [["Quest", 3, 3], ["Prism", 0, 1]], "text": "Turn the mirrors in the crystal\nfields. Bring the crystal back.", "at": "crystals"},
-  {"when": [["Quest", 3, 3], ["Weight", 0, 1]], "text": "Balance the old invention.\nBring its weight back.", "at": "invention"},
-  {"when": [["Quest", 3, 3], ["Guest", 0, 2]], "text": "Sit on the bench by the water.\nKeep still. They are shy.", "at": [-2330, 2330]},
-  {"when": [["Quest", 3, 4]], "text": "Put the crystal and the weight\ninto the machine.", "at": "machine"},
-  {"when": [["Quest", 5, 5]], "text": "Pull the big lever.", "at": "machine"},
-  {"when": [["Quest", 6, 8]], "text": "Stay for the evening.\nTalk to Morrow.", "at": "machine"},
-  {"when": [["Quest", 9, 9]], "text": "Home is where I came in.\nNo hurry.", "at": "way_in"}
+  {"when": [["NextStep", 1, 1]], "text": "Follow the painted arrows.\nSay hello to whoever is there.", "at": "workshop"},
+  {"when": [["NextStep", 2, 2]], "text": "Follow Morrow up the hill.\nTalk to him at his machine.", "at": "machine"},
+  {"when": [["NextStep", 3, 3]], "text": "Prism: to the crystal field.\nKeep the sun behind me.", "at": "crystals"},
+  {"when": [["NextStep", 4, 4]], "text": "Prism: turn the three mirrors.\nFirst the one by the sun.", "at": "crystals"},
+  {"when": [["NextStep", 5, 5]], "text": "Counterweight: to the big one.\nWalk straight at the sun.", "at": "invention"},
+  {"when": [["NextStep", 6, 7]], "text": "Three stones into two pans.\nLevel? Then pull the lever.", "at": "invention"},
+  {"when": [["NextStep", 8, 8]], "text": "I have both. Up the hill again.\nTalk to Morrow.", "at": "machine"},
+  {"when": [["NextStep", 9, 9]], "text": "Walk to the bench by the water.\nSit down and wait.", "at": "bench"},
+  {"when": [["NextStep", 10, 10]], "text": "Up the hill. Prism in front,\nweight on the side.", "at": "machine"},
+  {"when": [["NextStep", 11, 11]], "text": "Pull the big lever\non the machine.", "at": "machine"},
+  {"when": [["NextStep", 12, 13]], "text": "Stay for the evening.\nSit and talk with Morrow.", "at": "machine"},
+  {"when": [["NextStep", 14, 14]], "text": "Home: back where I came in.\nEat the other side.", "at": "way_in"}
  ],
  "pages": [
   {"id": "morrow", "state": "PageMorrow", "pictures": ["blank", "T_PageMorrow"]}
