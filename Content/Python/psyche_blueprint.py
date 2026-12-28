@@ -1,4 +1,9 @@
-"""Draws psyche_logic.py as nodes in a Blueprint's event graph, with Unreal 5.9's Blueprint Editor Library."""
+"""Draws psyche_logic.py as nodes in a Blueprint's event graph, with Unreal 5.9's Blueprint Editor Library.
+
+A node is asked for in three ways: by its reference, by searching Unreal's own node list, and by pasting its
+text the way Ctrl+V does. Whatever comes back is only used if it is the right node with the right pins, because
+a search for "Branch" also finds "Break Branch".
+"""
 import unreal
 
 import psyche_logic
@@ -17,6 +22,15 @@ def is_pin(pin):
     return pin is not None and pin.is_valid()
 
 
+# Functions that do something and so have execution pins. The others only work something out.
+RUNS = {"SetScalarParameterValue", "SetVectorParameterValue", "GetAllActorsWithTag", "PlaySoundAtLocation", "PushSoundMixModifier", "SetSoundMixClassOverride", "OpenLevel",
+        "LineTraceSingle", "AddMovementInput", "AddControllerYawInput", "AddControllerPitchInput", "Jump", "StopJumping", "K2_SetRelativeLocation", "DrawText"}
+
+
+def is_branch(node):
+    return node.get_class().get_name() == "K2Node_IfThenElse" and is_pin(LIB.find_input_pin(node, "Condition"))
+
+
 class Drawer:
     has_timeline = True
 
@@ -27,6 +41,7 @@ class Drawer:
         self.flow = []          # execution pins waiting for the next node
         self.spelling = {}      # function name -> the way this engine spells a reference to it
         self.replay = None
+        self.refused, self.skipped = 0, []
 
     # ---- nodes and pins
 
@@ -35,23 +50,52 @@ class Drawer:
         column, row = divmod(self.count, 7)
         return unreal.Vector2D(self.x + column * 330, self.y + row * 170)
 
-    def spell(self, names):
-        """Makes a node from the first spelling the engine accepts, then asks its own node list."""
-        key = names[0]
-        for name in ([self.spelling[key]] if key in self.spelling else []) + list(names):
+    def spell(self, names, fits, paste):
+        """The first node that fits, whichever way Unreal hands it out. names: references to try, the plain one last."""
+        key, refused, seen = names[0], [], []
+        tries = ([self.spelling[key]] if key in self.spelling else []) + list(names)
+        for name in tries:
             node = LIB.create_node_from_reference(self.graph, name, self.place_next())
-            if node:
+            if node and fits(node):
                 self.spelling[key] = name
                 return node
+            if node:
+                refused.append(LIB.get_node_title(node))
         wanted = names[-1].split(".")[-1]
-        for match in LIB.find_node_references(self.graph, wanted):
-            for text in match.to_tuple():
-                if isinstance(text, (str, unreal.Name)) and wanted.lower().replace(" ", "") in str(text).lower().replace(" ", ""):
-                    node = LIB.create_node_from_reference(self.graph, str(text), self.place_next())
-                    if node:
-                        self.spelling[key] = str(text)
-                        return node
-        raise RuntimeError("Unreal has no node called " + " or ".join(names))
+        for match in list(LIB.find_node_references(self.graph, wanted))[:12]:
+            name = str(match.get_editor_property("reference"))
+            seen.append(name)
+            node = LIB.create_node_from_reference(self.graph, name, self.place_next())
+            if node and fits(node):
+                self.spelling[key] = name
+                return node
+            if node:
+                refused.append(LIB.get_node_title(node))
+        self.refused += len(refused)
+        for node in self.paste(paste):
+            if fits(node):
+                return node
+            refused.append(LIB.get_node_title(node))
+        raise RuntimeError("Unreal has no node that works as %s. Refused: %s. Its own list: %s" % (key, ", ".join(refused) or "nothing", "; ".join(seen) or "empty"))
+
+    def paste(self, body):
+        kind, rest = body
+        at = self.place_next()
+        text = 'Begin Object Class=/Script/BlueprintGraph.%s Name="%s_0"\n%s   NodePosX=%d\n   NodePosY=%d\nEnd Object\n' % (
+            kind, kind, "".join("   %s\n" % line for line in rest), int(at.x), int(at.y))
+        try:
+            return list(unreal.EditorAssetLibrary.import_nodes_from_text(self.graph, text))
+        except Exception:
+            return []
+
+    def optional(self, title, make):
+        """For things the game can do without, like a sound."""
+        flow = list(self.flow)
+        try:
+            make()
+        except RuntimeError as problem:
+            self.flow = flow
+            self.skipped.append("%s: %s" % (title, problem))
 
     def run_through(self, node, then=None):
         """Puts a node with execution pins next in line."""
@@ -76,7 +120,16 @@ class Drawer:
 
     def call(self, function, out="ReturnValue", **inputs):
         """A function call. Values that come from other nodes go in first, so that flexible inputs know their type."""
-        node = self.spell((function, "/Script/Engine." + function))
+        owner, name = function.split(".")
+        pins = ["self" if n == "target" else n for n in inputs]
+        outs = out if isinstance(out, tuple) else ((out,) if name not in RUNS or out != "ReturnValue" else ())
+
+        def fits(node):
+            return (all(is_pin(LIB.find_self_pin(node) if n == "self" else LIB.find_input_pin(node, n)) for n in pins)
+                    and all(is_pin(LIB.find_output_pin(node, n)) for n in outs))
+        kind = "K2Node_CallMaterialParameterCollectionFunction" if owner == "KismetMaterialLibrary" else "K2Node_CallFunction"
+        paste = ['FunctionReference=(MemberParent="/Script/CoreUObject.Class\'/Script/Engine.%s\'",MemberName="%s")' % (owner, name)] + ([] if name in RUNS else ["bDefaultsToPureFunc=True"])
+        node = self.spell((function, "/Script/Engine." + function), fits, (kind, paste))
         for name in sorted(inputs, key=lambda n: not isinstance(inputs[n], Wire)):
             self.feed(node, "self" if name == "target" else name, inputs[name])
         if is_pin(LIB.find_execute_pin(node)):
@@ -149,7 +202,7 @@ class Drawer:
     # ---- order
 
     def when(self, choice, then, otherwise=None):
-        node = self.spell(("branch", "Branch", "/Script/BlueprintGraph.K2Node_IfThenElse", "Branch"))
+        node = self.spell(("branch", "|Branch", "Branch"), is_branch, ("K2Node_IfThenElse", []))
         self.feed(node, "Condition", choice)
         self.run_through(node)
         no = LIB.find_else_pin(node)
@@ -210,14 +263,16 @@ class Drawer:
         return (away, *self._split(self.call("Actor.K2_GetActorLocation", target=actor)))
 
     def sound(self, name, volume, pitch):
-        self.call("GameplayStatics.PlaySoundAtLocation", Sound=self.assets["sounds"][name], Location=self.call("Actor.K2_GetActorLocation"), VolumeMultiplier=volume, PitchMultiplier=pitch)
+        self.optional("the sound " + name, lambda: self.call(
+            "GameplayStatics.PlaySoundAtLocation", Sound=self.assets["sounds"][name], Location=self.call("Actor.K2_GetActorLocation"), VolumeMultiplier=volume, PitchMultiplier=pitch))
 
     def open_sound_mix(self):
-        self.call("GameplayStatics.PushSoundMixModifier", InSoundMixModifier=self.assets["mix"])
+        self.optional("the sound mix", lambda: self.call("GameplayStatics.PushSoundMixModifier", InSoundMixModifier=self.assets["mix"]))
 
     def loudness(self, name, volume, pitch):
-        self.call("GameplayStatics.SetSoundMixClassOverride", InSoundMixModifier=self.assets["mix"], InSoundClass=self.assets["classes"][name],
-                  Volume=self.maximum(volume, 0.0001), Pitch=pitch, FadeInTime=0.1)
+        self.optional("the loudness of " + name, lambda: self.call(
+            "GameplayStatics.SetSoundMixClassOverride", InSoundMixModifier=self.assets["mix"], InSoundClass=self.assets["classes"][name],
+            Volume=self.maximum(volume, 0.0001), Pitch=pitch, FadeInTime=0.1))
 
     def camera_place(self):
         eye = self.call("PlayerCameraManager.GetCameraLocation", target=self.call("GameplayStatics.GetPlayerCameraManager", PlayerIndex=0))
@@ -238,20 +293,22 @@ class Drawer:
         raise RuntimeError("the camera arm could not be reached: " + "; ".join(problems))
 
     def _boom_variable(self):
-        return Wire(self.spell(("self.Boom", "get self.Boom", "Boom", "Get Boom")), "Boom")
+        return Wire(self.spell(("self.Boom", "get self.Boom", "Get Boom"), lambda n: is_pin(LIB.find_output_pin(n, "Boom")),
+                               ("K2Node_VariableGet", ['VariableReference=(MemberName="Boom",bSelfContext=True)'])), "Boom")
 
     def _boom_component(self):
         return self.call("Actor.GetComponentByClass", ComponentClass="/Script/Engine.SpringArmComponent")
 
     def _boom_cast(self):
-        node = self.spell(("cast SceneComponent",))
+        node = self.spell(("cast SceneComponent",), lambda n: is_pin(LIB.find_input_pin(n, "Object")),
+                          ("K2Node_DynamicCast", ['TargetType="/Script/CoreUObject.Class\'/Script/Engine.SceneComponent\'"']))
         self.feed(node, "Object", self._boom_component())
         if is_pin(LIB.find_execute_pin(node)):
             self.run_through(node)
         return Wire(node, "AsScene Component")
 
     def restart(self):
-        self.call("GameplayStatics.OpenLevel", LevelName=self.assets["map"])
+        self.optional("starting over with R", lambda: self.call("GameplayStatics.OpenLevel", LevelName=self.assets["map"]))
 
     def start_timeline(self):
         for source in self.flow:
@@ -260,8 +317,25 @@ class Drawer:
         self.flow = []
 
 
+def compile_it(blueprint):
+    if LIB.compile_blueprint(blueprint):
+        return
+    try:
+        said = str(LIB.compile_blueprint_with_results(blueprint))[:1500]
+    except Exception:
+        said = "no details"
+    raise RuntimeError("the Blueprint did not compile: " + said)
+
+
+def tidy(blueprint, *drawers):
+    """Takes away the wrong nodes that Unreal handed out on the way."""
+    if any(d.refused or d.skipped for d in drawers):
+        LIB.remove_unused_nodes(blueprint)
+
+
 def draw(blueprint, assets, info):
-    """Event Tick -> everything. The bite starts the Timeline, and the Timeline moves the transformation on."""
+    """Event Tick -> everything. The bite starts the Timeline, and the Timeline moves the transformation on.
+    Returns the number of nodes and a list of small things that had to be left out."""
     LIB.remove_unused_nodes(blueprint)      # the greyed-out events of a new Blueprint
     graph = LIB.find_event_graph(blueprint)
     event = LIB.add_event_override(blueprint, "ReceiveTick", unreal.IntPoint(0, 0))
@@ -282,9 +356,9 @@ def draw(blueprint, assets, info):
     b.spelling, b.replay = update.spelling, replay
     b.flow = [LIB.find_then_pin(event)]
     psyche_logic.tick(b, info)
-    if not LIB.compile_blueprint(blueprint):
-        raise RuntimeError("the Blueprint did not compile")
-    return b.count + update.count
+    tidy(blueprint, b, update)
+    compile_it(blueprint)
+    return b.count + update.count, update.skipped + b.skipped
 
 
 def draw_prompt(blueprint, collection):
@@ -301,5 +375,5 @@ def draw_prompt(blueprint, collection):
     for shift, (r, g, bl) in ((2.0, (0.02, 0.006, 0.016)), (0.0, (0.93, 0.88, 0.66))):
         color = b.call("KismetMathLibrary.MakeColor", R=r, G=g, B=bl, A=seen)
         b.call("HUD.DrawText", Text=text, TextColor=color, ScreenX=b.add(left, shift), ScreenY=b.add(top, shift), Scale=1.4)
-    if not LIB.compile_blueprint(blueprint):
-        raise RuntimeError("the Blueprint did not compile")
+    tidy(blueprint, b)
+    compile_it(blueprint)

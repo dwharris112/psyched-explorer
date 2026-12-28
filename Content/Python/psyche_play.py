@@ -1,6 +1,7 @@
 """The understudy. While you play in the editor it watches the Blueprint. If the Blueprint does not move
 the game, because Unreal could not make its nodes, this runs the same steps itself, straight from
-psyche_logic.py. It also notes in Saved/PsycheSetup.txt which of the two is playing.
+psyche_logic.py. If the game starts without the witch, it puts her in. It also notes in
+Saved/PsycheSetup.txt who is playing.
 
 Nothing that belongs to the running game may be kept from one tick to the next: Unreal stops the editor
 when Python still holds the game's level as Play ends. So a Runner lives for one tick only.
@@ -15,17 +16,34 @@ import psyche_logic
 GS, MATH = unreal.GameplayStatics, unreal.MathLibrary
 
 
+def soft(default=None):
+    """For steps the game can do without. If Unreal refuses one, that is written down once and the rest goes on."""
+    def wrap(method):
+        def run(self, *values):
+            if method.__name__ in self.refused:
+                return default
+            try:
+                return method(self, *values)
+            except Exception:
+                self.refused[method.__name__] = traceback.format_exc()
+                return default
+        return run
+    return wrap
+
+
 class Runner:
     has_timeline = False
 
-    def __init__(self, world, assets):
+    def __init__(self, world, assets, refused=None):
+        """refused: name of a step -> why Unreal refused it. Only text, so it may be kept between ticks."""
         self.world, self.assets, self.keys, self.loaded = world, assets, {}, {}
+        self.refused = {} if refused is None else refused
         self.pawn, self.player = None, None
         self.mpc = unreal.load_asset(assets["collection"].split(".")[0])
 
     def ready(self):
         self.pawn, self.player = GS.get_player_pawn(self.world, 0), GS.get_player_controller(self.world, 0)
-        return bool(self.pawn and self.player)
+        return bool(self.pawn and self.player and isinstance(self.pawn, unreal.Character))
 
     def asset(self, path):
         if path not in self.loaded:
@@ -88,6 +106,7 @@ class Runner:
         v = self.pawn.get_velocity()
         return math.hypot(v.x, v.y)
 
+    @soft(True)
     def on_ground(self): return self.pawn.can_jump()
     def look_yaw(self): return self.pawn.get_control_rotation().yaw
 
@@ -102,6 +121,7 @@ class Runner:
         return self.keys[name]
 
     def key(self, name): return self.player.is_input_key_down(self._key(name))
+    @soft(False)
     def pressed(self, name): return self.player.was_input_key_just_pressed(self._key(name))
     def mouse(self): return self.player.get_input_mouse_delta()
 
@@ -113,16 +133,19 @@ class Runner:
         self.pawn.add_movement_input(unreal.Vector(c, s, 0.0), ahead)
         self.pawn.add_movement_input(unreal.Vector(-s, c, 0.0), aside)
 
+    @soft()
     def turn(self, yaw, pitch):
         self.pawn.add_controller_yaw_input(yaw)
         self.pawn.add_controller_pitch_input(pitch)
 
+    @soft()
     def jump(self, on):
         if on:
             self.pawn.jump()
         else:
             self.pawn.stop_jumping()
 
+    @soft((0.0, 0.0, 0.0))
     def ground(self, x, y, below):
         hit = unreal.SystemLibrary.line_trace_single(self.world, unreal.Vector(x, y, 6000.0 - below), unreal.Vector(x, y, -6000.0 - below),
                                                      unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, True)
@@ -133,6 +156,7 @@ class Runner:
         down = min(-normal.z, -0.05)
         return spot.z + below, normal.x / down, normal.y / down
 
+    @soft((1e9, 0.0, 0.0, 0.0))
     def mushroom(self):
         here, best = self.pawn.get_actor_location(), (1e9, 0.0, 0.0, 0.0)
         for actor in GS.get_all_actors_with_tag(self.world, self.assets["tag"]):
@@ -140,37 +164,47 @@ class Runner:
             best = min(best, (math.sqrt((v.x - here.x) ** 2 + (v.y - here.y) ** 2 + (v.z - here.z) ** 2), v.x, v.y, v.z))
         return best
 
+    @soft()
     def sound(self, name, volume, pitch):
         GS.play_sound_at_location(self.world, self.asset(self.assets["sounds"][name]), self.pawn.get_actor_location(), unreal.Rotator(0, 0, 0), volume, pitch)
 
+    @soft()
     def open_sound_mix(self): GS.push_sound_mix_modifier(self.world, self.asset(self.assets["mix"]))
 
+    @soft()
     def loudness(self, name, volume, pitch):
         GS.set_sound_mix_class_override(self.world, self.asset(self.assets["mix"]), self.asset(self.assets["classes"][name]), max(volume, 0.0001), pitch, 0.1, True)
 
+    @soft()
     def camera_place(self):
         v = GS.get_player_camera_manager(self.world, 0).get_camera_location()
         self.set4("CameraPos", v.x, v.y, v.z, 0.0)
         if self.get("Prompt") > 0.5:
             unreal.SystemLibrary.print_string(self.world, "E   eat the mushroom", True, False, unreal.LinearColor(0.93, 0.88, 0.66, 1.0), 0.0)
 
+    @soft()
     def raise_camera(self, height):
         boom = self.pawn.get_component_by_class(unreal.SpringArmComponent)
         if boom:
             boom.set_relative_location(unreal.Vector(0.0, 0.0, height), False, False)
 
+    @soft()
     def restart(self): GS.open_level(self.world, self.assets["map"])
     def start_timeline(self): pass
 
 
+def kind_of(thing):
+    return thing.get_class().get_name() if thing else "nothing"
+
+
 class Watch:
-    def __init__(self, assets, info, note):
-        self.assets, self.info, self.note = assets, info, note
-        self.told, self.broken = set(), False
+    def __init__(self, assets, info, note, witch_class):
+        self.assets, self.info, self.note, self.witch_class = assets, info, note, witch_class
+        self.told, self.refused, self.broken = set(), {}, False
         self.forget()
 
     def forget(self):
-        self.frames, self.mine, self.time = 0, None, 0.0
+        self.frames, self.mine, self.time, self.helped = 0, None, 0.0, False
 
     def tell(self, text, ok=True):
         if text not in self.told:
@@ -185,29 +219,68 @@ class Watch:
             self.forget()
             return
         try:
-            self.look(Runner(world, self.assets))
+            self.look(Runner(world, self.assets, self.refused))
         except Exception:
             self.broken = True
             self.tell("Play: the editor script stopped:\n" + traceback.format_exc(), False)
 
     def look(self, runner):
-        if not runner.ready():
-            return
         time = GS.get_time_seconds(runner.world)
         if time < self.time:        # started over
             self.forget()
         self.time = time
         self.frames += 1
+        if self.frames == 5:
+            place = runner.world.get_path_name().split(".")[0]
+            if place.rsplit("_", 1)[-1] != "Forest":
+                self.tell("Play: this is the level %s, not the Forest map" % place)
+                self.say(runner.world, "This is not the forest. Open the map Content > MushroomForest > Maps > Forest and press Play.")
+                self.frames = -10 ** 9      # somebody plays another level, so stay out of it
+        if self.frames < 5:
+            return
+        if not runner.ready() or not kind_of(runner.pawn).startswith("BP_Witch"):
+            if not self.helped:
+                self.helped = True
+                self.put_witch_in(runner)
+            return
         if self.mine is None and self.frames > 20:
             self.mine = runner.get("Heartbeat") < 0.5
-            if self.mine:
-                self.tell("Play: the Blueprint is not running the game, so the editor script is doing it", False)
-            else:
-                self.tell("Play: the Blueprint is running the game")
+            self.tell("Play: %s is the player, and %s" % (kind_of(runner.pawn), "the editor script moves her" if self.mine else "her Blueprint runs the game"))
         if self.mine:
             psyche_logic.tick(runner, self.info)
+            for name, why in runner.refused.items():
+                self.tell("Play: Unreal refused the step %s:\n%s" % (name, why), False)
         if self.mine is not None:
             self.follow(runner)
+
+    def say(self, world, text):
+        unreal.SystemLibrary.print_string(world, text, True, True, unreal.LinearColor(1.0, 0.75, 0.2, 1.0), 15.0)
+
+    def put_witch_in(self, runner):
+        """The game runs with somebody else, or nobody, as the player."""
+        mode, old = GS.get_game_mode(runner.world), GS.get_player_pawn(runner.world, 0)
+        found = "the game mode %s started with %s" % (kind_of(mode), kind_of(old))
+        if mode:
+            found += " and asks for " + str(mode.get_editor_property("default_pawn_class"))
+        self.tell("Play: the witch is missing: " + found, False)
+        why = ""
+        try:
+            witch = self.witch_class()
+            mode.set_editor_property("default_pawn_class", witch)
+            runner.player.un_possess()
+            if old:
+                old.destroy_actor()
+            mode.restart_player(runner.player)
+        except Exception:
+            why = "\n" + traceback.format_exc()
+        now = GS.get_player_pawn(runner.world, 0)
+        if kind_of(now).startswith("BP_Witch"):
+            self.tell("Play: the editor script put her in")
+            self.frames = 5
+        else:
+            self.tell("Play: she could not be put in, the player is %s%s" % (kind_of(now), why), False)
+            self.say(runner.world, "The witch is missing. Stop, close Unreal and open the project again: the setup then repairs her. "
+                     "If she is still missing, the file Saved/PsycheSetup.txt says why.")
 
     def follow(self, runner):
         """A few lines in the log that show how far the game got."""

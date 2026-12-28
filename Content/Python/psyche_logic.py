@@ -1,6 +1,6 @@
 """What happens every frame of the game, written once.
 
-psyche_blueprint.py draws this as nodes in BP_PsycheExplorer. psyche_play.py can also run it directly in
+psyche_blueprint.py draws this as nodes in BP_Witch. psyche_play.py can also run it directly in
 the editor, as an understudy, if the Blueprint could not be made. `b` is one of the two: it offers sums
 and comparisons on values, and the few things the engine has to do.
 

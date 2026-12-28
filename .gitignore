@@ -19,5 +19,7 @@ Saved/
 # Python
 __pycache__/
 *.pyc
+# Made by the editor setup on every PC, about 90 MB, and with the path of the project folder inside
+/Content/MushroomForest/
 # Left over from the first version of the setup
 /Content/Psyche/

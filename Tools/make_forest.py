@@ -2,8 +2,8 @@
 
     python Tools/make_forest.py [seed]
 
-Needs g++ and numpy, Pillow. Afterwards open the project and run  import psyche_setup; psyche_setup.rebuild()
-in the editor, because Unreal's assets are made from these files.
+Needs g++ and numpy, Pillow. Afterwards close Unreal, delete Content/MushroomForest and open the project,
+because Unreal's assets are made from these files.
 """
 import glob
 import json
@@ -73,11 +73,23 @@ def open_up(m, t):
     return np.concatenate([m, m[loose]])[used], back.reshape(-1, 3)
 
 
+def without_flat(m, t):
+    """Unreal leaves out triangles that have two corners in one place, so they are not packed. Every model in the
+    editor can then be checked against the exact number of triangles in its file."""
+    p = np.round(m[:, :3] * 16) / 16
+    flat = np.zeros(len(t), bool)
+    for a, b in ((0, 1), (1, 2), (0, 2)):
+        flat |= (p[t[:, a]] == p[t[:, b]]).all(1)
+    used, back = np.unique(t[~flat], return_inverse=True)
+    return m[used], back.reshape(-1, 3)
+
+
 def pack(path, items):
     """items: (name, material, channel matrix, triangles). One text line of JSON, then the packed columns."""
     head, blobs, at = [], [], 0
     for name, material, m, tris in items:
         m, tris = open_up(m, tris)
+        m, tris = without_flat(m, tris)
         entry = {"name": name, "material": material, "vertices": len(m), "triangles": len(tris), "columns": []}
         for c in range(m.shape[1]):
             col = m[:, c]
