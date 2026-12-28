@@ -127,6 +127,7 @@ python Tools/tests/test_rig.py
 python Tools/tests/test_setup.py
 python Tools/tests/test_blueprint.py
 python Tools/tests/test_quest.py
+python Tools/tests/test_quest_favours.py
 python Tools/tests/test_home.py
 python Tools/tests/test_repair.py
 ```
