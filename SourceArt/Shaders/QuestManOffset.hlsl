@@ -16,6 +16,7 @@ C.y = clamp(turn, -1.05, 1.05) * behind * near;
 float eyes = lerp(at.z + 185.0 - 55.0 * A.x - PlayerPos.z - 105.0, -SunDir.z * 9000.0, A.w);
 C.z = clamp(atan2(eyes, max(away, 60.0)), -0.45, 0.4) * behind * near;
 C.x = floor(C.x * 12.0) / 12.0 + Who * 37.0;
+C.w = Who;
 
 float3 q = psy_manPoint(part, Pos, 1.0, A, B, C);
 float3 n = psy_manPoint(part, Normal, 0.0, A, B, C);

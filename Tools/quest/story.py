@@ -230,7 +230,7 @@ def spots(story):
             rules.insert(0, (name, 0, 0))
         assert len(rules) <= 2, s
         rules += [("Always", 0, 0)] * (2 - len(rules))
-        for k, v in (("x", round(x)), ("y", round(y)), ("r", s["near"]), ("kind", 1 if s.get("once") else (2 if s.get("auto") else 0)), ("tag", story.text(s["say"], "W", False) if "say" in s else 0),
+        for k, v in (("x", round(x)), ("y", round(y)), ("r", s["near"]), ("kind", 1 if s.get("once") else (2 if s.get("auto") else (4 if s.get("aside") else 0))), ("tag", story.text(s["say"], "W", False) if "say" in s else 0),
                      ("scene", story.scenes[s["scene"]]), ("here", s.get("here", 1))):
             out[k].append(v)
         for k, (name, lo, hi) in enumerate(rules, 1):
@@ -258,7 +258,7 @@ def main():
         "rows": len(story.rows), "story": table, "widths": COLUMNS, "scenes": story.scenes, "ops": CODE,
         "spots": {"rows": len(where.SPOTS), **{k: cells(v, SPOT_WIDTH[k], k.startswith("name")) for k, v in found.items()}}, "spot_widths": SPOT_WIDTH,
         "marks": {k: cells([round(m[i], 1) for m in marks], 9) for i, k in enumerate(("x", "y", "z", "yaw", "high", "back"))}, "mark_names": where.MARKS_IN_ORDER,
-        "movers": where.MOVERS, "names": sorted(story.names), "saved": where.SAVED, "sounds": SOUNDS, "acts": ACTS, "glyphs": glyphs, "mushroom": where.EATEN, "slots": len(where.SLOTS),
+        "movers": where.MOVERS, "names": sorted(story.names), "saved": where.SAVED, "sounds": SOUNDS, "acts": ACTS, "glyphs": glyphs, "mushroom": where.EATEN, "slots": len(where.SLOTS), "turns": where.TURNS,
         "texts": [[u, who, words] for u, (words, who, _) in zip(units, story.texts)],
     }
     with open(os.path.join(QUEST, "quest.json"), "w", encoding="utf-8") as f:

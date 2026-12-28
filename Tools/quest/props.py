@@ -504,10 +504,11 @@ def on_the_way(k):
 
 
 def build(k):
+    import fields
     import machine
     workshop(k)
     on_the_way(k)
-    return {"QuestMast": {"FogScale": 0.8}, **machine.build(k)}
+    return {"QuestMast": {"FogScale": 0.8}, **machine.build(k), **fields.build(k)}
 
 
 def solids(k):
@@ -525,7 +526,13 @@ def solids(k):
 
 
 def views():
-    return {}
+    """Where the camera goes for a moment: place, pitch and yaw, as in SourceArt/Home/home.json."""
+    toward = where.yaw_to(where.CRYSTAL, where.CRYSTALS)
+
+    def seen(p, up, at, high):
+        z, tz = where.GROUND.drawn(*p) + up, where.GROUND.drawn(*at[:2]) + high
+        return [round(float(v), 1) for v in (*p, z, math.degrees(math.atan2(tz - z, math.dist(p, at[:2]))), where.yaw_to(p, at))]
+    return {"Crystal": seen(where.ahead(where.CRYSTAL, toward - 18.0, 440.0), 190.0, where.CRYSTAL, 120.0)}
 
 
 def paint_shadows(k):
@@ -537,7 +544,7 @@ def paint_shadows(k):
     pen = ImageDraw.Draw(sheet)
     sx, sy, sz = where.SUN
     for name, faces in k.models.items():
-        if name in ("QuestFloat",):
+        if name.startswith(("QuestFloat", "QuestRay", "QuestGlow", "QuestPrism", "QuestMotes", "QuestBread", "QuestStone", "QuestInvite")):
             continue
         for f in faces:
             x = f.p[:, 0] - sx / sz * f.p[:, 2]

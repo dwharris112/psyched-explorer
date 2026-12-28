@@ -141,6 +141,8 @@ def middle(v): return ((v[:, :3].min(0) + v[:, :3].max(0)) / 2).round(1).tolist(
 
 
 def main():
+    import fields
+    import kin
     import props
     import people
     k = kit.Kit(41)
@@ -150,10 +152,13 @@ def main():
     items, models = [], []
     for n in names:
         v, t = weld(*assemble(k.models[n], shade[n]))
-        items.append((n, "Quest", v, t))
+        items.append((n, "QuestLight" if n.startswith(fields.LIGHTS) else "Quest", v, t))
         if k.hulls[n]:
             items.append((n + "Ink", "QuestInk", *weld(*shell(k.hulls[n]))))
     people_items, people_info = people.build()
+    kin_items, kin_looks = kin.build()
+    people_items += kin_items
+    looks.update(kin_looks)
     items, people_items, solid = ([marked(i, looks) for i in some] for some in (items, people_items, props.solids(k)))
     total = make_forest.pack(os.path.join(OUT, "Things.mesh"), [(n, n, v, t) for n, _, v, t in items], exact=(8, 9, 10, 11))
     total += make_forest.pack(os.path.join(OUT, "People.mesh"), [(n, n, v, t) for n, _, v, t in people_items], exact=(8, 9, 10, 11))
@@ -180,4 +185,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import build        # the same file under its own name, so that there is only one kind of Hinge
+    build.main()

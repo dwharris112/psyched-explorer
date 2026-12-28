@@ -52,7 +52,7 @@ float4 psy_manTurn(int part, float4 ManA, float4 ManB, float4 ManC)
 	float breath = sin(t * 1.1);
 	float write = ManB.y;
 	float book = ManB.z;
-	float quiet = (1.0 - talk) * (1.0 - book) * (1.0 - ManB.x);
+	float quiet = (1.0 - talk) * (1.0 - book) * (1.0 - ManB.x) * (1.0 - ManC.w);		// his friend keeps its hands to itself
 	float sip = psy_nowAndThen(t, 0.43, 0.86) * ManA.y * quiet;
 	float scratch = psy_nowAndThen(t + 5.0, 0.21, 0.93) * quiet * (1.0 - sip);
 	// Now and then he waves at somebody between the trees, who is gone at once.
@@ -186,10 +186,10 @@ float psy_manShown(int part, float4 ManA, float4 ManB)
 	return 1.0;
 }
 
-// One of the 24 numbers that move and show things.
-float psy_drive(int number, float4 a, float4 b, float4 c, float4 d, float4 e, float4 f)
+// One of the 31 numbers that move and show things.
+float psy_drive(int number, float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, float4 g, float4 h)
 {
-	float4 row = number < 4 ? a : (number < 8 ? b : (number < 12 ? c : (number < 16 ? d : (number < 20 ? e : f))));
+	float4 row = number < 16 ? (number < 8 ? (number < 4 ? a : b) : (number < 12 ? c : d)) : (number < 24 ? (number < 20 ? e : f) : (number < 28 ? g : h));
 	int k = number - 4 * (number / 4);
 	return k == 0 ? row.x : (k == 1 ? row.y : (k == 2 ? row.z : row.w));
 }

@@ -1,53 +1,10 @@
-"""Plays the first quest without Unreal, once with the nodes and once with the understudy, like test_blueprint.py, whose
-stand-in for Unreal it borrows. Shows that every scene can be reached and ends, not how it looks.
-"""
+"""The first quest, part one: she arrives, meets Morrow and hears what he is building."""
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-with open(os.path.join(HERE, "test_blueprint.py"), encoding="utf-8") as f:
-    exec(compile(f.read().split("# ---- the first morning")[0], os.path.join(HERE, "test_blueprint.py"), "exec"))
-import psyche_quest as quest  # noqa: E402
-
-TEXTS = {unit: (who, words) for unit, who, words in quest.STORY["texts"]}
-SCENES = quest.STORY["scenes"]
-heard = []
-
-
-def listen():
-    line = (round(now("Line")), round(now("TStop")), now("LineFor") > 0)
-    if (line[1] == 1 or line[2]) and (not heard or heard[-1] != TEXTS[line[0]]):
-        heard.append(TEXTS[line[0]])
-
-
-def talk(*picks, most=120):
-    """Goes on through a conversation, and takes the answers that hold these words."""
-    picks, begin = list(picks), clock
-    while now("TAt") > -0.5 or now("Held") > 0.5:
-        listen()
-        if now("TStop") == 1.0 and now("LineTime") > 0.2:
-            frame((), ("E",))
-        elif now("TStop") == 2.0 and now("OptUp") > 0.9:
-            offered = [TEXTS[round(now("Opt%d" % (k + 1)))][1] for k in range(round(now("OptN")))]
-            want = picks.pop(0)
-            k = next((i for i, words in enumerate(offered) if want in words), None)
-            assert k is not None, (want, offered)
-            while round(now("OptPick")) != k:
-                frame((), ("Down",))
-            frame((), ("E",))
-        else:
-            frame()
-        assert clock - begin < most, ("this never ends", now("TAt"), now("TWait"), now("TStop"), heard[-3:])
-    assert not picks, picks
-
-
-def said(words): return any(words in w for _, w in heard)
-
-
-def jump(times=1):
-    for _ in range(times):
-        frame({"LeftControl"}, ("PageDown",))
-        frame()
-
+with open(os.path.join(HERE, "quest_play.py"), encoding="utf-8") as f:
+    exec(compile(f.read(), os.path.join(HERE, "quest_play.py"), "exec"))
+# ruff: noqa: F821
 
 # ---- the test key: over there, beside the mushroom
 frame()
@@ -95,9 +52,13 @@ frame()
 talk("Why do you want")
 assert said("The Tomorrow Machine.") and said("I've seen everything else.") and progress()["HillTold"] == 1.0
 
+
 # ---- a question asked twice is gone, and one can come back later
 jump()
-frame({"LeftControl"}, ("PageUp",))
+wait(0.2)
+while now("Quest") > 0.5:
+    frame({"LeftControl"}, ("PageUp",))
+    frame()
 wait(0.3)
 go(*rock[:2], near=230)
 wait(0.6)
@@ -122,4 +83,4 @@ for e in (one, two):
 graphs[:] = [Graph(g.nodes, one) for g in graphs]
 wait(1)
 assert now("Quest") == 1.0 and now("MetMorrow") == 1.0 and not one.things and one.vectors["MorrowB"][3] == 0.0
-print("played %d seconds: %d lines were said, the nodes (%d) and the understudy agree in %d frames (largest gap %.3f in %s)" % (clock, len(set(heard)), count + more, checks, *worst))
+report("the stranger and his machine")

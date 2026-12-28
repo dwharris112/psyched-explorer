@@ -13,6 +13,8 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 
 ![Morrow in The Eternal Afternoon](Docs/previews/morrow.jpg)
 
+![The crystal fields](Docs/previews/crystals.jpg)
+
 *Preview pictures. They were drawn from the game's own models, textures, curves and shader text by `Tools/preview`, not by Unreal.*
 
 ## Play it
@@ -46,9 +48,15 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 
 The game starts black, with birds. She wakes up in bed, sits, stretches and stands, and then she is yours. The journal lies on the desk under the window. Outside, a trail leads from the porch around the big log to a post at the fork, over the plank bridge and to a fallen tree, about half a minute without a stop, or a minute at a stroll. What grows there can be written down, eaten or left alone. After a bite the transformation takes 20 seconds and you can keep walking the whole time.
 
-**The Eternal Afternoon.** Where the transformation ends, the shadows stop and somebody has been waiting for a rock to move. Painted arrows lead west from the fallen tree to Morrow and his workshop, and what he is building stands on the hill south of it.
+**The Eternal Afternoon.** Where the transformation ends, the shadows stop and somebody has been waiting for a rock to move. Painted arrows lead west from the fallen tree to Morrow and his workshop, and what he is building stands on the hill south of it. He needs three things for it, in any order you like:
 
-**What is remembered:** that she got up and took the journal, the ground you have walked on and the landmarks on each map, the worlds you have been to, the pages that others made for the journal, what you did with the mushroom, its entries, the shelf at home. It is saved on its own each time something changes, in `Saved/SaveGames/PsychedExplorer.sav`, or in `Saved/PsycheProgress.json` if the editor script had to do it. Setting the project up again never touches either. For trying things out: **Ctrl+End** completes the mushroom's dimension, so that the journal tells the rest, **Ctrl+Page Down** and **Ctrl+Page Up** go one stage of Morrow's story on or back (first arrival, his chair, the hill), and **Ctrl+Delete** forgets everything and starts from the opening.
+- **A prism.** West of his chair are the crystal fields. Turn the three mirrors until the ray of the sun has gone all the way round and into the big crystal.
+- **A counterweight.** East of the hill stands a contraption without a purpose. Its stones weigh different amounts, and both pans of the scales want the same. Then pull the lever. Or pull it before.
+- **An audience.** Whoever runs at the creatures sees them vanish. They let you closer when you walk slowly, closer still when you stand, and closest when you sit. One of them comes to a bench by the water, if you sit there and look at something else. Morrow gives you the invitation once the other two things are found.
+
+The machine takes what you bring. It does not run yet: that is the next part of the story.
+
+**What is remembered:** that she got up and took the journal, the ground you have walked on and the landmarks on each map, the worlds you have been to, the pages that others made for the journal, what you did with the mushroom, its entries, the shelf at home. It is saved on its own each time something changes, in `Saved/SaveGames/PsychedExplorer.sav`, or in `Saved/PsycheProgress.json` if the editor script had to do it. Setting the project up again never touches either. For trying things out: **Ctrl+End** completes the mushroom's dimension, so that the journal tells the rest, **Ctrl+Page Down** and **Ctrl+Page Up** go one stage of Morrow's story on or back (first arrival, his chair, the hill, the crystals, the contraption, the bench by the water, everything found), and **Ctrl+Delete** forgets everything and starts from the opening.
 
 **Escape** stops Play when you play in the Unreal editor, before the game hears of it. There, use **Q** or **J**. In a packaged game Escape closes what is open.
 
@@ -119,6 +127,7 @@ python Tools/tests/test_rig.py
 python Tools/tests/test_setup.py
 python Tools/tests/test_blueprint.py
 python Tools/tests/test_quest.py
+python Tools/tests/test_quest_favours.py
 python Tools/tests/test_home.py
 python Tools/tests/test_repair.py
 ```
