@@ -1,13 +1,18 @@
 """Makes every Unreal asset of the project from the files in SourceArt/.
 
-It runs by itself when the editor opens and something is missing. Assets that exist are left alone,
-so changes made in the editor are safe. To start again from the files, run this in the editor's
-Output Log with the box set to Python:
+It runs by itself when the editor opens and the map Forest is not there yet. Assets that exist are left
+alone, so changes made in the editor are safe. To start again from the files, close Unreal, delete the
+folder Content/MushroomForest and open the project.
 
-    import psyche_setup; psyche_setup.rebuild()
+Two rules keep Unreal from crashing or keeping half a forest:
+- The setup never closes or reopens a level after it has touched it. Unreal stops the whole editor when
+  Python, or anything Python made, still holds on to a level that is being closed.
+- Every asset is saved when it is finished, and the map last of all. After a crash the next start finds
+  the finished ones and goes on from there.
 
 A plain-text report goes to Saved/PsycheSetup.txt.
 """
+import gc
 import json
 import os
 import re
@@ -18,12 +23,13 @@ import unreal
 import psyche_files
 import psyche_logic
 
-ROOT = "/Game/Psyche"
+ROOT = "/Game/MushroomForest"
 MATERIALS, TEXTURES, AUDIO, MODELS, BLUEPRINTS, MAPS = (ROOT + "/" + n for n in ("Materials", "Textures", "Audio", "Models", "Blueprints", "Maps"))
 MAP = MAPS + "/Forest"
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 SOURCE = os.path.join(PROJECT, "SourceArt")
 REPORT = os.path.join(PROJECT, "Saved", "PsycheSetup.txt")
+MAP_FILE = os.path.join(PROJECT, "Content", *MAP.split("/")[2:]) + ".umap"
 
 MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
@@ -53,6 +59,14 @@ def note(ok, text):
     (unreal.log if ok else unreal.log_warning)("Psyche setup: " + text)
 
 
+def attempt(title, job, *values):
+    """One failure is written down and the rest goes on, so that a single start shows everything that is wrong."""
+    try:
+        return job(*values)
+    except Exception:
+        note(False, title + " stopped:\n" + traceback.format_exc())
+
+
 def write_report():
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)
     with open(REPORT, "w", encoding="utf-8") as f:
@@ -80,6 +94,12 @@ def linear(hex_color):
         c = int(hex_color[i:i + 2], 16) / 255.0
         return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
     return unreal.LinearColor(one(1), one(3), one(5), 1.0)
+
+
+def keep(asset):
+    """Saves a finished asset, whether or not Unreal thinks it has changed."""
+    if not asset or not EAL.save_loaded_asset(asset, False):
+        note(False, "could not save " + (asset.get_name() if asset else "an asset that was not made"))
 
 
 def create(name, folder, cls, factory):
@@ -122,7 +142,7 @@ def make_textures():
                 if f.startswith("T_ForestMap"):
                     tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
                     tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
-                EAL.save_loaded_asset(tex)
+                keep(tex)
 
 
 def factory(*names):
@@ -137,29 +157,34 @@ def make_sounds():
         sound_class, new = create("SC_" + name, AUDIO, unreal.SoundClass, factory("SoundClassFactory", "SoundClassFactoryNew"))
         if new:
             note(sound_class is not None, "made sound class SC_" + name)
-            EAL.save_loaded_asset(sound_class)
+            keep(sound_class)
     mix, new = create("Mix_Psyche", AUDIO, unreal.SoundMix, factory("SoundMixFactory", "SoundMixFactoryNew"))
     if new:
         note(mix is not None, "made the sound mix")
-        EAL.save_loaded_asset(mix)
-    for name, (group, loops, _, near, far) in SOUNDS.items():
-        wave, new = import_file(os.path.join(SOURCE, "Audio", name + ".wav"), AUDIO)
-        if wave and new:
-            wave.set_editor_property("looping", loops)
-            if group:
-                wave.set_editor_property("sound_class_object", unreal.load_asset(AUDIO + "/SC_" + group))
-            if loops:
-                # A silent loop keeps running, so it is in step when it comes back.
-                wave.set_editor_property("virtualization_mode", unreal.VirtualizationMode.PLAY_WHEN_SILENT)
-            EAL.save_loaded_asset(wave)
-        if far:
-            reach, new = create("SA_" + name[2:], AUDIO, unreal.SoundAttenuation, factory("SoundAttenuationFactory", "SoundAttenuationFactoryNew"))
-            if new:
-                settings = reach.get_editor_property("attenuation")
-                settings.set_editor_property("attenuation_shape_extents", unreal.Vector(near, 0, 0))
-                settings.set_editor_property("falloff_distance", float(far))
-                reach.set_editor_property("attenuation", settings)
-                EAL.save_loaded_asset(reach)
+        keep(mix)
+    for name in SOUNDS:
+        attempt(name, make_sound, name)
+
+
+def make_sound(name):
+    group, loops, _, near, far = SOUNDS[name]
+    wave, new = import_file(os.path.join(SOURCE, "Audio", name + ".wav"), AUDIO)
+    if wave and new:
+        wave.set_editor_property("looping", loops)
+        if group:
+            wave.set_editor_property("sound_class_object", unreal.load_asset(AUDIO + "/SC_" + group))
+        if loops:
+            # A silent loop keeps running, so it is in step when it comes back.
+            wave.set_editor_property("virtualization_mode", unreal.VirtualizationMode.PLAY_WHEN_SILENT)
+        keep(wave)
+    if far:
+        reach, new = create("SA_" + name[2:], AUDIO, unreal.SoundAttenuation, factory("SoundAttenuationFactory", "SoundAttenuationFactoryNew"))
+        if new:
+            settings = reach.get_editor_property("attenuation")
+            settings.set_editor_property("attenuation_shape_extents", unreal.Vector(near, 0, 0))
+            settings.set_editor_property("falloff_distance", float(far))
+            reach.set_editor_property("attenuation", settings)
+            keep(reach)
 
 
 # ---------------------------------------------------------------- materials
@@ -181,7 +206,7 @@ def make_collection():
             vectors.append(p)
         mpc.set_editor_property("scalar_parameters", scalars)
         mpc.set_editor_property("vector_parameters", vectors)
-        EAL.save_loaded_asset(mpc)
+        keep(mpc)
         note(True, "made MPC_Transformation")
     return mpc
 
@@ -296,7 +321,7 @@ def finish(material, color, offset=None):
         note(False, name + ": could not connect the movement")
     errors = MEL.recompile_material(material) or []
     note(not errors, "made " + name + ("" if not errors else ", with errors: " + " | ".join(str(e) for e in errors)))
-    EAL.save_loaded_asset(material)
+    keep(material)
 
 
 def world_offset(g, hull):
@@ -442,7 +467,7 @@ def make_instance(name, parent, scalars=None, vectors=None, textures=None):
     for key, value in (textures or {}).items():
         MEL.set_material_instance_texture_parameter_value(mi, key, unreal.load_asset(TEXTURES + "/" + value))
     MEL.update_material_instance(mi)
-    EAL.save_loaded_asset(mi)
+    keep(mi)
     note(True, "made MI_" + name)
 
 
@@ -450,15 +475,15 @@ def make_materials():
     look = json.loads(read("look.json"))
     mpc = make_collection()
     world, outline, water = make_world_materials(mpc, look)
-    make_figure_materials(mpc, look)
+    attempt("The witch and the creatures", make_figure_materials, mpc, look)
     for name, m in look["materials"].items():
-        make_instance(name, world, {
+        attempt("MI_" + name, make_instance, name, world, {
             "InkAmount": m["ink"], "ShadowAmount": m.get("shadow", 0), "GrassAmount": m.get("grass", 0), "LooseAmount": m.get("loose", 0), "BreathAmount": m.get("breath", 0),
             "SporeAmount": m.get("spore", 0), "FaceAmount": m.get("face", 0), "HatchTile": m.get("hatch_tile", 1), "PathAmount": m.get("path", 0), "FogScale": m.get("haze", 1), "EatAmount": m.get("eat", 0),
         }, {"ColorA": m["a"], "ColorB": m["b"], "PathColorA": m.get("path_a", m["a"]), "PathColorB": m.get("path_b", m["b"])}, {"HatchTex": m["tex"]})
     w = look["water"]
-    make_instance("Water", water, None, {"ColorA": w["a"], "ColorB": w["b"], "PathColorA": w["pale_a"], "PathColorB": w["pale_b"]})
-    make_instance("Outline", outline)
+    attempt("MI_Water", make_instance, "Water", water, None, {"ColorA": w["a"], "ColorB": w["b"], "PathColorA": w["pale_a"], "PathColorB": w["pale_b"]})
+    attempt("MI_Outline", make_instance, "Outline", outline)
 
 
 # ---------------------------------------------------------------- models
@@ -502,10 +527,9 @@ def build_model(model, turned=False):
     if not solid:
         # The spare UV sets carry shapes and colours. Nothing may be written over them.
         settings = meshes.get_lod_build_settings(mesh, 0)
-        if settings.get_editor_property("generate_lightmap_u_vs") or settings.get_editor_property("recompute_normals"):
-            settings.set_editor_property("generate_lightmap_u_vs", False)
-            settings.set_editor_property("recompute_normals", False)
-            meshes.set_lod_build_settings(mesh, 0, settings)
+        for key, value in {"generate_lightmap_u_vs": False, "recompute_normals": False, "remove_degenerates": False, "use_full_precision_u_vs": True}.items():
+            settings.set_editor_property(key, value)
+        meshes.set_lod_build_settings(mesh, 0, settings)
         if meshes.get_num_uv_channels(mesh, 0) < 6:
             note(False, "%s has only %d UV sets" % (model.name, meshes.get_num_uv_channels(mesh, 0)))
         if mesh.get_num_triangles(0) < model.triangles * 0.98:
@@ -518,7 +542,7 @@ def build_model(model, turned=False):
         if body:
             body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
             body.set_editor_property("double_sided_geometry", True)
-    EAL.save_loaded_asset(mesh)
+    keep(mesh)
     return mesh
 
 
@@ -548,8 +572,7 @@ def make_models(step):
     for path in model_files():
         step("Models: " + os.path.splitext(os.path.basename(path))[0])
         for model in psyche_files.read(path):
-            build_model(model, turned)
-            count += 1
+            count += attempt("The model " + model.name, build_model, model, turned) is not None
         unreal.SystemLibrary.collect_garbage()
     note(True, "%d models are there" % count)
 
@@ -561,7 +584,7 @@ def asset_paths():
     def full(folder, name):
         return "%s/%s.%s" % (folder, name, name)
     return {
-        "collection": full(MATERIALS, "MPC_Transformation"), "mix": full(AUDIO, "Mix_Psyche"), "map": "Forest", "tag": "EdibleMushroom",
+        "collection": full(MATERIALS, "MPC_Transformation"), "mix": full(AUDIO, "Mix_Psyche"), "map": MAP, "tag": "EdibleMushroom",
         "sounds": {n: full(AUDIO, n) for n in ("S_Bite", "S_Step")}, "classes": {n: full(AUDIO, "SC_" + n) for n in psyche_logic.SOUND_CLASSES},
     }
 
@@ -574,6 +597,14 @@ def new_blueprint(name, parent):
     if not bp:
         raise RuntimeError("could not make " + name)
     return bp, True
+
+
+def explorer():
+    """The player's Blueprint: the complete one, or the one without nodes."""
+    for name in ("BP_PsycheExplorer", "BP_PsycheExplorerPlain"):
+        if EAL.does_asset_exist(BLUEPRINTS + "/" + name):
+            return name
+    return None
 
 
 def class_of(name):
@@ -644,42 +675,43 @@ def tune_witch(bp):
 def make_blueprints():
     import psyche_blueprint
     assets = asset_paths()
-    bp, new = new_blueprint("BP_PsycheExplorer", unreal.Character)
-    if new:
-        build_witch(bp)
-        unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+    if not explorer():
         try:
-            nodes = psyche_blueprint.draw(bp, assets, INFO)
-            note(True, "made BP_PsycheExplorer with its Timeline and %d nodes" % nodes)
-        except Exception:
-            note(False, "the nodes of BP_PsycheExplorer could not all be made. Playing in the editor still works, the editor script steps in:\n" + traceback.format_exc())
-            # A half-drawn graph would complain on every Play, so start again with the parts only.
-            EAL.delete_asset(BLUEPRINTS + "/BP_PsycheExplorer")
             bp, _ = new_blueprint("BP_PsycheExplorer", unreal.Character)
             build_witch(bp)
             unreal.BlueprintEditorLibrary.compile_blueprint(bp)
-        tune_witch(bp)
-        EAL.save_loaded_asset(bp)
+            nodes = psyche_blueprint.draw(bp, assets, INFO)
+            tune_witch(bp)
+            keep(bp)
+            note(True, "made BP_PsycheExplorer with its Timeline and %d nodes" % nodes)
+        except Exception:
+            note(False, "the nodes of BP_PsycheExplorer could not all be made. Playing in the editor still works, the editor script steps in:\n" + traceback.format_exc())
+            # A half-drawn graph would complain on every Play, so the game uses one with the parts only.
+            bp, _ = new_blueprint("BP_PsycheExplorerPlain", unreal.Character)
+            build_witch(bp)
+            unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+            tune_witch(bp)
+            keep(bp)
+            EAL.delete_asset(BLUEPRINTS + "/BP_PsycheExplorer")
 
     hud, new = new_blueprint("BP_PsycheHUD", unreal.HUD)
     if new:
         try:
             psyche_blueprint.draw_prompt(hud, assets["collection"])
+            keep(hud)
             note(True, "made BP_PsycheHUD")
         except Exception:
             note(False, "the on-screen hint could not be made. Press E next to a yellow-green mushroom:\n" + traceback.format_exc())
             EAL.delete_asset(BLUEPRINTS + "/BP_PsycheHUD")
-            hud, _ = new_blueprint("BP_PsycheHUD", unreal.HUD)
-            unreal.BlueprintEditorLibrary.compile_blueprint(hud)
-        EAL.save_loaded_asset(hud)
 
     mode, new = new_blueprint("BP_PsycheGameMode", unreal.GameModeBase)
     if new:
         unreal.BlueprintEditorLibrary.compile_blueprint(mode)
         rules = unreal.get_default_object(unreal.BlueprintEditorLibrary.generated_class(mode))
-        rules.set_editor_property("default_pawn_class", class_of("BP_PsycheExplorer"))
-        rules.set_editor_property("hud_class", class_of("BP_PsycheHUD"))
-        EAL.save_loaded_asset(mode)
+        rules.set_editor_property("default_pawn_class", class_of(explorer()))
+        if EAL.does_asset_exist(BLUEPRINTS + "/BP_PsycheHUD"):
+            rules.set_editor_property("hud_class", class_of("BP_PsycheHUD"))
+        keep(mode)
         note(True, "made BP_PsycheGameMode")
 
 
@@ -732,6 +764,17 @@ def put_sound(name, x=0.0, y=0.0, z=0.0):
         part.set_editor_property("allow_spatialization", False)
 
 
+def put_sounds():
+    for name in ("S_Wind", "S_OtherAir", "S_Rumble"):
+        put_sound(name)
+    for x, y, z in INFO["creek"]:
+        put_sound("S_Creek", x, y, z)
+    for k, (x, y, z) in enumerate(INFO["perches"]):
+        put_sound("S_Leaves", x, y, z)
+        put_sound(("S_BirdsA", "S_BirdsB", "S_BirdsC")[k % 3], x, y, z)
+        put_sound("S_TreeBreath", x, y, z * 0.3)
+
+
 def fixed_picture(volume):
     """Shows painted colours as they are: fixed exposure, no film curve, no lens effects."""
     volume.set_editor_property("unbound", True)
@@ -750,71 +793,100 @@ def fixed_picture(volume):
     volume.set_editor_property("settings", s)
 
 
+def editor():
+    return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+
+
+def level_is_saved():
+    return editor().get_editor_world().get_path_name().startswith(("/Game/", "/Engine/"))
+
+
+def open_empty_level():
+    """Runs first, before the setup has made or touched anything a level could be tied to. While there is no map,
+    the editor starts with a new, empty level, and then there is nothing to do here."""
+    kinds = {a.get_class().get_name() for a in actors().get_all_level_actors()}
+    if level_is_saved() or kinds - {"WorldSettings", "Brush", "DefaultPhysicsVolume"}:
+        note(True, "opening an empty level instead of %s with %s" % (editor().get_editor_world().get_path_name(), ", ".join(sorted(kinds)) or "nothing"))
+        write_report()
+        gc.collect()
+        unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
+
+
 def make_map(step):
-    if EAL.does_asset_exist(MAP):
+    """Fills the empty level that is open, and saves it as the map when all of it is there."""
+    if map_exists():
         return
-    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    if not levels.new_level(MAP):
-        note(False, "the Forest map could not be made")
-        return
+    if level_is_saved():
+        raise RuntimeError("the open level belongs to something else, so the forest was not put into it")
     step("Map: placing the forest")
     for path in model_files():
         for model in psyche_files.read(path):
             if EAL.does_asset_exist(MODELS + "/SM_" + model.name) and not model.name.startswith("Witch"):
-                put_model(model)
-    fixed_picture(put(unreal.PostProcessVolume, "Picture", "Unseen"))
+                attempt("Placing " + model.name, put_model, model)
+    attempt("The picture settings", lambda: fixed_picture(put(unreal.PostProcessVolume, "Picture", "Unseen")))
     x, y, z = INFO["start"]
     put(unreal.PlayerStart, "Start", "Unseen", x, y, z + psyche_logic.HALF_HEIGHT + 10.0, 10.0)
     for k, (x, y, z) in enumerate(INFO["edible"]):
         spot = put(unreal.TargetPoint, "Mushroom%02d" % (k + 1), "Mushrooms", x, y, z + psyche_logic.FEET)
         spot.set_editor_property("tags", [asset_paths()["tag"]])
-    for name in ("S_Wind", "S_OtherAir", "S_Rumble"):
-        put_sound(name)
-    for x, y, z in INFO["creek"]:
-        put_sound("S_Creek", x, y, z)
-    for k, (x, y, z) in enumerate(INFO["perches"]):
-        put_sound("S_Leaves", x, y, z)
-        put_sound(("S_BirdsA", "S_BirdsB", "S_BirdsC")[k % 3], x, y, z)
-        put_sound("S_TreeBreath", x, y, z * 0.3)
-    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-    world.get_world_settings().set_editor_property("default_game_mode", class_of("BP_PsycheGameMode"))
-    note(levels.save_current_level(), "made the Forest map")
+    attempt("Placing the sounds", put_sounds)
+    world = editor().get_editor_world()
+    attempt("The map's rules", lambda: world.get_world_settings().set_editor_property("default_game_mode", class_of("BP_PsycheGameMode")))
+    attempt("Clearing the selection", lambda: actors().set_selected_level_actors([]))
+    os.makedirs(os.path.dirname(MAP_FILE), exist_ok=True)
+    saved = unreal.EditorLoadingAndSavingUtils.save_map(world, MAP) and map_exists()
+    note(saved, "made the Forest map" if saved else "the forest is placed, but Unreal could not save the map. Save it yourself with File > Save Current Level As: MushroomForest/Maps/Forest")
 
 
 def look_from_start():
     x, y, z = INFO["start"]
-    unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(unreal.Vector(x - 420, y - 130, z + 230), unreal.Rotator(roll=0, pitch=-6, yaw=14))
+    editor().set_level_viewport_camera_info(unreal.Vector(x - 420, y - 130, z + 230), unreal.Rotator(roll=0, pitch=-6, yaw=14))
 
 
 # ---------------------------------------------------------------- run
 
 
-def complete():
+def map_exists():
+    # EditorAssetLibrary only answers for assets that are not levels.
+    return os.path.isfile(MAP_FILE)
+
+
+def assets_exist():
     needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWitchShadow", MODELS + "/SM_Witch", MODELS + "/SM_CollisionSolid",
-              BLUEPRINTS + "/BP_PsycheExplorer", BLUEPRINTS + "/BP_PsycheGameMode", MAP]
-    return all(EAL.does_asset_exist(p) for p in needed)
+              BLUEPRINTS + "/BP_PsycheGameMode"]
+    return all(EAL.does_asset_exist(p) for p in needed) and explorer() is not None
 
 
-def run():
-    del report[:]
+def complete():
+    return map_exists() and assets_exist()
+
+
+def make_assets():
     steps = (("Ink textures", make_textures, 1), ("Sounds", make_sounds, 1), ("Materials", make_materials, 3), ("Models", make_models, len(model_files())),
-             ("Blueprints", make_blueprints, 2), ("Map", make_map, 2))
+             ("Blueprints", make_blueprints, 2), ("Map", make_map, 1))
     with unreal.ScopedSlowTask(sum(n for _, _, n in steps) + 1, "Making the mushroom forest. This happens once and takes a few minutes") as task:
         task.make_dialog(False)
 
         def step(title):
             task.enter_progress_frame(1, title)
         for title, job, amount in steps:
-            if job in (make_models, make_map):
-                if job is make_map:
-                    step(title)
-            else:
-                task.enter_progress_frame(amount, title)
+            note(True, title + ": started")
+            write_report()      # if Unreal stops here, the last line says where
             try:
-                job(step) if job in (make_models, make_map) else job()
+                if job is make_map and not assets_exist():
+                    note(False, "the map was not made, because something it needs is missing. The next start of the editor tries again")
+                elif job in (make_models, make_map):
+                    job(step)
+                else:
+                    task.enter_progress_frame(amount, title)
+                    job()
             except Exception:
                 note(False, title + " stopped:\n" + traceback.format_exc())
+            gc.collect()
             write_report()
+
+
+def wrap_up():
     problems = [line for line in report if line.startswith("PROBLEM")]
     if not complete():
         text = "The forest could not be finished. The file Saved/PsycheSetup.txt in the project folder says where it stopped."
@@ -824,6 +896,7 @@ def run():
         text = "The forest is ready. Unreal still prepares shaders for a few minutes. Then press Play and click into the picture."
     note(not problems and complete(), text)
     write_report()
+    attempt("Turning the view", look_from_start)
     unreal.EditorDialog.show_message("Psyched Explorer", text, unreal.AppMsgType.OK)
 
 
@@ -833,22 +906,34 @@ def watch():
     unreal.register_slate_post_tick_callback(psyche_play.Watch(asset_paths(), INFO, note_later))
 
 
+class Queue:
+    """Does one job per editor tick, so that Unreal can tidy up in between. Dialogs tick the editor too, hence `busy`."""
+
+    def __init__(self, jobs):
+        self.jobs, self.busy = list(jobs), False
+        self.handle = unreal.register_slate_post_tick_callback(self)
+
+    def __call__(self, _delta):
+        if self.busy:
+            return
+        self.busy = True
+        job = self.jobs.pop(0)
+        if not self.jobs:
+            unreal.unregister_slate_post_tick_callback(self.handle)
+        try:
+            job()
+        except Exception:
+            note(False, "%s stopped:\n%s" % (job.__name__, traceback.format_exc()))
+            write_report()
+        gc.collect()
+        self.busy = False
+
+
 def ensure():
-    if not complete():
-        run()
-        if complete():
-            unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)
-        look_from_start()
-    watch()
-
-
-def rebuild():
-    """Deletes everything under /Game/Psyche and makes it again. Changes made there are lost."""
-    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    levels.new_level("/Game/PsycheRebuild")
-    EAL.delete_directory(ROOT)
-    run()
     if complete():
-        levels.load_level(MAP)
-    EAL.delete_asset("/Game/PsycheRebuild")
-    look_from_start()
+        watch()
+        return
+    del report[:]
+    if os.path.isdir(os.path.join(PROJECT, "Content", "Psyche")):
+        note(True, "the folder Content/Psyche is left from the first version of this setup. Nothing uses it and it can be deleted")
+    Queue([open_empty_level, unreal.SystemLibrary.collect_garbage, make_assets, unreal.SystemLibrary.collect_garbage, wrap_up, watch])

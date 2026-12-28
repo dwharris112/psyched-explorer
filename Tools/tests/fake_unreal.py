@@ -4,6 +4,7 @@ work between pins that fit. The graph that comes out can be run (see test_bluepr
 import os
 import sys
 import types
+import weakref
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 N, B, V, R, C, O, K, S = "number", "bool", "vector", "rotator", "color", "object", "key", "name"
@@ -209,9 +210,29 @@ class Module(types.ModuleType):
         return type(n, (Obj,), {"__init__": lambda self, *a, **k: Obj.__init__(self, n)})
 
 
+class Level:
+    """The open level, and everything Python was ever given of it. Unreal stops the editor ("World Memory Leaks")
+    when a level is closed while somebody still holds a part of it."""
+
+    def __init__(self):
+        self.path, self.handed_out, self.count = "/Temp/Untitled_1", [], 0
+
+    def hand_out(self, thing):
+        self.handed_out.append(weakref.ref(thing))
+        return thing
+
+    def held(self):
+        return sorted({t().cls for t in self.handed_out if t() is not None})
+
+    def leave(self, path):
+        assert not self.held(), "World Memory Leaks: Python still holds %s" % self.held()
+        self.path, self.handed_out, self.count = path, [], 0
+
+
 def install(saved):
     """Puts the stand-in where `import unreal` finds it. Returns what the setup made."""
     u, store, customs, notes, placed, made = Module("unreal"), {}, [], [], [], {}
+    disk, callbacks, level = set(), {}, Level()
 
     class Mel:
         def create_material_expression(self, m, cls, x=0, y=0):
@@ -233,8 +254,12 @@ def install(saved):
 
     class Eal:
         does_asset_exist = staticmethod(lambda p: p in store)
-        save_loaded_asset = staticmethod(lambda a: a is not None)
-        delete_asset = staticmethod(lambda p: store.pop(p, None))
+        delete_asset = staticmethod(lambda p: (disk.discard(p), store.pop(p, None)))
+
+        @staticmethod
+        def save_loaded_asset(asset, only_if_is_dirty=True):
+            disk.update(p for p, a in store.items() if a is asset)
+            return asset is not None
 
     class Tools:
         def create_asset(self, name, folder, cls, factory):
@@ -280,19 +305,52 @@ def install(saved):
     class Actors:
         def spawn_actor_from_class(self, cls, where, turn):
             a = Obj(getattr(cls, "__name__", "Blueprint"))
-            a.where = where
-            a.__dict__["set_actor_label"] = lambda label: a.__dict__.update(name=label)
-            a.__dict__["static_mesh_component"] = Obj("StaticMeshComponent")
-            placed.append(a)
-            return a
+            a.__dict__["static_mesh_component"] = level.hand_out(Obj("StaticMeshComponent"))
+            a.props["audio_component"] = level.hand_out(Obj("AudioComponent"))
+            placed.append((a.cls, where))
+            level.count += 1
+            return level.hand_out(a)
+
+        def set_selected_level_actors(self, chosen): return None
+
+        def get_all_level_actors(self):
+            found = Obj("WorldSettings")
+            found.__dict__["get_class"] = lambda: Obj("Class", "WorldSettings" if not level.count else "StaticMeshActor")
+            return [level.hand_out(found)]
 
     class Levels:
+        """The setup must not use these: they close a level that it has touched."""
         def new_level(self, path):
-            store[path] = Obj("World")
+            level.leave(path)
             return True
 
-        def save_current_level(self): return True
-        def load_level(self, path): return True
+        def load_level(self, path):
+            level.leave(path)
+            return True
+
+    class Editor:
+        def get_editor_world(self):
+            w = Obj("World")
+            w.__dict__["get_path_name"] = lambda: level.path
+            return level.hand_out(w)
+
+        def set_level_viewport_camera_info(self, where, turn): return None
+        def get_game_world(self): return None
+
+    class LoadingAndSaving:
+        @staticmethod
+        def new_blank_map(save_existing_map):
+            level.leave("/Temp/Untitled_2")
+
+        @staticmethod
+        def save_map(w, path):
+            assert w.cls == "World" and path.startswith("/Game/")
+            level.path = path + "." + path.rsplit("/", 1)[1]
+            open(setup().MAP_FILE, "w").close()
+            return True
+
+    def setup():
+        return sys.modules["psyche_setup"]
 
     class Subobjects:
         def k2_gather_subobject_data_for_blueprint(self, bp): return [u.Object(), u.CapsuleComponent()]
@@ -306,6 +364,7 @@ def install(saved):
 
     class Meshes:
         def get_lod_build_settings(self, mesh, lod): return Obj("settings", generate_lightmap_u_vs=False, recompute_normals=False)
+        def set_lod_build_settings(self, mesh, lod, settings): mesh.props["full"] = settings.props["use_full_precision_u_vs"]
         def get_num_uv_channels(self, mesh, lod): return made[mesh.name][2]
 
     u.Vector, u.IntVector = Vec, type("IntVector", (), {"__init__": lambda s, x, y, z: s.__dict__.update(x=x, y=y, z=z)})
@@ -326,15 +385,37 @@ def install(saved):
     u.load_object = lambda o, p: store.get(p.split(".")[0])
     u.get_default_object = lambda o: Obj("Defaults")
     u.get_engine_subsystem = lambda c: Subobjects()
-    subsystems = {"EditorActorSubsystem": Actors, "LevelEditorSubsystem": Levels, "StaticMeshEditorSubsystem": Meshes}
+    subsystems = {"EditorActorSubsystem": Actors, "LevelEditorSubsystem": Levels, "UnrealEditorSubsystem": Editor, "StaticMeshEditorSubsystem": Meshes}
     u.get_editor_subsystem = lambda c: subsystems.get(c.__name__, lambda: Obj("Subsystem"))()
     u.log = u.log_warning = u.log_error = notes.append
     u.SystemLibrary = type("S", (), {"get_engine_version": staticmethod(lambda: "test"), "get_command_line": staticmethod(lambda: ""), "collect_garbage": staticmethod(lambda: None)})
     u.EditorDialog = type("D", (), {"show_message": staticmethod(lambda *a: notes.append("DIALOG " + a[1]))})
-    u.register_slate_post_tick_callback = lambda f: 1
+    u.EditorLoadingAndSavingUtils = LoadingAndSaving
+
+    def register(f):
+        callbacks[len(callbacks) + 1] = f
+        return len(callbacks)
+    u.register_slate_post_tick_callback = register
+    u.unregister_slate_post_tick_callback = lambda handle: callbacks.update({handle: None})
+
+    def tick(times=1):
+        for _ in range(times):
+            for f in [f for f in callbacks.values() if f]:
+                f(0.016)
+
+    def crash_and_restart():
+        """What Unreal had saved is still there, the rest is gone, and the editor opens with the map or an empty level."""
+        for path in [p for p in store if p not in disk]:
+            del store[path]
+        callbacks.clear()
+        level.path, level.handed_out, level.count = "/Temp/Untitled_1", [], 0
+        if setup().map_exists():
+            level.path = setup().MAP + ".Forest"
     sys.modules["unreal"] = u
     sys.path.insert(0, os.path.join(ROOT, "Content", "Python"))
     sys.dont_write_bytecode = True
     import psyche_setup
-    psyche_setup.REPORT = os.path.join(saved, "PsycheSetup.txt")     # the report goes to a temporary folder
-    return types.SimpleNamespace(unreal=u, store=store, customs=customs, notes=notes, placed=placed, models=made, setup=psyche_setup)
+    psyche_setup.REPORT = os.path.join(saved, "PsycheSetup.txt")     # the report and the map go to a temporary folder
+    psyche_setup.MAP_FILE = os.path.join(saved, "Maps", "Forest.umap")
+    return types.SimpleNamespace(unreal=u, store=store, customs=customs, notes=notes, placed=placed, models=made, setup=psyche_setup, level=level, disk=disk, tick=tick,
+                                 callbacks=callbacks, crash_and_restart=crash_and_restart)
