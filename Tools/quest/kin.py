@@ -90,8 +90,14 @@ def on_the_hill():
     return sorted(got, key=lambda g: -math.dist(g[0], where.TOP) + 260 * r.random())
 
 
+def at_the_rock():
+    """Later: a few who sit down there with him and wait."""
+    c, w = where.CHAIR, where.CHAIR_YAW
+    return [(where.ahead(c, w, -70.0, 245.0), 3), (where.ahead(c, w, -120.0, -10.0), 0), (where.ahead(c, w, -20.0, -260.0), 3), (where.ahead(c, w, -170.0, -190.0), 1), (where.ahead(c, w, -120.0, 340.0), 2)]
+
+
 def build():
     models = kinds()
-    a, b = near_the_workshop(), on_the_hill()
-    items = crowd(a, "QuestKinNear", models) + crowd(b, "QuestKinHill", models)
-    return items, {"QuestKinNear": {"Crowd": 0, "Many": len(a)}, "QuestKinHill": {"Crowd": 1, "Many": len(b)}}
+    a, b, c = near_the_workshop(), on_the_hill(), at_the_rock()
+    items = crowd(a, "QuestKinNear", models) + crowd(b, "QuestKinHill", models) + crowd(c, "QuestKinRock", models)
+    return items, {"QuestKinNear": {"Crowd": 0, "Many": len(a)}, "QuestKinHill": {"Crowd": 1, "Many": len(b)}, "QuestKinRock": {"Crowd": 2, "Many": len(c)}}

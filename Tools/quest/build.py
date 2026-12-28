@@ -177,7 +177,7 @@ def main():
     v[:, 2] += where.hill(v[:, 0], v[:, 1])
     v[:, 3:6] = np.array([raised.column(i) for i in range(3, 6)]).T
     total += make_forest.pack(os.path.join(OUT, "Hill.mesh"), [("CollisionGroundOtherHill", "", v, np.array(raised.corners()).reshape(-1, 3))])
-    info = {"comment": "Made by Tools/quest/build.py.", "drives": where.DRIVES, "looks": looks, "models": [[i[0], i[1], middle(i[2])] for i in items + people_items], **people_info,
+    info = {"comment": "Made by Tools/quest/build.py.", "drives": where.DRIVES, "rock": list(where.ROCK), "looks": looks, "models": [[i[0], i[1], middle(i[2])] for i in items + people_items], **people_info,
             "hill": [*where.HILL, where.HILL_HIGH, where.HILL_TOP, where.HILL_FOOT], "views": props.views(), "ambient": [[n, round(x), round(y), round(where.GROUND.height(x, y) + up)] for n, (x, y), up in where.AMBIENT], "shade": [*props.SHADE_AT, props.SHADE_HALF]}
     with open(os.path.join(OUT, "places.json"), "w") as f:
         json.dump(info, f, indent=1)

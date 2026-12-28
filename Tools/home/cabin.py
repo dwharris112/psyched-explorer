@@ -882,20 +882,6 @@ def journal_on_desk(k):
     k.place()
 
 
-def souvenirs(k):
-    """What the first dimension leaves on the shelf: a knot of wood that never quite holds still."""
-    s = SHELF
-    x, y, z = s["x"] - 2, 154.0, s["levels"][1] + 2.4
-    k.into("HomeSouvenir1", 0.35).place(x, y, z)
-    k.lathe([(7.4, 0), (8, 1.4), (6.6, 2.6)], 9, "#6d4f37")
-    pts = [(5.6 * math.cos(t) * (1 + 0.36 * math.cos(1.5 * t)), 6.4 * math.sin(t) * (1 + 0.36 * math.cos(1.5 * t)), 14.5 + 5.4 * math.sin(1.5 * t)) for t in np.linspace(0, 4 * math.pi, 26)]
-    k.tube(pts, 1.75, "#8a2f4e", 6, rough=0.08, caps=False)
-    for i in (3, 10, 18):
-        k.blob(pts[i], (2.4, 2.4, 2.9), "#c09a34", 0.1, detail=0, ink=0.25)
-    k.lathe([(0.9, 0), (0.7, 8)], 5, "#6d4f37", (0, 0, 2.4), ink=0.2)
-    k.place()
-
-
 def chimney(k, ground):
     """Outside, up the wall by the stove and through the roof's edge."""
     k.into("HomeShell", 0.5).place()
@@ -1001,7 +987,7 @@ def build(ground):
     roof(k)
     ground_floor(k, ground)
     chim = chimney(k, ground)
-    for part in (bed, bedside, hooks, desk, corkboard, stove, kitchen, table, shelves, rugs, curtains, door, rocker, journal_on_desk, souvenirs):
+    for part in (bed, bedside, hooks, desk, corkboard, stove, kitchen, table, shelves, rugs, curtains, door, rocker, journal_on_desk):
         part(k)
     porch(k, ground)
     growth(k, ground)

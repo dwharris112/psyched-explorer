@@ -84,7 +84,7 @@ class Soil:
 
 
 def write_scene(path, k, faces, places, sun, floor, trees):
-    solid = [f for n, fs in k.models.items() for f in fs if f.solid and n not in ("HomeDoor", "HomeCurtains", "HomeDeskJournal", "HomeSouvenir1", "HomeGrowth", "HomeRocker", "TrailFirst", "TrailYoung", *LOOSE)]
+    solid = [f for n, fs in k.models.items() for f in fs if f.solid and n not in ("HomeDoor", "HomeCurtains", "HomeDeskJournal", "HomeGrowth", "HomeRocker", "TrailFirst", "TrailYoung", *LOOSE)]
     tris = []
     for f in solid:
         bright = float(np.clip((f.color ** 2.2) @ (0.3, 0.59, 0.11) * 1.5 + 0.06, 0.05, 0.72))
@@ -162,7 +162,7 @@ def looks(floor, chimney):
             "HomeShell": {"Hide": 1, "Opening": 150}, "HomeRoom": {"OneSided": 1, "Dapple": 0.8}, "HomeThings": {"Opening": 62, "Kind": 5, "Dapple": 0.8, **spot(-161, 310, 63.6, -98)},
             "HomeBeams": {"Opening": 90}, "HomePorch": {"Opening": 70, "Hide": 2}, "HomePorchRoof": {"Opening": 170, "Hide": 2}, "HomeGrowth": {"Kind": 4},
             "HomeDoor": {"Kind": 1, "Opening": 60, **spot(cabin.HX + 7, cabin.DOOR[0] + 1, 0)}, "HomeCurtains": {"Kind": 2, "Opening": 70}, "HomeRocker": {"Kind": 3, "Opening": 50, "Hide": 2, **spot(rx, ry, 1, ra)},
-            "HomeDeskJournal": {"Kind": 7, "Dapple": 0.4}, "HomeSouvenir1": {"Kind": 6, "ShowsShelf": 1},
+            "HomeDeskJournal": {"Kind": 7, "Dapple": 0.4},
             "HomeFlame": {"Kind": 9, **spot(*air.FIRE)}, "HomeEmbers": {"Kind": 10}, "HomeSmoke": {"Kind": 11, **spot(*chimney)}, "HomeDust": {"Kind": 12}, "TrailFirst": {"Kind": 8, "Dapple": 0.2}, "TrailYoung": {"Dapple": 0.2},
         },
     }

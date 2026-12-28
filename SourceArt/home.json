@@ -91,10 +91,6 @@
    "Kind": 7,
    "Dapple": 0.4
   },
-  "HomeSouvenir1": {
-   "Kind": 6,
-   "ShowsShelf": 1
-  },
   "HomeFlame": {
    "Kind": 9,
    "Pivot": [
@@ -450,14 +446,6 @@
   ],
   [
    "HomeDeskJournalInk",
-   "HomeInk"
-  ],
-  [
-   "HomeSouvenir1",
-   "Home"
-  ],
-  [
-   "HomeSouvenir1Ink",
    "HomeInk"
   ],
   [

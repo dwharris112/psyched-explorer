@@ -18,8 +18,9 @@ sys.path.insert(0, os.path.join(ROOT, "Tools", "quest"))
 import where  # noqa: E402
 
 UNI = """
-uniform float Morph, Undulate, Clock, FogDist, HullWidth, InkAmount, ShowAt, ShowFrom, ShowTo, ShakeAt, Floats, Everywhere, FogScale, Who, Falls, FallLate, Drifts, Carried, Facing, Lift, Idle, Crowd, Many, Company, ShyAt, Gather, Evening, Watchers, BeamUp, ByBeam;
+uniform float Morph, Undulate, Clock, FogDist, HullWidth, InkAmount, ShowAt, ShowFrom, ShowTo, ShakeAt, Floats, Everywhere, FogScale, Who, Falls, FallLate, Drifts, Carried, Facing, Lift, Idle, Crowd, Many, Company, ShyAt, Gather, Evening, Watchers, BeamUp, ByBeam, AtRock;
 uniform vec3 CameraPos, SunDir, SunTint, ShadeTint, FogColor, InkColor, PlayerPos, Middle, FallAt, FallTurn, FallMove;
+uniform vec2 RockAt;
 uniform vec4 Origin, Drive0, Drive1, Drive2, Drive3, Drive4, Drive5, Drive6, Drive7, MorrowA, MorrowB, MorrowC, MorrowAt, FriendA, FriendB, FriendC, FriendAt;
 uniform sampler2D HatchTex;
 uniform mat4 VP;
@@ -105,7 +106,7 @@ class QuestPreview(HomePreview):
             if name in ("Morrow", "Friend"):
                 look.update(Who=float(name == "Friend"), InkAmount=0.9)
             if name.startswith("QuestKin"):
-                look.update(HullWidth=0.35 if ink else 0.0, Gather=self.drive["Gather"], Evening=self.evening, Company=self.company, ShyAt=self.shy, InkAmount=0.9)
+                look.update(HullWidth=0.35 if ink else 0.0, Gather=self.drive["Gather"], Evening=self.evening, Company=self.company, ShyAt=self.shy, InkAmount=0.9, AtRock=float(self.drive["Quest"] > 8.5), RockAt=where.ROCK)
             self.setu(p, **look)
             vao.render()
         self.fbo.depth_mask = True

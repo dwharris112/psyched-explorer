@@ -815,8 +815,7 @@ M: Sit a minute, though.
 wait 5
 set Quest 7
 save
-stand
-end
+go borrow
 
 # It comes down whether she sits there or not. Then the afternoon is back, as if nothing had been.
 == ending
@@ -847,6 +846,8 @@ wait 2.4
 M~ It did that too.
 set Quest 7
 save
+wait 5
+M~ Is that a book you've got there?
 end
 
 == after_evening
@@ -859,7 +860,12 @@ end
 
 # ================================================================ 5. His page
 
+== borrow_standing
+hold
+face morrow
+go borrow
 == borrow
+if HasBook 0 0 -> no_book
 M: Is that a book?
 W: It's where I put things. So I don't lose them.
 M: Can I borrow it?
@@ -867,6 +873,14 @@ act hand_over
 wait 1.8
 sound S_Paper
 set Lent 1
+go he_draws
+== no_book
+M: You look like somebody who keeps things in a book.
+W: It's on my desk. At home.
+M: I'll use the back of the instructions, then. You can glue it in.
+sound S_Paper
+go he_draws
+== he_draws
 glide MBook 1 over 0.8
 wait 1.6
 sound S_Pencil
@@ -891,9 +905,7 @@ glide MBook 0 over 0.6
 set Lent 0
 act take_back
 sound S_Paper
-set GivePage 1
 set Quest 8
-set Keepsake 1
 save
 wait 1.6
 M: Oh. This was left over.
@@ -901,24 +913,22 @@ sound S_Take
 wait 0.8
 W: It's tiny.
 M: It's the first one. I started small.
-set EveningSeat 2
 stand
-page morrow
 run way_home
 end
 
 == way_home
 wait 6
-M~ If you want to get back, it grows where you came in. Same one. You just eat it from the other side.
+M~ If you want to get back, it grows where you came in. Same one. You just eat the other side.
 end
 
 # ================================================================ 6. Going home
 
 == go_home
 hold
-N: The same mushroom, grown the other way up.
+N: The same mushroom. Or its other end.
 ?
-* Eat it from the other side. -> homeward
+* Eat the other side. -> homeward
 * Not yet. -> stay
 == stay
 end
@@ -926,7 +936,7 @@ end
 act pick_up
 sound S_Bite
 wait 0.6
-if Quest 8 9 -> homeward_evening
+if Quest 8 8 -> homeward_evening
 set Homeward 1
 end
 == homeward_evening
@@ -937,16 +947,13 @@ set Homeward 1
 end
 
 == home_seat
-hold
-sit porch_step
-set PorchSeat 1
+rest porch_step
 end
 
 == keepsake
-hold
-camera Keepsake 1
-N: "Still works. Mostly."
-camera her 0.8
+wait 0.8
+M~ Still works. Mostly.
+wait 60
 end
 
 # ================================================================ 7. Coming back
@@ -1033,8 +1040,7 @@ M: That's a good reason.
 end
 
 == back_sit
-hold
-sit bench_rock
+rest bench_rock
 wait 5
 N~ The rock does not move.
 wait 6

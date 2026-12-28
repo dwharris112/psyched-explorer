@@ -22,7 +22,7 @@ import letters  # noqa: E402
 import where  # noqa: E402
 
 QUEST = os.path.join(ROOT, "SourceArt", "Quest")
-OPS = ("end", "say", "ask", "answer", "set", "add", "if", "go", "wait", "glide", "sound", "move", "save", "face", "run", "camera", "hold", "sit", "stand", "act", "until", "chat", "page", "pass")
+OPS = ("end", "say", "ask", "answer", "set", "add", "if", "go", "wait", "glide", "sound", "move", "save", "face", "run", "camera", "hold", "sit", "stand", "act", "until", "chat", "rest", "pass")
 CODE = {n: k for k, n in enumerate(OPS)}
 WHO = {"N": 0, "M": 1, "W": 2, "F": 3}
 COLUMNS = {"op": 2, "a": 5, "b": 5, "v": 8, "w": 8, "name": 13}
@@ -120,14 +120,14 @@ class Story:
                 self.row(op, SOUNDS.index(w[1]))
             elif op == "move":
                 self.row(op, where.MARKS_IN_ORDER.index(w[2]), b=where.MOVERS.index(w[1]), name=w[1])
-            elif op in ("face", "sit"):
+            elif op in ("face", "sit", "rest"):
                 self.row(op, -1 if w[1] == "morrow" else where.MARKS_IN_ORDER.index(w[1]))
             elif op == "camera":
                 self.row(op, 0 if w[1] == "her" else 1, v=float(w[2]), name="" if w[1] == "her" else "View" + w[1])
             elif op == "act":
                 self.row(op, ACTS.index(w[1]))
             else:
-                assert op in ("end", "hold", "stand", "save", "page"), "unknown word"
+                assert op in ("end", "hold", "stand", "save"), "unknown word"
                 self.row(op)
         return 0.0
 
