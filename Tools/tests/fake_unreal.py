@@ -1,0 +1,340 @@
+"""A stand-in for the parts of Unreal's Python module that the setup uses, strict where it matters:
+Blueprint nodes only exist for the functions listed here, with exactly these pins, and connections only
+work between pins that fit. The graph that comes out can be run (see test_blueprint.py)."""
+import os
+import sys
+import types
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+N, B, V, R, C, O, K, S = "number", "bool", "vector", "rotator", "color", "object", "key", "name"
+
+# function -> (inputs with their types, outputs with their types, has execution pins). Names as in Unreal's own headers.
+FUNCTIONS = {}
+
+
+def fn(name, inputs, outputs, runs=False):
+    FUNCTIONS[name] = (inputs, outputs, runs)
+
+
+for op in ("Add", "Subtract", "Multiply", "Divide"):
+    fn("KismetMathLibrary.%s_DoubleDouble" % op, {"A": N, "B": N}, {"ReturnValue": N})
+for op in ("Greater", "GreaterEqual", "Less"):
+    fn("KismetMathLibrary.%s_DoubleDouble" % op, {"A": N, "B": N}, {"ReturnValue": B})
+for op in ("FMin", "FMax"):
+    fn("KismetMathLibrary." + op, {"A": N, "B": N}, {"ReturnValue": N})
+for op in ("BooleanAND", "BooleanOR"):
+    fn("KismetMathLibrary." + op, {"A": B, "B": B}, {"ReturnValue": B})
+for op in ("Sin", "Cos", "Sqrt", "Abs"):
+    fn("KismetMathLibrary." + op, {"A": N}, {"ReturnValue": N})
+fn("KismetMathLibrary.FFloor", {"A": N}, {"ReturnValue": "int"})
+fn("KismetMathLibrary.Conv_IntToDouble", {"InInt": "int"}, {"ReturnValue": N})
+fn("KismetMathLibrary.FClamp", {"Value": N, "Min": N, "Max": N}, {"ReturnValue": N})
+fn("KismetMathLibrary.Lerp", {"A": N, "B": N, "Alpha": N}, {"ReturnValue": N})
+fn("KismetMathLibrary.MapRangeClamped", {"Value": N, "InRangeA": N, "InRangeB": N, "OutRangeA": N, "OutRangeB": N}, {"ReturnValue": N})
+fn("KismetMathLibrary.FInterpTo", {"Current": N, "Target": N, "DeltaTime": N, "InterpSpeed": N}, {"ReturnValue": N})
+fn("KismetMathLibrary.SelectFloat", {"A": N, "B": N, "bPickA": B}, {"ReturnValue": N})
+fn("KismetMathLibrary.MakeColor", {"R": N, "G": N, "B": N, "A": N}, {"ReturnValue": C})
+fn("KismetMathLibrary.BreakColor", {"InColor": C}, {"R": N, "G": N, "B": N, "A": N})
+fn("KismetMathLibrary.MakeVector", {"X": N, "Y": N, "Z": N}, {"ReturnValue": V})
+fn("KismetMathLibrary.BreakVector", {"InVec": V}, {"X": N, "Y": N, "Z": N})
+fn("KismetMathLibrary.MakeRotator", {"Roll": N, "Pitch": N, "Yaw": N}, {"ReturnValue": R})
+fn("KismetMathLibrary.BreakRotator", {"InRot": R}, {"Roll": N, "Pitch": N, "Yaw": N})
+fn("KismetMathLibrary.GetForwardVector", {"InRot": R}, {"ReturnValue": V})
+fn("KismetMathLibrary.GetRightVector", {"InRot": R}, {"ReturnValue": V})
+fn("KismetMathLibrary.VSizeXY", {"A": V}, {"ReturnValue": N})
+fn("KismetMaterialLibrary.GetScalarParameterValue", {"Collection": O, "ParameterName": S}, {"ReturnValue": N}, True)
+fn("KismetMaterialLibrary.SetScalarParameterValue", {"Collection": O, "ParameterName": S, "ParameterValue": N}, {}, True)
+fn("KismetMaterialLibrary.GetVectorParameterValue", {"Collection": O, "ParameterName": S}, {"ReturnValue": C}, True)
+fn("KismetMaterialLibrary.SetVectorParameterValue", {"Collection": O, "ParameterName": S, "ParameterValue": C}, {}, True)
+fn("GameplayStatics.GetWorldDeltaSeconds", {}, {"ReturnValue": N})
+fn("GameplayStatics.GetPlayerController", {"PlayerIndex": "int"}, {"ReturnValue": O})
+fn("GameplayStatics.GetPlayerCameraManager", {"PlayerIndex": "int"}, {"ReturnValue": O})
+fn("GameplayStatics.GetAllActorsWithTag", {"Tag": S}, {"OutActors": "actors"}, True)
+fn("GameplayStatics.FindNearestActor", {"Origin": V, "ActorsToCheck": "actors"}, {"ReturnValue": O, "Distance": N})
+fn("GameplayStatics.PlaySoundAtLocation", {"Sound": O, "Location": V, "VolumeMultiplier": N, "PitchMultiplier": N}, {}, True)
+fn("GameplayStatics.PushSoundMixModifier", {"InSoundMixModifier": O}, {}, True)
+fn("GameplayStatics.SetSoundMixClassOverride", {"InSoundMixModifier": O, "InSoundClass": O, "Volume": N, "Pitch": N, "FadeInTime": N}, {}, True)
+fn("GameplayStatics.OpenLevel", {"LevelName": S}, {}, True)
+fn("GameplayStatics.BreakHitResult", {"Hit": "hit"}, {"ImpactPoint": V, "ImpactNormal": V})
+fn("KismetSystemLibrary.LineTraceSingle", {"Start": V, "End": V, "bTraceComplex": B}, {"OutHit": "hit", "ReturnValue": B}, True)
+fn("Actor.K2_GetActorLocation", {"self": O}, {"ReturnValue": V})
+fn("Actor.GetVelocity", {"self": O}, {"ReturnValue": V})
+fn("Pawn.GetControlRotation", {"self": O}, {"ReturnValue": R})
+fn("Pawn.AddMovementInput", {"self": O, "WorldDirection": V, "ScaleValue": N}, {}, True)
+fn("Pawn.AddControllerYawInput", {"self": O, "Val": N}, {}, True)
+fn("Pawn.AddControllerPitchInput", {"self": O, "Val": N}, {}, True)
+fn("Character.CanJump", {"self": O}, {"ReturnValue": B})
+fn("Character.Jump", {"self": O}, {}, True)
+fn("Character.StopJumping", {"self": O}, {}, True)
+fn("PlayerController.IsInputKeyDown", {"self": O, "Key": K}, {"ReturnValue": B})
+fn("PlayerController.WasInputKeyJustPressed", {"self": O, "Key": K}, {"ReturnValue": B})
+fn("PlayerController.GetInputMouseDelta", {"self": O}, {"DeltaX": N, "DeltaY": N})
+fn("PlayerController.GetInputAnalogStickState", {"self": O, "WhichStick": "stick"}, {"StickX": N, "StickY": N})
+fn("PlayerCameraManager.GetCameraLocation", {"self": O}, {"ReturnValue": V})
+fn("SceneComponent.K2_SetRelativeLocation", {"self": O, "NewLocation": V}, {}, True)
+fn("HUD.DrawText", {"self": O, "Text": "text", "TextColor": C, "ScreenX": N, "ScreenY": N, "Scale": N}, {}, True)
+fn("self.Boom", {}, {"Boom": O})
+fn("branch", {"Condition": B}, {}, True)
+KEYS = {"W", "A", "S", "D", "E", "R", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "Gamepad_LeftThumbstick", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left"}
+
+
+class Node:
+    def __init__(self, ref, inputs, outputs, runs):
+        self.ref, self.inputs, self.outputs, self.runs = ref, inputs, outputs, runs
+        self.values, self.links, self.next = {}, {}, {}
+
+    def __bool__(self):
+        return True
+
+
+class Pin:
+    """way: in, out, run (execution in) or then (execution out)."""
+
+    def __init__(self, node=None, way="", name=""):
+        self.node, self.way, self.name = node, way, name
+
+    def is_valid(self):
+        return self.node is not None
+
+    def try_create_connection(self, other):
+        if not self.node or not other.node:
+            return False
+        a, b = (self, other) if self.way in ("out", "then") else (other, self)
+        if a.way == "then" and b.way == "run":
+            assert a.name not in a.node.next, "an execution pin can only lead to one place: " + a.node.ref
+            a.node.next[a.name] = (b.node, b.name)
+            return True
+        if a.way != "out" or b.way != "in" or a.node.outputs[a.name] != b.node.inputs[b.name]:
+            return False
+        b.node.links[b.name] = (a.node, a.name)
+        return True
+
+    def set_pin_value(self, text):
+        kind = self.node.inputs[self.name]
+        assert isinstance(text, str)
+        # Sums are flexible nodes in Unreal: they only know their type once something is connected.
+        if self.node.ref.endswith("_DoubleDouble") and not self.node.links:
+            return False
+        try:
+            value = {N: float, "int": int}.get(kind, str)(text)
+        except ValueError:
+            return False
+        if kind == K and text not in KEYS:
+            return False
+        if kind == B:
+            value = {"true": True, "false": False}[text]
+        if kind == O and not text.startswith("/Game/"):
+            return False
+        self.node.values[self.name] = value
+        return True
+
+
+class BlueprintLibrary:
+    def __init__(self, store):
+        self.store, self.nodes, self.compiled = store, [], 0
+
+    def make(self, *a):
+        self.nodes.append(Node(*a))
+        return self.nodes[-1]
+
+    def create_blueprint_asset_with_parent(self, path, parent):
+        self.store[path] = Obj("Blueprint", path.rsplit("/", 1)[1])
+        return self.store[path]
+
+    def find_event_graph(self, bp): return bp
+    def remove_unused_nodes(self, bp): return None
+    def find_node_references(self, graph, text): return []
+    def generated_class(self, bp): return bp
+    def get_node_title(self, node): return node.ref
+
+    def create_node_from_reference(self, graph, ref, where):
+        return self.make(ref, *FUNCTIONS[ref]) if ref in FUNCTIONS else None
+
+    def add_event_override(self, bp, name, where):
+        return self.make("event " + name, {}, {"ReceiveTick": {"DeltaSeconds": N}, "ReceiveDrawHUD": {"SizeX": "int", "SizeY": "int"}}[name], False)
+
+    def add_timeline(self, graph, name, where):
+        return self.make("timeline", {}, {}, False)
+
+    def find_execute_pin(self, node): return Pin(node, "run", "execute") if node.runs else Pin()
+    def find_then_pin(self, node): return Pin(node, "then", "then") if node.runs or node.ref.startswith("event") else Pin()
+    def find_else_pin(self, node): return Pin(node, "then", "else")
+    def find_self_pin(self, node): return Pin(node, "in", "self") if "self" in node.inputs else Pin()
+
+    def find_input_pin(self, node, name):
+        if node.ref == "timeline" and name == "PlayFromStart":
+            return Pin(node, "run", name)
+        return Pin(node, "in", name) if name in node.inputs else Pin()
+
+    def find_output_pin(self, node, name):
+        if node.ref == "timeline" and name in ("Update", "Finished"):
+            return Pin(node, "then", name)
+        return Pin(node, "out", name) if name in node.outputs else Pin()
+
+    def compile_blueprint(self, bp):
+        self.compiled += 1
+        return True
+
+
+class Obj:
+    def __init__(self, cls="Obj", name="", **props):
+        self.__dict__.update(cls=cls, name=name, props=props, wires={})
+
+    def set_editor_property(self, k, v): self.props[k] = v
+    def get_editor_property(self, k): return self.props.setdefault(k, Obj(k))
+    def get_name(self): return self.name
+    def __getattr__(self, n): return lambda *a, **k: Obj(n)
+
+
+class Vec:
+    def __init__(self, x=0.0, y=0.0, z=0.0): self.x, self.y, self.z = float(x), float(y), float(z)
+    def __add__(self, o): return Vec(self.x + o.x, self.y + o.y, self.z + o.z)
+    def __sub__(self, o): return Vec(self.x - o.x, self.y - o.y, self.z - o.z)
+    def dot(self, o): return self.x * o.x + self.y * o.y + self.z * o.z
+    def cross(self, o): return Vec(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
+
+
+class Enum:
+    def __getattr__(self, n): return n
+
+
+class Module(types.ModuleType):
+    def __getattr__(self, n):
+        if n.startswith("__"):
+            raise AttributeError(n)
+        if n.startswith("MaterialExpression"):
+            return type(n, (), {})
+        if n.endswith(("Trace", "Settings", "Model", "Property", "Offsets", "OutputType", "SamplerType", "MsgType", "Mode", "Flag", "Address", "Source", "Transform", "Method", "Query", "Stick")) and n != "Transform":
+            return Enum()
+        return type(n, (Obj,), {"__init__": lambda self, *a, **k: Obj.__init__(self, n)})
+
+
+def install(saved):
+    """Puts the stand-in where `import unreal` finds it. Returns what the setup made."""
+    u, store, customs, notes, placed, made = Module("unreal"), {}, [], [], [], {}
+
+    class Mel:
+        def create_material_expression(self, m, cls, x=0, y=0):
+            o = Obj(cls.__name__)
+            if o.cls == "MaterialExpressionCustom":
+                customs.append((m, o))
+            return o
+
+        def connect_material_expressions(self, a, out, b, pin):
+            assert isinstance(a, Obj) and isinstance(b, Obj)
+            if b.cls == "MaterialExpressionCustom":
+                assert pin in [i.props["input_name"] for i in b.props["inputs"]], pin
+            b.wires[pin] = (a, out)
+            return True
+
+        def connect_material_property(self, a, out, prop): return isinstance(a, Obj)
+        def recompile_material(self, m): return []
+        def __getattr__(self, n): return lambda *a, **k: True
+
+    class Eal:
+        does_asset_exist = staticmethod(lambda p: p in store)
+        save_loaded_asset = staticmethod(lambda a: a is not None)
+        delete_asset = staticmethod(lambda p: store.pop(p, None))
+
+    class Tools:
+        def create_asset(self, name, folder, cls, factory):
+            assert factory is not None, name
+            store[folder + "/" + name] = Obj(cls.__name__, name)
+            return store[folder + "/" + name]
+
+        def import_asset_tasks(self, tasks):
+            for t in tasks:
+                assert os.path.isfile(t.props["filename"]), t.props["filename"]
+                store[t.props["destination_path"] + "/" + t.props["destination_name"]] = Obj("Import", t.props["destination_name"])
+
+    class Slow:
+        done = 0.0
+
+        def __init__(self, total, text): self.total = total
+        def __enter__(self): return self
+
+        def __exit__(self, *a):
+            assert self.done <= self.total, "the progress bar runs over: %s of %s" % (self.done, self.total)
+            return False
+
+        def make_dialog(self, c): pass
+        def enter_progress_frame(self, n, text=""): self.done += n
+
+    class Edits:
+        @staticmethod
+        def append_buffers_to_mesh(shape, buffers, material):
+            p = buffers.props
+            n = len(p["vertices"])
+            assert all(len(v) == n for k, v in p.items() if k != "triangles"), "every list needs one entry per vertex"
+            assert all(0 <= i < n for t in p["triangles"][::97] for i in (t.x, t.y, t.z))
+            shape.props["mesh"] = (n, len(p["triangles"]), sum(k.startswith("uv") for k in p))
+
+    class Assets:
+        @staticmethod
+        def create_new_static_mesh_asset_from_mesh(shape, path, options):
+            name = path.rsplit("/", 1)[1]
+            made[name] = shape.props["mesh"]
+            store[path] = Obj("StaticMesh", name)
+            store[path].__dict__["get_num_triangles"] = lambda lod: made[name][1]
+
+    class Actors:
+        def spawn_actor_from_class(self, cls, where, turn):
+            a = Obj(getattr(cls, "__name__", "Blueprint"))
+            a.where = where
+            a.__dict__["set_actor_label"] = lambda label: a.__dict__.update(name=label)
+            a.__dict__["static_mesh_component"] = Obj("StaticMeshComponent")
+            placed.append(a)
+            return a
+
+    class Levels:
+        def new_level(self, path):
+            store[path] = Obj("World")
+            return True
+
+        def save_current_level(self): return True
+        def load_level(self, path): return True
+
+    class Subobjects:
+        def k2_gather_subobject_data_for_blueprint(self, bp): return [u.Object(), u.CapsuleComponent()]
+        def add_new_subobject(self, params): return params.props["new_class"](), ""
+        def rename_subobject(self, handle, name): return True
+
+    class SubobjectLibrary:
+        get_data = staticmethod(lambda h: h)
+        get_object_for_blueprint = staticmethod(lambda d, bp: d)
+        get_associated_object = staticmethod(lambda d: d)
+
+    class Meshes:
+        def get_lod_build_settings(self, mesh, lod): return Obj("settings", generate_lightmap_u_vs=False, recompute_normals=False)
+        def get_num_uv_channels(self, mesh, lod): return made[mesh.name][2]
+
+    u.Vector, u.IntVector = Vec, type("IntVector", (), {"__init__": lambda s, x, y, z: s.__dict__.update(x=x, y=y, z=z)})
+    u.Vector2D = lambda x, y: (x, y)
+    u.LinearColor = lambda r=0, g=0, b=0, a=1: (r, g, b, a)
+    u.IntPoint, u.Text, u.Name = lambda x, y: (x, y), str, str
+    u.CustomInput = lambda: Obj("CustomInput")
+    u.CapsuleComponent = type("CapsuleComponent", (Obj,), {"__init__": lambda s: Obj.__init__(s, "Capsule")})
+    u.Paths = type("P", (), {"project_dir": staticmethod(lambda: ROOT), "convert_relative_path_to_full": staticmethod(os.path.abspath)})
+    u.MaterialEditingLibrary, u.EditorAssetLibrary, u.ScopedSlowTask, u.GeometryScript_MeshEdits, u.GeometryScript_NewAssetUtils = Mel(), Eal(), Slow, Edits, Assets
+    u.BlueprintEditorLibrary = BlueprintLibrary(store)
+    u.GeometryScript_Primitives = type("G", (), {"append_box": staticmethod(lambda *a: None)})
+    u.GeometryScript_MeshQueries = type("Q", (), {"get_triangle_positions": staticmethod(lambda m, i: (True, Vec(1, 1, 1), Vec(1, -1, 1), Vec(-1, 1, 1)))})
+    u.SubobjectDataBlueprintFunctionLibrary = SubobjectLibrary
+    u.AssetToolsHelpers = type("A", (), {"get_asset_tools": staticmethod(Tools)})
+    u.new_object = lambda cls: cls()
+    u.load_asset = lambda p: store.get(p)
+    u.load_object = lambda o, p: store.get(p.split(".")[0])
+    u.get_default_object = lambda o: Obj("Defaults")
+    u.get_engine_subsystem = lambda c: Subobjects()
+    subsystems = {"EditorActorSubsystem": Actors, "LevelEditorSubsystem": Levels, "StaticMeshEditorSubsystem": Meshes}
+    u.get_editor_subsystem = lambda c: subsystems.get(c.__name__, lambda: Obj("Subsystem"))()
+    u.log = u.log_warning = u.log_error = notes.append
+    u.SystemLibrary = type("S", (), {"get_engine_version": staticmethod(lambda: "test"), "get_command_line": staticmethod(lambda: ""), "collect_garbage": staticmethod(lambda: None)})
+    u.EditorDialog = type("D", (), {"show_message": staticmethod(lambda *a: notes.append("DIALOG " + a[1]))})
+    u.register_slate_post_tick_callback = lambda f: 1
+    sys.modules["unreal"] = u
+    sys.path.insert(0, os.path.join(ROOT, "Content", "Python"))
+    sys.dont_write_bytecode = True
+    import psyche_setup
+    psyche_setup.REPORT = os.path.join(saved, "PsycheSetup.txt")     # the report goes to a temporary folder
+    return types.SimpleNamespace(unreal=u, store=store, customs=customs, notes=notes, placed=placed, models=made, setup=psyche_setup)

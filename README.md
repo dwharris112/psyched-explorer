@@ -1,20 +1,18 @@
 # Psyched Explorer
 
 A quiet hand-drawn forest, a witch, and a mushroom that slowly turns the whole place into somewhere else.
-Third person, Unreal Engine 5.9.
+Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 
 ![The same place before and after](Docs/previews/before-after.jpg)
 
-*Preview pictures. They were drawn from the game's own meshes, textures, keyframes and shader text by `Tools/preview`, not by Unreal.*
+*Preview pictures. They were drawn from the game's own models, textures, curves and shader text by `Tools/preview`, not by Unreal.*
 
-## Play it (Windows)
+## Play it
 
-You need Unreal Engine 5.9 and Visual Studio 2026, or 2022 version 17.14 or newer. In the Visual Studio installer, tick **Desktop development with C++** and **Game development with C++**.
-
-1. Get the files: on GitHub, **Code > Download ZIP**, and unpack it somewhere with a short path, like `C:\Games\psyched-explorer`. Or clone the repository.
-2. Double-click **Build-And-Open.bat**. It finds Unreal, builds the C++ code and opens the editor.
-3. Wait for the message *The forest is ready*. The first time, Unreal makes the materials, Blueprints and map by itself, then compiles shaders for a few minutes.
-4. Press **Play**.
+1. Get the files: clone the repository, or use **Code > Download ZIP** and unpack it.
+2. Open **PsychedExplorer.uproject** with Unreal Engine 5.9.
+3. Wait. The first time, Unreal makes the models, materials, Blueprints and map by itself, which takes a few minutes. A message says when the forest is ready.
+4. Press **Play** and click into the picture.
 
 | | Keyboard and mouse | Gamepad |
 |---|---|---|
@@ -28,39 +26,47 @@ The first mushroom is a few steps ahead, left of the path. After the bite the tr
 
 ### If something goes wrong
 
-- **The build stops:** the output is in `Saved/BuildLog.txt`.
-- **The setup reports problems:** the list is in `Saved/PsycheSetup.txt`.
-- **The world is grey or nothing changes:** the materials are missing. Restart the editor, and the setup makes what is missing.
-- **It runs slowly:** select the forest in the map and lower **Grass Density**, then **Tree Density**.
+- **A message says something went wrong:** the list is in `Saved/PsycheSetup.txt` in the project folder.
+- **Everything is grey or see-through:** Unreal is still preparing shaders. The count is at the bottom right.
+- **It runs slowly:** in the Outliner, open the folder **Forest** and delete some of the `Grass`, `Fern` or `Outline` models.
 
 ## Change it
 
 | What | Where |
 |---|---|
-| Timing of every effect | Curves on `BP_PsycheDirector`, one per effect, over 20 seconds |
-| Length of the transformation | **Duration** on `BP_PsycheDirector` |
-| Your own reactions to each stage | Events **On Mushroom Eaten**, **On Stage Changed**, **On Transformation Finished** on `BP_PsycheDirector` |
-| Colours of both worlds | Material instances `MI_Bark`, `MI_Ground`, `MI_LeafA` and so on: **Color A** is the forest, **Color B** the other dimension |
-| Light and haze of both worlds | **Look** on `BP_PsycheDirector` |
-| Walking speed, animation frames per second | `BP_PsycheExplorer` |
-| A different forest | **Seed** on the forest in the map. **Show Forest** grows it in the editor view |
-| Niagara effects of your own | **Leaf Effect** and **Spore Effect** on `BP_PsycheDirector`. They get a float parameter named `Intensity` |
+| Walking speed, jump, camera | `BP_PsycheExplorer`, in its components |
+| What happens each frame, and the Timeline | Event graph of `BP_PsycheExplorer`. It is drawn from `Content/Python/psyche_logic.py`, which is easier to read |
+| Timing of every effect | `curves` in `SourceArt/forest.json`: pairs of second and strength. Then rebuild |
+| Colours of both worlds | Material instances `MI_Bark`, `MI_Ground`, `MI_LeafA` and so on: **ColorA** is the forest, **ColorB** the other dimension |
+| Things in the forest | The models, sounds and mushrooms are ordinary actors in the map `Forest` |
+| A different forest | `python Tools/make_forest.py 7` with another number, then rebuild |
 
-Assets that exist are never overwritten. To make them all again from `SourceArt/`, set the Output Log box to Python and run `import psyche_setup; psyche_setup.rebuild()`. That deletes changes made under `Content/Psyche`.
+To rebuild, set the box of the Output Log to Python and run `import psyche_setup; psyche_setup.rebuild()`. That makes everything under `Content/Psyche` again and deletes changes made there.
 
 ## How it works
 
-- **One world, three shapes.** Every vertex carries its place in the forest, at the half-way point and in the other dimension. The material blends between them, so nothing is loaded, swapped or teleported.
-- **Ground you can trust.** Walking uses the resting ground the whole time. The witch and the camera ride on the ground as it is drawn, worked out with the same formula as the material.
-- **Painted light.** Materials are unlit and do their own three tones, hatching and outlines. The tree shadows are a painted map of the forest, which is why they can wander away from their trees.
-- **`MPC_Transformation`** holds the strength of every effect. `BP_PsycheDirector` writes to it each frame.
+- **One world, three shapes.** Every vertex carries its place in the forest, at the half-way point and in the other dimension. The materials blend between them with World Position Offset, so nothing is loaded, swapped or teleported.
+- **Ground you can trust.** Walking uses the resting ground the whole time. The witch and the camera ride on the ground as it is drawn.
+- **A puppet, not a skeleton.** The witch's poses are worked out in her material, twelve drawings a second. Her shadow is the same model laid on the ground, which is why it can start to do things she does not. The creatures work the same way.
+- **Painted light.** Materials are unlit and do their own three tones, hatching and outlines. The tree shadows are a painted map, which is why they can wander away from their trees.
+- **`MPC_Transformation`** holds the strength of every effect. `BP_PsycheExplorer` writes to it each frame.
+- **An understudy.** If Unreal cannot make the Blueprint's nodes, `Content/Python/psyche_play.py` runs the same steps while you play in the editor, and `Saved/PsycheSetup.txt` says so. A packaged game needs the Blueprint.
 
 | Folder | What is in it |
 |---|---|
-| `Source/PsychedExplorer/Core` | Plain C++ that makes the forest, the witch, the creatures and the timing |
-| `Source/PsychedExplorer/Game` | The Unreal classes around it |
-| `SourceArt` | Shader text, colours, ink textures and sounds |
-| `Content/Python` | The setup that turns `SourceArt` into Unreal assets |
-| `Tools` | Scripts that made the textures and sounds, the preview renderer and the checks |
+| `Content/Python` | The setup that turns `SourceArt` into Unreal assets the first time the project opens |
+| `SourceArt` | Packed models, shader text, colours, curves, ink textures and sounds |
+| `Tools` | The forest generator, the scripts that made textures and sounds, the preview renderer and the checks |
 
 All art and sound here was made for this project. See [SourceArt/CREDITS.md](SourceArt/CREDITS.md).
+
+## Checks
+
+These run without Unreal. They cannot show that Unreal accepts the result.
+
+```
+g++ -std=c++17 -O2 Tools/tests/test_core.cpp Tools/forest/Psy*.cpp -o test_core && ./test_core
+python Tools/tests/test_rig.py
+python Tools/tests/test_setup.py
+python Tools/tests/test_blueprint.py
+```

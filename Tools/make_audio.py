@@ -91,9 +91,16 @@ def main():
         add_wrapped(creek, rng.uniform(0, len(creek)), y * rng.uniform(0.1, 0.5))
     save("S_Creek", creek, 0.6)
 
-    save("S_Bird1", bird([(3900, 3300, 0.11, 0.05, 60), (3500, 4300, 0.09, 0.05, 40), (3900, 3200, 0.16, 0.0, 90)]), 0.5)
-    save("S_Bird2", bird([(2700, 2650, 0.22, 0.09, 15), (2250, 2200, 0.34, 0.0, 20)]), 0.5)
-    save("S_Bird3", bird([(4700, 5200, 0.045, 0.035, 0)] * 6 + [(5000, 3900, 0.12, 0.0, 120)]), 0.4)
+    # Three long loops of calls with quiet in between. Their lengths differ, so the birds never repeat together.
+    calls = [bird([(3900, 3300, 0.11, 0.05, 60), (3500, 4300, 0.09, 0.05, 40), (3900, 3200, 0.16, 0.0, 90)]), bird([(2700, 2650, 0.22, 0.09, 15), (2250, 2200, 0.34, 0.0, 20)]),
+             bird([(4700, 5200, 0.045, 0.035, 0)] * 6 + [(5000, 3900, 0.12, 0.0, 120)])]
+    for name, length, first in (("S_BirdsA", 19.0, 0), ("S_BirdsB", 23.0, 1), ("S_BirdsC", 29.0, 2)):
+        song, at = np.zeros(int(length * SR)), rng.uniform(0.5, 2.0)
+        while at < length - 1.5:
+            call = calls[first] if rng.random() < 0.7 else calls[rng.integers(3)]
+            add_wrapped(song, at * SR, call * rng.uniform(0.45, 1.0))
+            at += rng.uniform(2.2, 6.0)
+        save(name, song, 0.5)
 
     # The other dimension: slow beating tones that never agree with each other, and air in reverse.
     M = 16.0
@@ -138,10 +145,8 @@ def main():
         bite[i:i + k] += g * y
     save("S_Bite", bite, 0.8)
 
-    for i in range(3):
-        k = int(0.22 * SR)
-        y = noise(0.22, band(110, 420, -0.3)) * env(k, 0.006, 0.035) + 0.5 * noise(0.22, band(1800, 6000)) * env(k, 0.02, 0.045)
-        save("S_Step%d" % (i + 1), y, 0.5)
+    k = int(0.22 * SR)
+    save("S_Step", noise(0.22, band(110, 420, -0.3)) * env(k, 0.006, 0.035) + 0.5 * noise(0.22, band(1800, 6000)) * env(k, 0.02, 0.045), 0.5)
 
 
 if __name__ == "__main__":

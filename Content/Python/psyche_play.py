@@ -1,0 +1,209 @@
+"""The understudy. While you play in the editor it watches the Blueprint. If the Blueprint does not move
+the game, because Unreal could not make its nodes, this runs the same steps itself, straight from
+psyche_logic.py. It also notes in Saved/PsycheSetup.txt which of the two is playing.
+"""
+import math
+import traceback
+
+import unreal
+
+import psyche_logic
+
+GS, MATH = unreal.GameplayStatics, unreal.MathLibrary
+
+
+class Runner:
+    has_timeline = False
+
+    def __init__(self, world, assets):
+        self.world, self.assets, self.keys, self.loaded = world, assets, {}, {}
+        self.pawn, self.player = None, None
+        self.mpc = unreal.load_asset(assets["collection"].split(".")[0])
+
+    def ready(self):
+        self.pawn, self.player = GS.get_player_pawn(self.world, 0), GS.get_player_controller(self.world, 0)
+        return bool(self.pawn and self.player)
+
+    def asset(self, path):
+        if path not in self.loaded:
+            self.loaded[path] = unreal.load_asset(path.split(".")[0])
+        return self.loaded[path]
+
+    def add(self, a, b): return a + b
+    def sub(self, a, b): return a - b
+    def mul(self, a, b): return a * b
+    def div(self, a, b): return a / b if b else 0.0
+    def minimum(self, a, b): return min(a, b)
+    def maximum(self, a, b): return max(a, b)
+    def gt(self, a, b): return a > b
+    def ge(self, a, b): return a >= b
+    def lt(self, a, b): return a < b
+    def both(self, a, b): return a and b
+    def either(self, a, b): return a or b
+    def sin(self, a): return math.sin(a)
+    def cos(self, a): return math.cos(a)
+    def root(self, a): return math.sqrt(max(0.0, a))
+    def absolute(self, a): return abs(a)
+    def floor(self, a): return float(math.floor(a))
+    def clamp(self, v, low, high): return max(low, min(high, v))
+    def lerp(self, a, b, amount): return a + (b - a) * amount
+    def pick(self, choice, a, b): return a if choice else b
+
+    def remap(self, v, a, b, c, d):
+        return c + (d - c) * max(0.0, min(1.0, (v - a) / (b - a)))
+
+    def interp(self, now, goal, dt, speed):
+        return now + (goal - now) * max(0.0, min(1.0, dt * speed))
+
+    def get(self, name): return unreal.MaterialLibrary.get_scalar_parameter_value(self.world, self.mpc, name)
+    def set(self, name, value): unreal.MaterialLibrary.set_scalar_parameter_value(self.world, self.mpc, name, float(value))
+
+    def keep(self, name, value):
+        self.set(name, value)
+        return value
+
+    def set4(self, name, x, y, z, w):
+        unreal.MaterialLibrary.set_vector_parameter_value(self.world, self.mpc, name, unreal.LinearColor(x, y, z, w))
+
+    def get4(self, name):
+        c = unreal.MaterialLibrary.get_vector_parameter_value(self.world, self.mpc, name)
+        return c.r, c.g, c.b, c.a
+
+    def when(self, choice, then, otherwise=None):
+        if choice:
+            then()
+        elif otherwise:
+            otherwise()
+
+    def delta(self): return GS.get_world_delta_seconds(self.world)
+
+    def place(self):
+        v = self.pawn.get_actor_location()
+        return v.x, v.y, v.z
+
+    def speed(self):
+        v = self.pawn.get_velocity()
+        return math.hypot(v.x, v.y)
+
+    def on_ground(self): return self.pawn.can_jump()
+    def look_yaw(self): return self.pawn.get_control_rotation().yaw
+
+    def _key(self, name):
+        if name not in self.keys:
+            key = unreal.Key()
+            try:
+                key.set_editor_property("key_name", name)
+            except Exception:
+                key.import_text(name)
+            self.keys[name] = key
+        return self.keys[name]
+
+    def key(self, name): return self.player.is_input_key_down(self._key(name))
+    def pressed(self, name): return self.player.was_input_key_just_pressed(self._key(name))
+    def mouse(self): return self.player.get_input_mouse_delta()
+
+    def stick(self, left):
+        return self.player.get_input_analog_stick_state(unreal.ControllerAnalogStick.CAS_LEFT_STICK if left else unreal.ControllerAnalogStick.CAS_RIGHT_STICK)
+
+    def walk(self, yaw, ahead, aside):
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        self.pawn.add_movement_input(unreal.Vector(c, s, 0.0), ahead)
+        self.pawn.add_movement_input(unreal.Vector(-s, c, 0.0), aside)
+
+    def turn(self, yaw, pitch):
+        self.pawn.add_controller_yaw_input(yaw)
+        self.pawn.add_controller_pitch_input(pitch)
+
+    def jump(self, on):
+        if on:
+            self.pawn.jump()
+        else:
+            self.pawn.stop_jumping()
+
+    def ground(self, x, y, below):
+        hit = unreal.SystemLibrary.line_trace_single(self.world, unreal.Vector(x, y, 6000.0 - below), unreal.Vector(x, y, -6000.0 - below),
+                                                     unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, True)
+        if not hit:
+            return 0.0, 0.0, 0.0
+        parts = hit.to_tuple()      # blocking, overlap, time, distance, location, impact point, normal, impact normal, ...
+        spot, normal = parts[5], parts[7]
+        down = min(-normal.z, -0.05)
+        return spot.z + below, normal.x / down, normal.y / down
+
+    def mushroom(self):
+        here, best = self.pawn.get_actor_location(), (1e9, 0.0, 0.0, 0.0)
+        for actor in GS.get_all_actors_with_tag(self.world, self.assets["tag"]):
+            v = actor.get_actor_location()
+            best = min(best, (math.sqrt((v.x - here.x) ** 2 + (v.y - here.y) ** 2 + (v.z - here.z) ** 2), v.x, v.y, v.z))
+        return best
+
+    def sound(self, name, volume, pitch):
+        GS.play_sound_at_location(self.world, self.asset(self.assets["sounds"][name]), self.pawn.get_actor_location(), unreal.Rotator(0, 0, 0), volume, pitch)
+
+    def open_sound_mix(self): GS.push_sound_mix_modifier(self.world, self.asset(self.assets["mix"]))
+
+    def loudness(self, name, volume, pitch):
+        GS.set_sound_mix_class_override(self.world, self.asset(self.assets["mix"]), self.asset(self.assets["classes"][name]), max(volume, 0.0001), pitch, 0.1, True)
+
+    def camera_place(self):
+        v = GS.get_player_camera_manager(self.world, 0).get_camera_location()
+        self.set4("CameraPos", v.x, v.y, v.z, 0.0)
+        if self.get("Prompt") > 0.5:
+            unreal.SystemLibrary.print_string(self.world, "E   eat the mushroom", True, False, unreal.LinearColor(0.93, 0.88, 0.66, 1.0), 0.0)
+
+    def raise_camera(self, height):
+        boom = self.pawn.get_component_by_class(unreal.SpringArmComponent)
+        if boom:
+            boom.set_relative_location(unreal.Vector(0.0, 0.0, height), False, False)
+
+    def restart(self): GS.open_level(self.world, self.assets["map"])
+    def start_timeline(self): pass
+
+
+class Watch:
+    def __init__(self, assets, info, note):
+        self.assets, self.info, self.note = assets, info, note
+        self.runner, self.frames, self.mine, self.told, self.broken = None, 0, None, set(), False
+
+    def tell(self, text, ok=True):
+        if text not in self.told:
+            self.told.add(text)
+            self.note(ok, text)
+
+    def __call__(self, _delta):
+        if self.broken:
+            return
+        world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+        if not world:
+            self.runner, self.frames, self.mine = None, 0, None
+            return
+        try:
+            if self.runner is None or self.runner.world != world:
+                self.runner, self.frames, self.mine = Runner(world, self.assets), 0, None
+            if not self.runner.ready():
+                return
+            self.frames += 1
+            if self.mine is None and self.frames > 20:
+                self.mine = self.runner.get("Heartbeat") < 0.5
+                if self.mine:
+                    self.tell("Play: the Blueprint is not running the game, so the editor script is doing it", False)
+                else:
+                    self.tell("Play: the Blueprint is running the game")
+            if self.mine:
+                psyche_logic.tick(self.runner, self.info)
+            if self.mine is not None:
+                self.follow()
+        except Exception:
+            self.broken = True
+            self.tell("Play: the editor script stopped:\n" + traceback.format_exc(), False)
+
+    def follow(self):
+        """A few lines in the log that show how far the game got."""
+        seconds = self.runner.get("Seconds")
+        if self.runner.get("Started") > 0.5:
+            self.tell("Play: the mushroom was eaten")
+            for stage, at in ((2, 4), (3, 9), (4, 15)):
+                if seconds >= at:
+                    self.tell("Play: stage %d began" % stage)
+            if seconds >= psyche_logic.LENGTH:
+                self.tell("Play: the transformation finished")
