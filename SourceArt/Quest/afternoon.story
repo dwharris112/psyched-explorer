@@ -689,8 +689,11 @@ glide MachineShake 0 over 0.3
 glide Loose 1 over 0.9
 wait 2.2
 M: Hm.
+glide MorrowUp 0 over 0.6
+wait 0.7
 move Morrow m_machine
-wait 0.4
+glide MorrowUp 1 over 0.7
+wait 1.1
 glide MStrike 1 over 0.5
 wait 0.45
 sound S_Whack
@@ -711,11 +714,16 @@ run gathering
 end
 
 == gathering
-glide Gather 1 over 34
-wait 16
+glide Gather 1 over 36
+wait 3
+glide MorrowUp 0 over 0.9
+wait 1
 move Morrow m_seat
-glide MSit 1 over 1.2
-glide MGaze 1 over 2
+set MSit 1
+set MGaze 1
+glide MorrowUp 1 over 1.4
+wait 5
+set SeatFree 1
 wait 14
 glide OldFriend 1 over 5
 wait 6
@@ -726,24 +734,29 @@ wait 2.8
 F~ How've you been?
 wait 3
 M~ Pretty much the same.
-wait 4
-glide OldFriend 2 over 1.6
-set SeatFree 1
-until EveningSeat 1 100
-wait 60
+wait 5
+set Greeted 1
+until EveningSeat 1 24
 if EveningSeat 0 0 -> nudge
 end
 == nudge
 M~ There's a chair here. If you like chairs.
+until EveningSeat 1 45
+if EveningSeat 0 0 -> alone
 end
+== alone
+set SeatFree 0
+go ending
 
 == sit_with_him
 hold
+set SeatFree 0
 sit bench_hill
 sound S_Creak
 set EveningSeat 1
+until Greeted 1 60
 glide MGaze 0.7 over 2
-wait 7
+wait 6
 M: So how often does this happen where you're from?
 W: Every day.
 wait 1.6
@@ -791,6 +804,22 @@ F~ It's going behind the hill.
 wait 3
 M~ It does that.
 wait 8
+run ending
+until Ended 1 90
+M: Well. That was nice.
+wait 2
+W: Can you fix it?
+M: Probably.
+wait 2.4
+M: Sit a minute, though.
+wait 5
+set Quest 7
+save
+stand
+end
+
+# It comes down whether she sits there or not. Then the afternoon is back, as if nothing had been.
+== ending
 sound S_Rattle
 glide MachineShake 1 over 1.5
 wait 2.2
@@ -802,21 +831,31 @@ wait 1.4
 sound S_Clank
 glide Fallen 1 over 1.8
 glide MachineShake 0 over 1
-wait 2.4
+wait 1.6
+sound S_Stone
+wait 0.8
 glide Evening 0 over 26
-wait 14
-wait 6
-M: Well. That was nice.
-wait 2
-W: Can you fix it?
-M: Probably.
+wait 20
+set Ended 1
+if EveningSeat 0 0 -> nice_alone
+end
+== nice_alone
+M~ Well. That was nice.
+wait 4
+F~ It fell over.
 wait 2.4
-M: Sit a minute, though.
-wait 5
+M~ It did that too.
 set Quest 7
-set Finished 1
 save
-go borrow
+end
+
+== after_evening
+hold
+face morrow
+M: I keep thinking it's going to come back.
+W: It does. Where I'm from.
+M: You said. I believe you. I just like saying it.
+end
 
 # ================================================================ 5. His page
 

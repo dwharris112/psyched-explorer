@@ -64,7 +64,7 @@ def make_materials(books, look):
     parents["QuestLight"] = rays
     if g:
         rays.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
-        s.finish(rays, g.custom("Rays", shader("QuestLightColor.hlsl"), {"CamRel": g.camera_relative(True), "VColor": g.tint(), **g.values("Idle")}, 5), thing_offset(g, 0))
+        s.finish(rays, g.custom("Rays", shader("QuestLightColor.hlsl"), {"CamRel": g.camera_relative(True), "VColor": g.tint(), "ByBeam": g.scalar("ByBeam", 0), **g.values("Idle", "BeamUp")}, 5), thing_offset(g, 0))
 
     files = ("PsycheCommon.hlsl", "QuestSlipOffset.hlsl", "QuestSlipColor.hlsl", "QuestSlipMask.hlsl")
     slips, g = s.new_material("M_PsycheQuestSlips", books, True, s.recipe(make_materials, *files))

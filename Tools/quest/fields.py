@@ -32,13 +32,13 @@ def free(p, r): return np.hypot(TREES[:, 0] - p[0], TREES[:, 1] - p[1]).min() > 
 
 # ---------------------------------------------------------------- the crystal fields
 
-def light(k, a, b, r=4.5):
+def light(k, a, b, r=4.5, colors=("#6a5130", "#f0c98a")):
     """A ray from one point to another, thin, made of two sheets that cross."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     d = unit(b - a)
     s = unit(np.cross(d, Z))
     for w in (s, np.cross(s, d)):
-        for z, c in ((r, "#6a5130"), (r * 0.36, "#f0c98a")):
+        for z, c in ((r, colors[0]), (r * 0.36, colors[1])):
             k.poly([a - w * z, a + w * z, b + w * z, b - w * z], c, out=np.cross(w, d))
 
 

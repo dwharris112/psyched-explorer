@@ -498,7 +498,7 @@ def make_world_materials(mpc, look):
 
     sky, g = new_material("M_PsycheSky", mpc, True, recipe(make_world_materials, "PsycheCommon.hlsl", "SkyColor.hlsl"))
     if g:
-        inputs = {"RestPos": g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition)), **g.values("SkyPink", "SkyOrange", "SunSize", "SunDir", "Clock", "Warm", "FogColor")}
+        inputs = {"RestPos": g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition)), **g.values("SkyPink", "SkyOrange", "SunSize", "SunDir", "Clock", "Warm", "FogColor", "Evening")}
         finish(sky, g.custom("Painted sky", shader("SkyColor.hlsl"), inputs, 5))
     return world, outline, water
 
@@ -561,7 +561,7 @@ def make_figure_materials(mpc, look):
         posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values(*POSES, "ShadowDrift", "Clock")})
         rest = g.to_world(pos)
         offset = g.custom("Lay it on the ground", shader("WitchShadowPlace.hlsl"), {
-            "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values("ShadowDrift", "Clock", "ShadowDir", "GroundInfo", "Undulate", "PlayerPos", "CameraPos")}, 4)
+            "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values("ShadowDrift", "Clock", "ShadowDir", "GroundInfo", "Undulate", "PlayerPos", "CameraPos", "Evening")}, 4)
         spot = g.interpolate(g.custom("Place on the ground", "return Rest + Move;", {"Rest": rest, "Move": offset}, 4))
         ground = look["materials"]["Ground"]
         inputs = {

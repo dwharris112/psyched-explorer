@@ -20,6 +20,7 @@ SHADERS = os.path.join(ROOT, "SourceArt", "Shaders")
 sys.path.insert(0, os.path.join(ROOT, "Content", "Python"))
 sys.dont_write_bytecode = True
 import psyche_files  # noqa: E402
+import psyche_evening  # noqa: E402
 
 GLSL_HEAD = """#version 330
 #define float2 vec2
@@ -244,6 +245,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
         if watched_from:
             feet = (*watched_from, z0)
         glob_.update(self.look(t))
+        glob_.update(psyche_evening.looks(self.evening, ch["Palette"], {n: glob_[n] for n in ("SunTint", "ShadeTint", "FogColor", "SunDir", "SunSize")}))
         glob_.update(Clock=clock, FlowPhase=flow, ShadowHalf=self.info["map_half"], Origin=(*origin[:2], 0, 0), CameraPos=cam, ShadowDir=self.info["sun"], InkColor=lin(ink["a"]),
                      InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, ShadeTex=3, ShadeAt=self.shade_at, Evening=self.evening, ShyAt=self.shy, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
                      GroundInfo=(*slope, rise, z0 - feet[2]), Eaten=(*eaten[:3], 1.0) if eaten else (0, 0, 0, 0))

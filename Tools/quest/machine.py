@@ -102,6 +102,7 @@ def tower(k):
         k.tube([(0, y, 450), (0, y, z + h * 0.9)], 0.9, METAL["cream"], 4, ink=0.25)
         with moving(k, "Idle", (0, y, z), Z, turns=(11.25, -22.5, 16.875, -11.25, 22.5)[i]):
             crystal(k, (0, y, z), h, r, ("#d6a5ff", "#a9b9ff", "#ffb3cf", "#b8a0ff", "#9fd6ea")[i])
+    k.tube([(-6, -126, 440), (-6, -126, 236)], 1.8, METAL["cream"], 5, ink=0.35)      # where the counterweight will hang
     # a cord with small flags, from a day that did not happen
     for i in range(9):
         a = np.array([-10 + i * 1.5, -132 + i * 33, 430 - 24 * math.sin(i / 8 * math.pi)])
@@ -116,12 +117,18 @@ def wheels(k):
     k.into("QuestMachineGears", 0.65)
     gear(k, (112, 86, 128), Y, 47, METAL["copper"], 11, 12, drive="GearAngle", turns=-106.875)
     gear(k, (-128, 70, 96), Y, 62, METAL["green"], 14, 12, drive="GearAngle", turns=-84.375)
-    gear(k, (-44, 64, 366), Y, 40, METAL["red"], 10, 9, drive="GearAngle", turns=135.0)
-    gear(k, (52, -72, 262), unit((0.2, 1, 0)), 54, METAL["tin"], 14, 9, drive="GearAngle", turns=-61.875)
     gear(k, (-70, -84, 140), Y, 72, METAL["copper"], 17, 11, spokes=5, drive="GearAngle", turns=50.625)
     for y, x, z in ((86, 112, 128), (70, -128, 96), (-84, -70, 140)):
         k.tube([(x, y - 14, z), (x, y + 22, z)], 5, METAL["iron"], 7, ink=0.45)
         k.tube([(x, y + 16, z), (x, y + 16, 34)], 4.4, k.vary(WOOD[1], 0.05), 6, ink=0.4)
+    # the two that hang high up
+    k.into("QuestMachineRed", 0.6)
+    gear(k, (-44, 64, 366), Y, 40, METAL["red"], 10, 9, drive="GearAngle", turns=135.0)
+    k.tube([(-44, 58, 366), (-44, 98, 366)], 3.4, METAL["iron"], 6, ink=0.4)
+    k.into("QuestMachineTin", 0.6)
+    gear(k, (52, -72, 262), unit((0.2, 1, 0)), 54, METAL["tin"], 14, 9, drive="GearAngle", turns=-61.875)
+    k.tube([(52, -72, 262), (46, -102, 262)], 4, METAL["iron"], 6, ink=0.4)
+    k.into("QuestMachineGears", 0.65)
     # an arm that goes up and down, and an umbrella that goes round, for show
     with moving(k, "GearAngle", (150, 100, 60), Z, turns=90.0):
         k.tube([(150, 100, 36), (150, 100, 178)], 2.4, METAL["iron"], 6, ink=0.4)
@@ -183,8 +190,33 @@ def missing(k):
     with moving(k, "GearAngle", (118, 40, 90), Z, turns=22.5):
         prism_shape(k, (118, 40, 84), 0.95)
     k.into("QuestMachineWeight", 0.5)
-    k.tube([(-6, -126, 440), (-6, -126, 236)], 1.8, METAL["cream"], 5, ink=0.35)
     weight_shape(k, (-6, -126, 180), 1.0)
+
+
+PRISM, SCOPE = np.array([118.0, 40.0, 90.0]), np.array([10.0, -8.0, 262.0])
+STRINGS = ((-70, 372), (-36, 344), (2, 362), (38, 336), (72, 370))
+COLORS = ("#c08cff", "#8ea6ff", "#ff9ac4", "#ffc27a", "#8fe0d8")
+
+
+def beams(k):
+    """What happens to the light on its way through it: from the sun into the telescope, down into the prism, up into the crystals
+    on their strings, out over the hill in five colours, and all of it back to the sun from the mirror on top."""
+    from fields import light
+    sun = unit(np.array([math.hypot(where.SUN[0], where.SUN[1]), 0.0, where.SUN[2]]))
+    dim = lambda c, m: "#%02x%02x%02x" % tuple(int(int(c[i:i + 2], 16) * m) for i in (1, 3, 5))     # noqa: E731
+    k.into("QuestRayMachine", 0.0)
+    light(k, SCOPE + sun * 2400, SCOPE + sun * 108, 9.0)
+    light(k, SCOPE - sun * 80, PRISM, 4.0)
+    for (y, z), c in zip(STRINGS, COLORS):
+        at = np.array([0.0, y, z + 22.0])
+        light(k, PRISM, at, 2.2, (dim(c, 0.3), dim(c, 0.75)))
+        for turn_ in (-0.5, 0.0, 0.5):
+            way = unit(np.array([math.cos(turn_ + y * 0.012), math.sin(turn_ + y * 0.012), 0.34 + 0.2 * abs(turn_)]))
+            light(k, at, at + way * 1500, 7.0, (dim(c, 0.12), dim(c, 0.34)))
+    top = np.array([72.0, 0.0, 500.0])
+    light(k, np.array([0.0, 2.0, 384.0]), top, 5.0)
+    k.into("QuestRaySky", 0.0)
+    light(k, top, top + unit(np.array([sun[0], 0.0, 0.17])) * 8000, 26.0)
 
 
 def hill_top(k):
@@ -200,8 +232,9 @@ def hill_top(k):
 
 
 FALLS = {       # when it goes, around what point, which way and how far it turns (degrees), and how far it drops. In the machine's own space.
-    "QuestMachineTower": (0.0, (-90, 0, 34), (0.25, -1, 0), 38, (-10, 0, -14)), "QuestMachineWheel": (0.12, (-20, 96, 80), (1, 0, 0.15), -74, (40, 150, -58)),
-    "QuestMachineGears": (0.3, (0, 60, 40), (1, 0.1, 0), -34, (0, 40, -30)), "QuestMachineMirrors": (0.05, (-90, 0, 34), (0.4, -1, 0), 52, (-30, -20, -40)),
+    "QuestMachineTower": (0.0, (-90, 0, 34), (0.12, -1, 0), 71, (-6, 0, -12)), "QuestMachineWheel": (0.12, (-20, 96, 80), (1, 0, 0.15), -74, (40, 150, -58)),
+    "QuestMachineGears": (0.3, (0, 60, 40), (1, 0.1, 0), -34, (0, 40, -30)), "QuestMachineMirrors": (0.05, (-90, 0, 34), (0.2, -1, 0), 78, (-20, -10, -20)),
+    "QuestMachineRed": (0.1, (-44, 64, 366), (1, 0.15, 0), 84, (-190, 60, -346)), "QuestMachineTin": (0.18, (52, -72, 262), (1, -0.1, 0), 78, (96, -60, -214)),
     "QuestMachineScope": (0.2, (0, 0, 146), (0.5, 1, 0), 58, (60, -20, -112)), "QuestMachineLoose": (0.0, (0, 0, 250), (0.7, 1, 0.2), 80, (30, 60, -196)),
     "QuestMachinePrism": (0.4, (118, 40, 50), (1, 0.6, 0), 80, (30, 26, -34)), "QuestMachineWeight": (0.0, (0, -126, 200), (1, 0, 0), 12, (0, -12, -186)),
 }
@@ -210,7 +243,7 @@ FALLS = {       # when it goes, around what point, which way and how far it turn
 def build(k):
     on(k, *where.MACHINE, where.WATCH)
     turned, at = k.rot.copy(), k.at.copy()
-    for part in (base, tower, wheels, mirrors, scope, loose, missing):
+    for part in (base, tower, wheels, mirrors, scope, loose, missing, beams):
         part(k)
     hill_top(k)
     looks = {}
@@ -220,4 +253,6 @@ def build(k):
         looks[name]["ShakeAt"] = "MachineShake"
     looks["QuestMachinePrism"].update(ShowAt="Prism", ShowFrom=3, ShowTo=9)
     looks["QuestMachineWeight"].update(ShowAt="Weight", ShowFrom=3, ShowTo=9)
+    for name in ("QuestRayMachine", "QuestRaySky"):
+        looks[name] = {"ShowAt": "BeamUp", "ShowFrom": 0.03, "ShowTo": 9, "ByBeam": 1}
     return looks
