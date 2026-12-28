@@ -52,6 +52,8 @@ float4 psy_manTurn(int part, float4 ManA, float4 ManB, float4 ManC)
 	float breath = sin(t * 1.1);
 	float write = ManB.y;
 	float book = ManB.z;
+	// Between other things he takes some part out of his vest and turns it over, to see what it could be good for.
+	book = max(book, psy_nowAndThen(t + 9.0, 0.093, 0.55) * (1.0 - talk) * (1.0 - ManB.x) * (1.0 - ManC.w) * (1.0 - ManA.w));
 	float quiet = (1.0 - talk) * (1.0 - book) * (1.0 - ManB.x) * (1.0 - ManC.w);		// his friend keeps its hands to itself
 	float sip = psy_nowAndThen(t, 0.43, 0.86) * ManA.y * quiet;
 	float scratch = psy_nowAndThen(t + 5.0, 0.21, 0.93) * quiet * (1.0 - sip);

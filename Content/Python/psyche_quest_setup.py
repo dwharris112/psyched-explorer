@@ -40,7 +40,7 @@ def kin_offset(g, hull):
     return g.custom("Shy ones", s.shader("QuestKinOffset.hlsl", rig=True), {
         "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal), "UV1": g.uv(1), "UV2": g.uv(2), "UV3": g.uv(3),
         "HullWidth": g.scalar("HullWidth", hull * 0.35), "Crowd": g.scalar("Crowd", 0), "Many": g.scalar("Many", 1),
-        **g.values("Clock", "Morph", "Undulate", "Watchers", "Origin", "PlayerPos", "CameraPos", "SunDir", "Company", "ShyAt", "Gather", "Evening")})
+        **g.values("Clock", "Morph", "Undulate", "Watchers", "Origin", "PlayerPos", "CameraPos", "SunDir", "Company", "ShyAt", "Gather", "Evening", "AtRock"), "RockAt": g.vector("RockAt", unreal.LinearColor(*INFO["rock"], 0.0, 0.0))})
 
 
 def make_materials(books, look):

@@ -354,34 +354,6 @@ def scraps(world, left):
     return done(p)
 
 
-def morrow_stand_in():
-    """Keeps the place of Morrow's own page until it is drawn: SourceArt/Journal/contributions/T_PageMorrow.png."""
-    p = page(50, False, (0.93, 0.66, 0.38))
-    red, dark = (0.80, 0.33, 0.18), (0.26, 0.13, 0.16)
-    p.wash([(80, 130), (944, 130), (944, 560), (80, 560)], (0.95, 0.62, 0.30), 0.55, 10, 0.2, 10)
-    p.wash([(80, 420), (944, 400), (944, 640), (80, 640)], red, 0.6, 14, 0.2, 10)
-    p.wash(oval(512, 560, 120, 116, 14), (0.99, 0.80, 0.36), 0.35, 4, 0.7, 4)
-    p.curve([(70, 700), (300, 640), (540, 622), (780, 650), (960, 710)], width=4)
-    r = np.random.default_rng(2)
-    for u in (150, 214, 270, 700, 752, 820, 880):
-        h = r.uniform(80, 150)
-        v = 690 - 60 * math.sin((u - 70) / 890 * math.pi)
-        c = [(u - 12, v), (u - 10, v - h * 0.7), (u, v - h), (u + 10, v - h * 0.7), (u + 12, v)]
-        p.wash(c, dark, 0.8, 1.2, 0.3, 0.6)
-    for u, big in ((474, 1.25), (556, 0.8)):          # the two of them, from behind
-        c = oval(u, 612, 25 * big, 40 * big, 11)
-        p.wash(c, dark, 0.8, 1.2, 0.3, 0.6)
-        p.wash(oval(u, 612 - 52 * big, 16 * big, 15 * big, 10), dark, 0.8, 1.2, 0.3, 0.6)
-    p.soak(dark, 0.9)
-    p.write(120, 830, "Apparently, this happens\nevery day somewhere.", 68, "quick", dark, leading=1.35)
-    p.write(620, 1080, "Morrow", 70, "quick", dark, slope=-0.05)
-    q = [(210, 1216), (218, 1160), (262, 1128), (322, 1142), (350, 1216)]
-    p.line(q + [q[0]], 4)
-    p.soak(dark, 0.95)
-    p.write(372, 1160, "(still here)", 40, "quick", dark)
-    return done(p, bare=True)
-
-
 def thoughts_left():
     p = page(35, True)
     p.write(120, 120, "Reflections", 128, "head", INK)
@@ -444,10 +416,10 @@ def main():
         for i, n in enumerate(names[k * per:(k + 1) * per]):
             im.paste(made[n](), (i % ACROSS * W, i // ACROSS * H))
         im.save(os.path.join(OUT, "T_Journal%s.jpg" % sheet), quality=86, optimize=True)
-    if "Morrow" in sheets:
-        folder = os.path.join(ROOT, "SourceArt", "Journal", "contributions")
-        os.makedirs(folder, exist_ok=True)
-        morrow_stand_in().save(os.path.join(folder, "T_PageMorrow.png"), optimize=True)
+    if "Morrow" in sheets:       # he draws it himself
+        sys.path.insert(0, os.path.join(ROOT, "Tools", "quest"))
+        import morrow_page
+        morrow_page.main()
     with open(os.path.join(ROOT, "SourceArt", "Journal", "pages.json"), "w") as f:
         json.dump({"cells": {n: i for i, n in enumerate(names)}, "across": ACROSS, "down": DOWN}, f, indent=1)
 
