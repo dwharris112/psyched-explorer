@@ -59,3 +59,21 @@ float3 psy_fog(float3 c, float dist, float3 fogColor, float fogDist)
 	f = lerp(f, floor(f * 7.0 + 0.5) / 7.0, 0.55);
 	return lerp(c, fogColor, saturate(f) * 0.96);
 }
+
+// The hill of the Tomorrow Machine. It only stands in the other dimension. The same numbers are in Tools/quest/where.py.
+float psy_hill(float2 p)
+{
+	float d = saturate((1450.0 - length(p - float2(-2800.0, 6150.0))) / 1030.0);
+	return 470.0 * d * d * (3.0 - 2.0 * d);
+}
+
+// Where people of the other dimension have walked for so long that nothing grows any more: 0 to 1.
+float psy_worn(float2 p)
+{
+	float a = smoothstep(420.0, 250.0, length((p - float2(-2230.0, 3800.0)) * float2(1.0, 1.3)));
+	float b = smoothstep(560.0, 420.0, length(p - float2(-2800.0, 6150.0)));
+	float c = smoothstep(560.0, 420.0, length(p - float2(-4450.0, 3280.0)));
+	float d = smoothstep(480.0, 350.0, length(p - float2(-760.0, 7330.0)));
+	float e = smoothstep(260.0, 170.0, length(p - float2(-2330.0, 2320.0)));
+	return max(max(max(a, b), max(c, d)), e);
+}

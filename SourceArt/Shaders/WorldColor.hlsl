@@ -22,7 +22,18 @@ float2 drift = float2(sin(Clock * 0.62 + world.y * 0.0031), cos(Clock * 0.47 + w
 	+ float2(sin(Clock * 0.21), cos(Clock * 0.27)) * 160.0;
 float2 thrown = world - ShadowDir.xy / ShadowDir.z * height + drift * ShadowDrift;
 float2 suv = thrown / (2.0 * ShadowHalf) + float2(0.5, 0.5);
-float shade = Texture2DSample(ShadowTex, ShadowTexSampler, suv).x * ShadowAmount;
+float shade = Texture2DSample(ShadowTex, ShadowTexSampler, suv).x;
+// In the eternal afternoon they are longer, and in its one evening they grow further away from the sun. A longer shadow is the
+// same shadow, looked up a few steps closer to the sun.
+float long_ = (330.0 * Palette + 1100.0 * Evening) / (8.0 * ShadowHalf);
+float2 toSun = normalize(ShadowDir.xy) * long_;
+shade = max(shade, Texture2DSample(ShadowTex, ShadowTexSampler, suv + toSun).x);
+shade = max(shade, Texture2DSample(ShadowTex, ShadowTexSampler, suv + toSun * 2.0).x);
+shade = max(shade, Texture2DSample(ShadowTex, ShadowTexSampler, suv + toSun * 3.0).x);
+shade = max(shade, Texture2DSample(ShadowTex, ShadowTexSampler, suv + toSun * 4.0).x);
+// What people have built there has a map of its own, which counts once the dimension has arrived. ShadeAt: its middle and half its width.
+float2 own = (world - float2(1.87953, 1.64843) * height + normalize(ShadowDir.xy) * (700.0 * Evening) - ShadeAt.xy) / (2.0 * ShadeAt.z) + float2(0.5, 0.5);
+shade = max(shade, Texture2DSample(ShadeTex, ShadeTexSampler, own).x * smoothstep(0.75, 1.0, Palette)) * ShadowAmount;
 float light = dot(n, normalize(SunDir.xyz)) * 0.5 + 0.5;
 light = lerp(light, light * 0.42, smoothstep(0.42, 0.58, shade + (hatch.x - 0.5) * 0.35));
 float3 c = psy_cel(base, light, hatch, InkAmount, SunTint.xyz, ShadeTint.xyz);

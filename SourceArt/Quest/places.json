@@ -1,0 +1,621 @@
+{
+ "comment": "Made by Tools/quest/build.py.",
+ "drives": [
+  "Idle",
+  "GearAngle",
+  "MLever",
+  "MirrorsUp",
+  "Loose",
+  "Fallen",
+  "ShownA",
+  "ShownB",
+  "ShownC",
+  "CrystalOpen",
+  "Lever",
+  "OddTurn",
+  "Bread",
+  "WeightDown",
+  "Tilt",
+  "BeamUp",
+  "BeamAt",
+  "Prism",
+  "Weight",
+  "Guest",
+  "Quest",
+  "MachineShake",
+  "OddShake",
+  "Invite"
+ ],
+ "looks": {
+  "QuestMast": {
+   "FogScale": 0.8
+  },
+  "QuestMachineTower": {
+   "FallAt": [
+    -3148.2,
+    6196.9,
+    421.1
+   ],
+   "FallTurn": [
+    0.5452,
+    -0.3777,
+    0.0
+   ],
+   "FallMove": [
+    -7.5,
+    -6.6,
+    -14.0
+   ],
+   "FallLate": 0.0,
+   "Falls": 1,
+   "ShakeAt": "MachineShake"
+  },
+  "QuestMachineWheel": {
+   "FallAt": [
+    -3158.9,
+    6315.3,
+    467.1
+   ],
+   "FallTurn": [
+    -0.9602,
+    -0.8422,
+    -0.1916
+   ],
+   "FallMove": [
+    -68.8,
+    139.1,
+    -58.0
+   ],
+   "FallLate": 0.12,
+   "Falls": 1,
+   "ShakeAt": "MachineShake"
+  },
+  "QuestMachineGears": {
+   "FallAt": [
+    -3120.1,
+    6301.4,
+    427.1
+   ],
+   "FallTurn": [
+    -0.405,
+    -0.4337,
+    -0.0
+   ],
+   "FallMove": [
+    -26.4,
+    30.1,
+    -30.0
+   ],
+   "FallLate": 0.3,
+   "Falls": 1,
+   "ShakeAt": "MachineShake"
+  },
+  "QuestMachineMirrors": {
+   "FallAt": [
+    -3148.2,
+    6196.9,
+    421.1
+   ],
+   "FallTurn": [
+    0.809,
+    -0.4113,
+    0.0
+   ],
+   "FallMove": [
+    -9.4,
+    -34.8,
+    -40.0
+   ],
+   "FallLate": 0.05,
+   "Falls": 1,
+   "ShakeAt": "MachineShake"
+  },
+  "QuestMachineScope": {
+   "FallAt": [
+    -3080.5,
+    6256.3,
+    533.1
+   ],
+   "FallTurn": [
+    -0.2567,
+    0.9792,
+    0.0
+   ],
+   "FallMove": [
+    58.3,
+    24.5,
+    -112.0
+   ],
+   "FallLate": 0.2,
+   "Falls": 1,
+   "ShakeAt": "MachineShake"
+  },
+  "QuestMachineLoose": {
+   "FallAt": [
+    -3080.5,
+    6256.3,
+    637.1
+   ],
+   "FallTurn": [
+    -0.1503,
+    1.3697,
+    0.2258
+   ],
+   "FallMove": [
+    -17.0,
+    64.9,
+    -196.0
+   ],
+   "FallLate": 0.0,
+   "Falls": 1,
+   "ShakeAt": "MachineShake"
+  },
+  "QuestMachinePrism": {
+   "FallAt": [
+    -3018.2,
+    6364.2,
+    437.1
+   ],
+   "FallTurn": [
+    0.4264,
+    1.3295,
+    0.0
+   ],
+   "FallMove": [
+    5.4,
+    39.3,
+    -34.0
+   ],
+   "FallLate": 0.4,
+   "Falls": 1,
+   "ShakeAt": "MachineShake",
+   "ShowAt": "Prism",
+   "ShowFrom": 3,
+   "ShowTo": 9
+  },
+  "QuestMachineWeight": {
+   "FallAt": [
+    -2997.5,
+    6161.5,
+    587.1
+   ],
+   "FallTurn": [
+    0.1575,
+    0.1381,
+    0.0
+   ],
+   "FallMove": [
+    7.9,
+    -9.0,
+    -186.0
+   ],
+   "FallLate": 0.0,
+   "Falls": 1,
+   "ShakeAt": "MachineShake",
+   "ShowAt": "Weight",
+   "ShowFrom": 3,
+   "ShowTo": 9
+  }
+ },
+ "models": [
+  [
+   "QuestShed_9dd9",
+   "Quest",
+   [
+    -2681.39990234375,
+    3665.89990234375,
+    120.5
+   ]
+  ],
+  [
+   "QuestShedInk_37cc",
+   "QuestInk",
+   [
+    -2681.39990234375,
+    3665.89990234375,
+    120.5
+   ]
+  ],
+  [
+   "QuestChair_c8b9",
+   "Quest",
+   [
+    -2342.699951171875,
+    3780.699951171875,
+    38.20000076293945
+   ]
+  ],
+  [
+   "QuestChairInk_dbef",
+   "QuestInk",
+   [
+    -2342.699951171875,
+    3780.699951171875,
+    38.20000076293945
+   ]
+  ],
+  [
+   "QuestRock_33be",
+   "Quest",
+   [
+    -2154.60009765625,
+    3818.89990234375,
+    -16.100000381469727
+   ]
+  ],
+  [
+   "QuestRockInk_31ac",
+   "QuestInk",
+   [
+    -2154.60009765625,
+    3818.89990234375,
+    -16.100000381469727
+   ]
+  ],
+  [
+   "QuestYard_816f",
+   "Quest",
+   [
+    -2244.5,
+    3778.199951171875,
+    77.19999694824219
+   ]
+  ],
+  [
+   "QuestYardInk_cf28",
+   "QuestInk",
+   [
+    -2244.5,
+    3778.199951171875,
+    77.19999694824219
+   ]
+  ],
+  [
+   "QuestHeap_6e9a",
+   "Quest",
+   [
+    -2299.800048828125,
+    3784.5,
+    62.900001525878906
+   ]
+  ],
+  [
+   "QuestHeapInk_61ce",
+   "QuestInk",
+   [
+    -2299.800048828125,
+    3784.5,
+    62.900001525878906
+   ]
+  ],
+  [
+   "QuestScrap_5dc5",
+   "Quest",
+   [
+    -2249.5,
+    3785.60009765625,
+    9.800000190734863
+   ]
+  ],
+  [
+   "QuestScrapInk_d32f",
+   "QuestInk",
+   [
+    -2249.5,
+    3785.60009765625,
+    9.800000190734863
+   ]
+  ],
+  [
+   "QuestMast_16e1",
+   "Quest",
+   [
+    -2827.300048828125,
+    3524.300048828125,
+    845.5
+   ]
+  ],
+  [
+   "QuestMastInk_d36d",
+   "QuestInk",
+   [
+    -2827.300048828125,
+    3524.300048828125,
+    835.5999755859375
+   ]
+  ],
+  [
+   "QuestWay_848c",
+   "Quest",
+   [
+    444.0,
+    4031.89990234375,
+    48.599998474121094
+   ]
+  ],
+  [
+   "QuestWayInk_63b2",
+   "QuestInk",
+   [
+    444.0,
+    4031.89990234375,
+    48.599998474121094
+   ]
+  ],
+  [
+   "QuestMachineBase_019f",
+   "Quest",
+   [
+    -3078.699951171875,
+    6246.7001953125,
+    449.6000061035156
+   ]
+  ],
+  [
+   "QuestMachineBaseInk_7d5d",
+   "QuestInk",
+   [
+    -3078.699951171875,
+    6246.7001953125,
+    449.6000061035156
+   ]
+  ],
+  [
+   "QuestMachineTower_f85a",
+   "Quest",
+   [
+    -3089.89990234375,
+    6248.60009765625,
+    633.4000244140625
+   ]
+  ],
+  [
+   "QuestMachineTowerInk_d621",
+   "QuestInk",
+   [
+    -3089.89990234375,
+    6248.60009765625,
+    633.4000244140625
+   ]
+  ],
+  [
+   "QuestMachineWheel_57f0",
+   "Quest",
+   [
+    -3152.300048828125,
+    6307.7001953125,
+    583.0999755859375
+   ]
+  ],
+  [
+   "QuestMachineWheelInk_be06",
+   "QuestInk",
+   [
+    -3152.300048828125,
+    6307.7001953125,
+    583.0999755859375
+   ]
+  ],
+  [
+   "QuestMachineGears_956f",
+   "Quest",
+   [
+    -3112.300048828125,
+    6281.7998046875,
+    607.0999755859375
+   ]
+  ],
+  [
+   "QuestMachineGearsInk_9c14",
+   "QuestInk",
+   [
+    -3112.300048828125,
+    6264.10009765625,
+    607.0999755859375
+   ]
+  ],
+  [
+   "QuestMachineMirrors_3b0b",
+   "Quest",
+   [
+    -3022.199951171875,
+    6303.0,
+    801.2000122070312
+   ]
+  ],
+  [
+   "QuestMachineMirrorsInk_b576",
+   "QuestInk",
+   [
+    -3022.199951171875,
+    6303.0,
+    801.2000122070312
+   ]
+  ],
+  [
+   "QuestMachineScope_8d2a",
+   "Quest",
+   [
+    -3058.0,
+    6265.89990234375,
+    624.7999877929688
+   ]
+  ],
+  [
+   "QuestMachineScopeInk_93ef",
+   "QuestInk",
+   [
+    -3058.0,
+    6265.89990234375,
+    624.7999877929688
+   ]
+  ],
+  [
+   "QuestMachineLoose_0fab",
+   "Quest",
+   [
+    -3092.0,
+    6281.0,
+    690.5999755859375
+   ]
+  ],
+  [
+   "QuestMachineLooseInk_e0bf",
+   "QuestInk",
+   [
+    -3092.0,
+    6281.0,
+    690.5999755859375
+   ]
+  ],
+  [
+   "QuestMachinePrism_f24c",
+   "Quest",
+   [
+    -3019.199951171875,
+    6363.7001953125,
+    474.0
+   ]
+  ],
+  [
+   "QuestMachinePrismInk_77da",
+   "QuestInk",
+   [
+    -3019.199951171875,
+    6363.7001953125,
+    474.0
+   ]
+  ],
+  [
+   "QuestMachineWeight_3a79",
+   "Quest",
+   [
+    -3001.89990234375,
+    6157.89990234375,
+    697.0999755859375
+   ]
+  ],
+  [
+   "QuestMachineWeightInk_9968",
+   "QuestInk",
+   [
+    -3001.89990234375,
+    6157.89990234375,
+    697.0999755859375
+   ]
+  ],
+  [
+   "QuestHill_677f",
+   "Quest",
+   [
+    -2952.39990234375,
+    6074.10009765625,
+    429.6000061035156
+   ]
+  ],
+  [
+   "QuestHillInk_4d3c",
+   "QuestInk",
+   [
+    -2952.39990234375,
+    6074.10009765625,
+    429.6000061035156
+   ]
+  ],
+  [
+   "Morrow_718d",
+   "QuestMan",
+   [
+    6.099999904632568,
+    -0.10000000149011612,
+    14.0
+   ]
+  ],
+  [
+   "MorrowInk_5425",
+   "QuestManInk",
+   [
+    6.099999904632568,
+    -0.10000000149011612,
+    14.0
+   ]
+  ],
+  [
+   "Friend_56fc",
+   "QuestMan",
+   [
+    -5.699999809265137,
+    0.0,
+    12.899999618530273
+   ]
+  ],
+  [
+   "FriendInk_cf37",
+   "QuestManInk",
+   [
+    -5.699999809265137,
+    0.0,
+    12.899999618530273
+   ]
+  ]
+ ],
+ "people": {
+  "Morrow": [
+   -2340.0,
+   3780.0,
+   -10.926630434782766,
+   12.0
+  ],
+  "Friend": [
+   -2268.0,
+   2330.0,
+   26.89347826086958,
+   -90.0
+  ]
+ },
+ "hill": [
+  -2800.0,
+  6150.0,
+  470.0,
+  420.0,
+  1450.0
+ ],
+ "views": {},
+ "ambient": [
+  [
+   "S_Workshop",
+   -2663,
+   3711,
+   80
+  ],
+  [
+   "S_CallsA",
+   -3900,
+   5000,
+   426
+  ],
+  [
+   "S_CallsB",
+   600,
+   5900,
+   497
+  ],
+  [
+   "S_CallsA",
+   900,
+   1900,
+   385
+  ],
+  [
+   "S_CallsB",
+   -5200,
+   1700,
+   404
+  ]
+ ],
+ "shade": [
+  -2300.0,
+  5000.0,
+  5000.0
+ ]
+}

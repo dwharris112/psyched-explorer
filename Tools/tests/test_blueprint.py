@@ -45,7 +45,7 @@ class Floors:
 
 
 GROUND = World()
-GROUND.rest, GROUND.middle, GROUND.other = Floors(GROUND.rest), Floors(SOLID["CollisionGroundMiddleb"]), Floors(SOLID["CollisionGroundOtherb"])
+GROUND.rest, GROUND.middle, GROUND.other = Floors(GROUND.rest), Floors(SOLID["CollisionGroundMiddleb"]), Floors(Ground(psyche_files.read(os.path.join(HERE, "..", "..", "SourceArt", "Quest", "Hill.mesh"))[0]))
 
 
 class Engine:
@@ -61,7 +61,7 @@ class Engine:
         self.at, self.speed, self.yaw, self.pitch, self.facing = [x, y, z + psyche_logic.FEET], [0.0, 0.0], 10.0, -10.0, 0.0
         self.rises, self.flying, self.jumping, self.wall, self.camera, self.fov = 0.0, False, False, None, 0.0, 0.0
         self.scalars, self.vectors = ({n: v for found in setup.collections() for n, v in found[k].items()} for k in (1, 2))
-        self.view, self.views, self.dark, self.door, self.close_up = "her", [], None, True, None
+        self.view, self.views, self.dark, self.door, self.things, self.close_up = "her", [], None, True, False, None
         self.keys, self.new_keys, self.mouse, self.push = set(), set(), (0.0, 0.0), [0.0, 0.0]
         self.dt, self.sounds, self.loud, self.mix, self.boom, self.jumps, self.level = 1 / 30, [], {}, 0, 0.0, 0, None
 
@@ -75,6 +75,13 @@ class Engine:
 
     def frame(self, held=(), pressed=(), mouse=(0.0, 0.0)):
         self.keys, self.new_keys, self.mouse = set(held) | set(pressed), set(pressed), mouse
+
+    def shut(self, what, on):
+        if what == TAGS["CabinDoor"][0]:
+            self.door = on
+        else:
+            assert what == TAGS["QuestSolid"][0]
+            self.things = on
 
     def look_through(self, target, seconds):
         self.view = target if target == "her" else CAMERAS[target]
@@ -121,7 +128,7 @@ def spot(x, y, z): return x, y, z + psyche_logic.FEET
 MUSHROOMS = [spot(*HOME["first"])]
 THINGS = {spot(x, y, HOME["site"]["at"][2]): name for name, (x, y) in HOME["things"].items()}
 CAMERAS = {tuple(p[:3]): name for name, p in HOME["views"].items()}
-TAGS = {"Curious": list(psyche_body.THINGS.values()), "CuriousThere": [tuple(w["at"]) for w in INFO["watchers"]], "EdibleMushroom": MUSHROOMS, "Interactable": list(THINGS), "CabinDoor": [(0.0, 0.0, 0.0)], **{"View" + name: [place] for place, name in CAMERAS.items()}}
+TAGS = {"Curious": list(psyche_body.THINGS.values()), "CuriousThere": [tuple(w["at"]) for w in INFO["watchers"]], "EdibleMushroom": MUSHROOMS, "Interactable": list(THINGS), "CabinDoor": [(0.0, 0.0, 0.0)], "QuestSolid": [(0.0, 0.0, 1.0)], **{"View" + name: [place] for place, name in CAMERAS.items()}}
 
 
 def yaw_to(x, y, tx, ty): return math.degrees(math.atan2(ty - y, tx - x))
@@ -154,7 +161,7 @@ class Graph:
         while step:
             node, name = step
             self.steps += 1
-            assert self.steps < 5000, "the graph runs in a circle"
+            assert self.steps < 9000, "the graph runs in a circle"
             if node.ref == "timeline":
                 assert name == "PlayFromStart"
                 self.playing = 0.0
@@ -208,6 +215,14 @@ class Graph:
             return one(p("OutRangeA") + (p("OutRangeB") - p("OutRangeA")) * k)
         if short == "FInterpTo":
             return one(p("Current") + (p("Target") - p("Current")) * max(0.0, min(1.0, p("DeltaTime") * p("InterpSpeed"))))
+        if short == "GetSubstring":
+            return one(p("SourceString", "")[max(p("StartIndex"), 0):][:p("Length")] if p("StartIndex") >= 0 else "")
+        if short == "TrimTrailing":
+            return one(p("SourceString", "").rstrip())
+        if short == "Conv_StringToName":
+            return one(p("InString", ""))
+        if short == "Conv_StringToDouble":
+            return one(float(p("InString", "") or 0.0))
         if short == "SelectFloat":
             return one(p("A") if p("bPickA", False) else p("B"))
         if short == "MakeColor":
@@ -337,8 +352,7 @@ class Graph:
         elif short == "SetControlRotation":
             e.yaw, e.pitch = p("NewRotation")[2], p("NewRotation")[1]
         elif short == "SetActorEnableCollision":
-            assert p("self") == TAGS["CabinDoor"][0]
-            e.door = p("bNewActorEnableCollision")
+            e.shut(p("self"), p("bNewActorEnableCollision"))
         elif short == "SetManualCameraFade":
             e.dark = p("InFadeAmount")
         elif short == "SaveGameToSlot":
@@ -367,7 +381,7 @@ def understudy(e):
         raise_camera=lambda h: setattr(e, "boom", (0, 0, h)), lens=lambda closer, view: (setattr(e, "camera", closer), setattr(e, "fov", view)),
         tagged=lambda thing, tag: THINGS[thing] == tag, view=lambda name, seconds: e.look_through(TAGS["View" + name][0], seconds), view_player=lambda seconds: e.look_through("her", seconds),
         put_player=lambda x, y, z, yaw: (setattr(e, "at", [x, y, z]), setattr(e, "facing", yaw)), look_along=lambda yaw, pitch: (setattr(e, "yaw", yaw), setattr(e, "pitch", pitch)),
-        face=lambda x, y: setattr(e, "facing", yaw_to(*e.at[:2], x, y)), solid=lambda tag, on: setattr(e, "door", on), fade=lambda a: setattr(e, "dark", a),
+        face=lambda x, y: setattr(e, "facing", yaw_to(*e.at[:2], x, y)), solid=lambda tag, on: e.shut(TAGS[tag][0], on), get_by=lambda n: e.scalars[n], set_by=lambda n, v: e.scalars.__setitem__(n, float(v)), view_by=lambda name, seconds: e.look_through(TAGS[name][0], seconds), fade=lambda a: setattr(e, "dark", a),
         save=lambda names: e.disk.__setitem__("PsychedExplorer", {n: e.scalars[n] for n in names}), restart=lambda: setattr(e, "level", setup.MAP),
         turn=lambda y, p: (setattr(e, "yaw", e.yaw + y * 2.5), setattr(e, "pitch", max(-89.0, min(89.0, e.pitch - p * 2.5)))), jump=lambda on: setattr(e, "jumping", bool(on)))
 
@@ -450,7 +464,7 @@ def frame(held=(), pressed=(), mouse=(0.0, 0.0)):
                 scale = SCALE.get(name, 1.0)
                 worst = max(worst, (gap / scale, name))
                 assert gap <= 0.08 * scale, (clock, name, one.scalars[name], two.scalars[name])
-        assert one.view == two.view and one.door == two.door and math.dist(one.at, two.at) < 1.0, (one.view, two.view, one.at, two.at)
+        assert one.view == two.view and one.door == two.door and one.things == two.things and math.dist(one.at, two.at) < 1.0, (one.view, two.view, one.at, two.at)
         assert (one.dark is None) == (two.dark is None) and abs((one.dark or 0) - (two.dark or 0)) < 0.05
 
 
@@ -718,7 +732,7 @@ assert one.mix == 1 and one.loud["SC_Birds"][0] < 0.001 and one.loud["SC_OtherAi
 x, y = one.at[:2]
 z0, slope, rise, lift = GROUND.under(*one.vectors["PlayerPos"][:2], now("Morph"), now("Undulate"), one.vectors["Origin"], now("Clock"))
 assert abs(lift - now("Lift")) < 0.05 and abs(one.boom[2] - lift - psyche_logic.CAMERA + psyche_logic.FEET) < 12, (lift, now("Lift"))
-wait(0.5)
+wait(2.5)
 assert slip() == "home" and progress()["Stage1"] == 2.0 and progress()["Shelf1"] == 1.0
 frame((), ("R",))
 assert one.level == two.level == setup.MAP

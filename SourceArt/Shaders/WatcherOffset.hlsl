@@ -38,7 +38,7 @@ n = psy_qRot(facing, n);
 p += n * (HullWidth * clamp(length(CameraPos.xy - home.xy) * 0.0014, 0.55, 5.0));
 
 float m = psy_localMorph(Morph, length(home.xy - Origin.xy));
-float lift = UV3.x * (4.0 * m * (1.0 - m)) + UV3.y * (m * (2.0 * m - 1.0)) + Undulate * 38.0 * psy_swell(home.xy, Clock);
+float lift = UV3.x * (4.0 * m * (1.0 - m)) + (UV3.y + psy_hill(home.xy)) * (m * (2.0 * m - 1.0)) + Undulate * 38.0 * psy_swell(home.xy, Clock);
 float shown = saturate(Watchers) * smoothstep(950.0, 1500.0, away);
 p.z += lift - 330.0 * (1.0 - shown) * (1.0 - shown);
 // In the ordinary forest there is nothing at all.

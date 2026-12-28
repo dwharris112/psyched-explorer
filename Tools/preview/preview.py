@@ -110,6 +110,7 @@ class World:
 
 
 class Preview(World):
+    shade_at, evening = (-2300.0, 5000.0, 5000.0), 0.0
     extra_forest, replaced = [], ()        # models that other scripts put in the place of some of the forest
 
     def __init__(self, size=(1600, 900), ss=2):
@@ -124,7 +125,7 @@ class Preview(World):
             im = Image.open(f).convert("RGB")
             n = os.path.splitext(os.path.basename(f))[0]
             t = self.ctx.texture(im.size, 3, im.tobytes())
-            if n == "T_ForestMap":
+            if n in ("T_ForestMap", "T_QuestShade"):
                 t.repeat_x = t.repeat_y = False
             else:
                 t.build_mipmaps()
@@ -144,12 +145,13 @@ class Preview(World):
         common = src("PsycheCommon.hlsl") + src("PsycheRigTable.hlsl") + src("PsycheRig.hlsl")
         uni = """
 uniform float Morph, Breath, Clock, GrassWave, Undulate, LeafLift, Stretch, Palette, Warm, Faces, ShadowDrift, FogDist, FlowPhase, SkyPink, SkyOrange, SunSize, Watchers, Lift;
-uniform float BreathAmount, GrassAmount, LooseAmount, SporeAmount, HullWidth, HatchTile, InkAmount, ShadowAmount, FaceAmount, PathAmount, ShadowHalf, EatAmount;
+uniform float Evening, BreathAmount, GrassAmount, LooseAmount, SporeAmount, HullWidth, HatchTile, InkAmount, ShadowAmount, FaceAmount, PathAmount, ShadowHalf, EatAmount;
 uniform float FogScale, ShadeAmount, RimAmount, Yaw;
 uniform vec3 CameraPos, SunDir, ShadowDir, SunTint, ShadeTint, FogColor, ColorA, ColorB, PathColorA, PathColorB, InkColor, InkColorOther, RimColor, PlayerPos;
 uniform float OnWood;
 uniform vec4 PoseA, PoseB, PoseC, PoseD, PoseE, PoseF, PoseG, GroundInfo, Eaten, Origin;
-uniform sampler2D HatchTex, FaceTex, ShadowTex;
+uniform sampler2D HatchTex, FaceTex, ShadowTex, ShadeTex;
+uniform vec3 ShadeAt;
 uniform mat4 VP;
 """
         vin = """
@@ -243,7 +245,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
             feet = (*watched_from, z0)
         glob_.update(self.look(t))
         glob_.update(Clock=clock, FlowPhase=flow, ShadowHalf=self.info["map_half"], Origin=(*origin[:2], 0, 0), CameraPos=cam, ShadowDir=self.info["sun"], InkColor=lin(ink["a"]),
-                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
+                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, ShadeTex=3, ShadeAt=self.shade_at, Evening=self.evening, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
                      GroundInfo=(*slope, rise, z0 - feet[2]), Eaten=(*eaten[:3], 1.0) if eaten else (0, 0, 0, 0))
         for p in self.p.values():
             self.setu(p, **glob_)
@@ -258,6 +260,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
         self.ctx.enable(moderngl.DEPTH_TEST)
         self.tex["T_BarkFaces"].use(1)
         self.tex["T_ForestMap"].use(2)
+        self.tex["T_QuestShade"].use(3)
         zero = dict(BreathAmount=0, GrassAmount=0, LooseAmount=0, SporeAmount=0, HullWidth=0, HatchTile=1, InkAmount=0.8, ShadowAmount=0, FaceAmount=0, PathAmount=0, FogScale=1, EatAmount=0)
         g = self.art["materials"]["Ground"]
         ground = dict(ColorA=lin(g["a"]), ColorB=lin(g["b"]), PathColorA=lin(g["path_a"]), PathColorB=lin(g["path_b"]), InkAmount=g["ink"])
