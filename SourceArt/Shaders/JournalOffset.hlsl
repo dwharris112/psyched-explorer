@@ -1,6 +1,7 @@
 // Holds the field journal in front of the camera. The result is a place as the camera sees it: x to the right, y up,
 // z away from the eye. Pos: twentieths of a centimetre. Where.x: which part, Where.y: how far out on the page.
-// 1 left board and pages, 2 right ones, 3 and 4 the open pages, 5 and 6 the leaf that turns, 7 to 11 cloth marks, 12 pencil, 13 stitches.
+// 1 left board and pages, 2 right ones, 3 and 4 the open pages, 5 and 6 the leaf that turns, 7 to 10 cloth marks, 12 pencil, 13 stitches,
+// 14 and on: the paper mushrooms of the maps.
 float part = floor(Where.x + 0.5);
 float3 q = Pos / 20.0;
 if (BookUp < 0.002 || part > 50.0)
@@ -34,18 +35,30 @@ else if (part > 4.5 && part < 6.5)
 		q.z -= 0.5;
 	}
 }
-else if (part > 6.5 && part < 11.5)
+else if (part > 6.5 && part < 10.5)
 {
 	float mine = 1.0 - step(0.5, abs(part - 7.0 - Marked));
 	float near = 1.0 - step(0.5, abs(part - 7.0 - Hover));
-	float there = part > 9.5 && part < 10.5 ? step(1.5, Stage1) : 1.0;
-	q.x += mine * 0.55 + near * 0.35 - 6.0 * (1.0 - there);
+	q.x += mine * 0.55 + near * 0.35;
 	q.y += 0.08 * sin(Clock * 1.3 + part * 2.0) * saturate(q.x - 15.0) * 0.4;
 }
 else if (part > 11.5 && part < 12.5)
 {
 	q += float3(CursorX, CursorY, 1.5 + 0.1 * sin(Clock * 1.7));
 	q.y -= 60.0 * (1.0 - smoothstep(0.9, 1.0, BookOpen));
+}
+else if (part > 13.5)
+{
+	// Only the mushrooms of worlds she has been to are in the book, and only the atlas shows them.
+	float k = part - 14.0;
+	if (AtlasUp < 0.01 || frac(floor(Unlocked / exp2(k) + 0.001) * 0.5) < 0.25)
+	{
+		return float3(0.0, 0.0, -400.0);
+	}
+	float mine = 1.0 - step(0.5, abs(k - Shown));
+	float near = 1.0 - step(0.5, abs(k + 10.0 - Hover));
+	q.y += 0.3 * mine + 0.18 * near - 2.7 * (1.0 - smoothstep(0.0, 1.0, AtlasUp));
+	q.x += 0.05 * sin(Clock * 1.2 + k * 2.3) * saturate(q.y - 9.7);
 }
 
 // The left half swings over on the spine when the journal opens.

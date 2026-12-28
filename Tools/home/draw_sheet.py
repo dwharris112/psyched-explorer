@@ -142,7 +142,7 @@ def journal_cover(w, h):
 
 
 def map_picture(w, h):
-    from pages import forest_map        # the same map as in the journal, as it was drawn years ago
+    from old_map import forest_map
     return forest_map(w * 2, h * 2, old=True).resize((w, h), Image.LANCZOS)
 
 

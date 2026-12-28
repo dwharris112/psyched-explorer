@@ -34,7 +34,7 @@ def mask_of(g):
 
 def in_view(g, title, file):
     """For things that are held in front of the camera."""
-    names = ("BookUp", "BookOpen", "Turn", "Zoom", "ZoomX", "ZoomY", "CursorX", "CursorY", "Marked", "Hover", "Stage1", "Clock") if file.startswith("Journal") else ("TagUp", "ThoughtUp", "Clock")
+    names = ("BookUp", "BookOpen", "Turn", "Zoom", "ZoomX", "ZoomY", "CursorX", "CursorY", "Marked", "Hover", "Shown", "Unlocked", "AtlasUp", "Clock") if file.startswith("Journal") else ("TagUp", "ThoughtUp", "Clock")
     return held_up(g, title, s.shader(file), {"Where": g.uv(1), **g.values(*names)})
 
 
@@ -78,17 +78,6 @@ def make_materials(books, look):
         inputs = {"CamRel": g.camera_relative(True), "UV2": g.uv(2), "RestPos": g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition)),
                   "Normal": g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedNormal)), **g.values("Clock", "Inside", "Palette")}
         s.finish(ray, g.custom("Sunbeams", s.shader("HomeRayColor.hlsl"), inputs, 5))
-
-    journal, g = s.new_material("M_PsycheJournal", books, True)
-    if g:
-        rest = g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition))
-        inputs = {
-            "UV0": g.uv(0), "Where": g.uv(1), "Art": g.uv(2), "Look": g.uv(3), "VColor": g.tint(), "Along": g.custom("Across the book", "return RestPos.x / 20.0;", {"RestPos": rest}, 4, 1),
-            "HatchTex": g.texture("HatchTex", "T_InkCloth"), "PagesA": g.texture("PagesA", "T_JournalA"), "PagesB": g.texture("PagesB", "T_JournalB"), "MapTex": g.texture("MapTex", "T_JournalMap"),
-            "ArtTex": g.texture("ArtTex", "T_HomeArt"), "WordsTex": g.texture("WordsTex", "T_Words"), "PageBlur": g.scalar("PageBlur", 0.5),
-            **g.values("PageFrom", "PageTo", "Turn", "Stage1", "Choice1", "MapSeen", "Marked", "Hover", "SunTint"),
-        }
-        s.finish(journal, g.custom("Journal colour", s.shader("JournalColor.hlsl"), inputs, 5), in_view(g, "Journal in her hands", "JournalOffset.hlsl"))
 
     slips, g = s.new_material("M_PsycheSlips", books, True)
     if g:

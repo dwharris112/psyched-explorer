@@ -11,12 +11,59 @@ import moderngl
 import numpy as np
 from PIL import Image
 
+import sys
+
 from preview import GLSL_HEAD, ROOT, Ground, Preview, lin, psyche_files, src
+
+sys.path.insert(0, os.path.join(ROOT, "Content", "Python"))
+import psyche_journal  # noqa: E402
 
 HOME = os.path.join(ROOT, "SourceArt", "Home")
 STATE = {"DoorOpen": 0.0, "Rock": 0.0, "Taken": 0.0, "Shelf1": 0.0, "Fire": 1.0, "Inside": 0.0, "HomeTime": 7.0}
-BOOK = {"BookUp": 0.0, "BookOpen": 1.0, "Turn": 0.0, "PageFrom": 0.0, "PageTo": 0.0, "Marked": 0.0, "Hover": -1.0, "Zoom": 0.0, "ZoomX": 0.0, "ZoomY": 0.0, "CursorX": 5.0, "CursorY": -6.0,
-        "Stage1": 0.0, "Choice1": 0.0, "MapSeen": 1.0, "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "PageBlur": 0.5}
+# The journal's numbers as its logic starts with them, and what comes from other parts of the game.
+BOOK = {**psyche_journal.STATE, "BookOpen": 1.0, "MapSeen": 1.0, "Stage1": 0.0, "Choice1": 0.0, "Entries": 1.0, "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "PageBlur": 0.5, "Facing": 0.0}
+
+
+class Sums:
+    """Works out the journal's numbers the way the game does."""
+
+    def __init__(self, numbers): self.n = numbers
+    def get(self, name): return self.n[name]
+    def set(self, name, v): self.n[name] = float(v)
+    def add(self, a, b): return a + b
+    def sub(self, a, b): return a - b
+    def mul(self, a, b): return a * b
+    def div(self, a, b): return a / b
+    def minimum(self, a, b): return min(a, b)
+    def maximum(self, a, b): return max(a, b)
+    def gt(self, a, b): return a > b
+    def lt(self, a, b): return a < b
+    def both(self, a, b): return a and b
+    def either(self, a, b): return a or b
+    def absolute(self, a): return abs(a)
+    def floor(self, a): return math.floor(a)
+    def clamp(self, v, a, b): return max(a, min(b, v))
+    def pick(self, c, a, b): return a if c else b
+
+
+def open_at(book, name, **numbers):
+    """Opens the preview's journal at a page, with numbers of the game like Stage1 or Been1."""
+    book.update(numbers)
+    k = psyche_journal.index(name)
+    book.update(BookUp=1.0, Page=k, PageFrom=k, PageTo=k)
+    for _ in range(2):
+        psyche_journal.faces(Sums(book), 1.0)
+
+
+def walked(book, world, way):
+    """Marks the fields of the map along a way."""
+    for (ax, ay), (bx, by) in zip(way, way[1:]):
+        for t in np.linspace(0, 1, 60):
+            i, j = (int((a + (b - a) * t - psyche_journal.CORNER) // psyche_journal.FIELD) for a, b in ((ax, bx), (ay, by)))
+            name = psyche_journal.walk(world, j)
+            if not int(book[name]) >> i & 1:
+                book[name] += 2.0 ** i
+
 
 UNIFORMS = """
 uniform float Morph, Undulate, Stretch, Clock, Palette, FogDist, HullWidth, HatchTile, InkAmount, Kind, DoorOpen, Rock, HomeTime, Shown, Fire, Inside, Hide, OneSided, Opening, Dapple;
@@ -29,7 +76,8 @@ VARY = "vec3 RestPos, CamRel, VColor, Normal; %s vec2 UV0, UV1, UV2, UV3; %s flo
 OUT = "void main(){ vec3 c=max(shade(),vec3(0.0)); frag=vec4(mix(1.055*pow(c,vec3(1.0/2.4))-0.055, c*12.92, vec3(lessThanEqual(c,vec3(0.0031308)))), 1.0);}\n"
 
 
-BOOK_UNIFORMS = "uniform float Clock, %s;\nuniform vec3 SunTint, CameraPos, EyeRight, EyeUp, EyeAhead;\nuniform sampler2D HatchTex, PagesA, PagesB, MapTex, ArtTex, WordsTex;\nuniform mat4 VP;\n" % ", ".join(BOOK)
+PICTURES = {**psyche_journal.pictures(), "ArtTex": "T_HomeArt", "WordsTex": "T_Words"}
+BOOK_UNIFORMS = "uniform float Clock, %s;\nuniform vec3 SunTint, CameraPos, EyeRight, EyeUp, EyeAhead, PlayerPos;\nuniform sampler2D HatchTex, %s;\nuniform mat4 VP;\n" % (", ".join(BOOK), ", ".join(PICTURES))
 
 
 class Floors:
@@ -65,23 +113,23 @@ class HomePreview(Preview):
         head = GLSL_HEAD + UNIFORMS + common + "in " + VARY % ("in", "in") + "out vec4 frag;\nfloat mask(){\n" + src("HomeMask.hlsl") + "}\nvec3 shade(){\nif (mask() < 0.5) discard;\n"
         self.hp = {n: self.ctx.program(vs, head + src(f) + "}\n" + OUT) for n, f in (("Home", "HomeColor.hlsl"), ("HomeInk", "HomeInkColor.hlsl"), ("HomeRay", "HomeRayColor.hlsl"))}
         self.rooms = []
-        self.book = dict(BOOK)
-        for f in ("T_JournalA.jpg", "T_JournalB.jpg"):
-            im = Image.open(os.path.join(ROOT, "SourceArt", "Textures", f)).convert("RGB")
+        self.book, self.stands = dict(BOOK), (0.0, 0.0, 0.0)
+        for n in psyche_journal.pictures().values():
+            f = next(q for q in (os.path.join(ROOT, "SourceArt", a, n + b) for a in ("Textures", "Journal/contributions") for b in (".jpg", ".png")) if os.path.exists(q))
+            im = Image.open(f).convert("RGB")
             t = self.ctx.texture(im.size, 3, im.tobytes())
             t.build_mipmaps()
             t.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
-            self.tex[f[:-4]] = t
-        for n in ("T_JournalMap", "T_Words"):
-            self.tex[n].filter = (moderngl.LINEAR, moderngl.LINEAR)
-        self.tex["T_JournalMap"].filter = (moderngl.NEAREST, moderngl.NEAREST)
+            t.repeat_x = t.repeat_y = False
+            self.tex[n] = t
+        self.tex["T_Words"].filter = (moderngl.LINEAR, moderngl.LINEAR)
         vs = (GLSL_HEAD + BOOK_UNIFORMS + "in vec3 in_pos, in_n; in vec2 in_uv0, in_uv1, in_uv2, in_uv3, in_uv4, in_uv5;\nout vec3 VColor; out vec2 UV0, Where, Art, Look; out float Along;\nvec3 seen(vec3 Pos, vec2 Where) {\n%s}\n"
               + "void main(){ VColor=vec3(in_uv4, in_uv5.x); UV0=in_uv0; Where=in_uv1; Art=in_uv2; Look=in_uv3; Along=in_pos.x/20.0; vec3 e=seen(in_pos, in_uv1);"
               + " gl_Position=VP*vec4(CameraPos+EyeRight*e.x+EyeUp*e.y+EyeAhead*e.z,1.0);}")
         inn = GLSL_HEAD + BOOK_UNIFORMS + "in vec3 VColor; in vec2 UV0, Where, Art, Look; in float Along; out vec4 frag;\n"
-        self.bp = {"Journal": self.ctx.program(vs % src("JournalOffset.hlsl"), inn + "vec3 shade(){\n" + src("JournalColor.hlsl") + "}\n" + OUT),
+        self.bp = {"Journal": self.ctx.program(vs % src("JournalOffset.hlsl"), inn + "vec3 shade(){\n" + psyche_journal.shader_text(src("JournalColor.hlsl")) + "}\n" + OUT),
                    "Slips": self.ctx.program(vs % src("SlipOffset.hlsl"), inn + "float cut(){\n" + src("SlipMask.hlsl") + "}\nvec3 shade(){\nif (cut() < 0.5) discard;\n" + src("SlipColor.hlsl") + "}\n" + OUT)}
-        self.pages = [(m.name, self.plain_vao(m, self.bp[m.name])) for m in psyche_files.read(os.path.join(HOME, "Journal.mesh"))]
+        self.pages = [(m.name, self.plain_vao(m, self.bp["Slips" if m.name == "Slips" else "Journal"])) for m in psyche_files.read(os.path.join(HOME, "Journal.mesh"))]
         for m in psyche_files.read(os.path.join(HOME, "Cabin.mesh")):
             self.rooms.append((m.name, m.material, self.plain_vao(m, self.hp[m.material])))
 
@@ -124,12 +172,13 @@ class HomePreview(Preview):
         self.fbo.depth_mask = True
         self.ctx.disable(moderngl.BLEND)
 
-        for k, n in enumerate(("T_InkCloth", "T_JournalA", "T_JournalB", "T_JournalMap", "T_HomeArt", "T_Words")):
+        self.tex["T_InkCloth"].use(0)
+        for k, n in enumerate(PICTURES.values(), 1):
             self.tex[n].use(k)
         for name, vao in self.pages:
             p = vao.program
-            self.setu(p, HatchTex=0, PagesA=1, PagesB=2, MapTex=3, ArtTex=4, WordsTex=5, EyeRight=eye["right"], EyeUp=eye["up"], EyeAhead=eye["ahead"],
-                      **{k: values[k] for k in ("Clock", "SunTint", "CameraPos")}, **self.book)
+            self.setu(p, HatchTex=0, **{n: k for k, n in enumerate(PICTURES, 1)}, EyeRight=eye["right"], EyeUp=eye["up"], EyeAhead=eye["ahead"],
+                      **{k: values[k] for k in ("Clock", "SunTint", "CameraPos")}, **{"PlayerPos": self.stands, **self.book})
             p["VP"].write(view)
             vao.render()
 

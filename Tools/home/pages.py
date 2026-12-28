@@ -1,6 +1,6 @@
 """Writes and paints the field journal.   python Tools/home/pages.py
 
-Every page is one cell of the picture sheets T_JournalA and T_JournalB, four across and three down. A page that changes
+The maps are painted by maps.py. Every page is one cell of the picture sheets T_JournalA and T_JournalB, four across and three down. A page that changes
 during the game has a cell for each state. What a mushroom's pages say comes from SourceArt/Journal/species.json.
 """
 import json
@@ -13,195 +13,54 @@ from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import places  # noqa: E402
 import sketch  # noqa: E402
-from ink import BROWN, GRAPHITE, INK, Paper, noise, oval, smooth  # noqa: E402
+import maps  # noqa: E402
+from ink import BROWN, GRAPHITE, INK, Paper, noise, oval  # noqa: E402
+from maps import PURPLE, VIOLET  # noqa: E402
 
 ROOT = os.path.join(HERE, "..", "..")
 OUT = os.path.join(ROOT, "SourceArt", "Textures")
 W, H, ACROSS, DOWN = 1024, 1365, 4, 3
 RED = (0.66, 0.24, 0.2)
-SPAN = 7900.0       # half of the forest that the map covers from left to right
 SPECIES = json.load(open(os.path.join(ROOT, "SourceArt", "Journal", "species.json")))
 
 
-def page(seed, left):
-    p = Paper(W, H, seed)
-    p.seed, p.left = seed, left
+AFTERNOON = maps.worlds()[1]
+
+
+def page(seed, left, color=maps.CREAM):
+    p = Paper(W, H, seed, color)
+    p.seed, p.left, p.color = seed, left, color
     return p
 
 
-def done(p):
+def done(p, bare=False):
+    if not bare:
+        maps.frame(p, VIOLET if p.color == PURPLE else GRAPHITE, 38)
     r = np.random.default_rng(p.seed + 900)
     sketch.stain(p, r, 3, 9)
     p.edges(left=p.left, right=not p.left, seed=p.seed)
     return p.image()
 
 
+def dog_ear(p, size=92):
+    """A corner that has been folded over, at the bottom away from the fold of the book."""
+    x = 0 if p.left else p.w
+    k = 1 if p.left else -1
+    yy, xx = np.mgrid[0:p.h, 0:p.w].astype(float)
+    away = (xx if p.left else p.w - 1 - xx) + (p.h - 1 - yy)
+    p.a[away < size] = np.array((0.66, 0.6, 0.5))
+    flap = (away >= size) & ((xx if p.left else p.w - 1 - xx) < size) & ((p.h - 1 - yy) < size)
+    p.a[flap] *= 0.93
+    p.line([(x, p.h - size), (x + k * size, p.h)], 2.2, 190)
+    p.line([(x, p.h - size), (x + k * size, p.h - size), (x + k * size, p.h)], 2.0, 150)
+    return p.soak(BROWN, 0.7)
+
+
 def tape(p, x, y, w=90, h=30, a=0.0):
     c, s = math.cos(a), math.sin(a)
     q = [(x + u * c - v * s, y + u * s + v * c) for u, v in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))]
     return p.wash(q, (0.86, 0.76, 0.52), 0.65, 0.8, 0.2, 0.6, 0.2)
-
-
-# ---------------------------------------------------------------- the map
-
-
-def at(x, y, w, h):
-    k = w / (2 * SPAN)
-    return x * k + w / 2, y * k + h / 2 - 0.02 * h
-
-
-def forest_map(w, h, old=False):
-    """The whole forest. old: the unfinished one on the desk."""
-    p = Paper(w, h, 31, (0.915, 0.86, 0.745))
-    s = w / 2048
-    T = lambda q: [at(a, b, w, h) for a, b in q]        # noqa: E731
-    r = np.random.default_rng(4)
-    # The creek.
-    xs = np.linspace(-SPAN - 300, SPAN + 300, 70)
-    bank = [T([(x, places.creek(x) + d) for x in xs]) for d in (-190, 190)]
-    p.wash(bank[0] + bank[1][::-1], (0.42, 0.58, 0.62), 0.6, 2.4 * s, 0.5, 1.4 * s)
-    for b in bank:
-        p.curve(b, width=2.4 * s, wobble=1.4 * s)
-    for k in range(26):
-        x = r.uniform(-SPAN, SPAN)
-        p.line(T([(x, places.creek(x) + r.uniform(-90, 90)), (x + 330, places.creek(x + 330) + r.uniform(-90, 90))]), 1.4 * s, 150)
-    p.soak((0.2, 0.3, 0.36), 0.9)
-    # Trails, dotted by many feet.
-    for line in [*places.TRAILS, places.DOOR_TRAIL]:
-        q = smooth(T(line), n=30)
-        run = 0.0
-        for a, b in zip(q, q[1:]):
-            run += math.dist(a, b)
-            if run > 17 * s:
-                run = 0.0
-                d = math.dist(a, b) or 1
-                u = ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
-                p.line([a, (a[0] + u[0] * 9 * s, a[1] + u[1] * 9 * s)], 3.4 * s, 225, 0.4)
-    p.soak(BROWN, 0.95)
-    # Trees as small marks, thicker where the wood is thick.
-    taken = [q for line in [*places.TRAILS, places.DOOR_TRAIL] for q in smooth(T(line), n=12)] + bank[0] + bank[1] + T([m[1] for m in places.LANDMARKS] * 3)
-    taken = np.array(taken)
-    count = 0
-    for _ in range(1500):
-        x, y = r.uniform(20, w - 20), r.uniform(20, h - 20)
-        if np.hypot(*(taken - (x, y)).T).min() < 42 * s or count > (150 if old else 300):
-            continue
-        near = np.array(T([m[1] for m in places.LANDMARKS])) - (x, y)
-        u, v = x / s, y / s
-        if ((np.abs(near[:, 0]) < 150 * s) & (np.abs(near[:, 1] + 24 * s) < 112 * s)).any() or (u < 880 and v < 205) or (u > 1830 and v < 260) or (u > 1390 and v > 1230) or (abs(u - 1024) < 26):
-            continue
-        taken = np.vstack([taken, (x, y)])
-        count += 1
-        z = r.uniform(0.8, 1.25) * s
-        if r.random() < 0.45:
-            p.line([(x, y + 9 * z), (x, y + 2 * z)], 2 * s)
-            for i in range(3):
-                p.line([(x - (9 - i * 2) * z, y + (3 - i * 8) * z), (x, y - (6 + i * 8) * z), (x + (9 - i * 2) * z, y + (3 - i * 8) * z)], 1.8 * s, 210)
-        else:
-            p.line([(x, y + 12 * z), (x, y)], 2.2 * s)
-            q = oval(x, y - 8 * z, 11 * z, 9 * z, 8, rng=r, rough=0.12)
-            p.curve(q + [q[0]], width=1.8 * s, value=205)
-    p.soak(GRAPHITE, 0.85)
-    for name, (x, y), _ in places.LANDMARKS:
-        u, v = at(x, y, w, h)
-        if old and name not in ("Home", "The fork", "Log bridge", "The bend"):
-            continue
-        landmark(p, name, u, v, s)
-    # North, and how far a walk is.
-    u, v = w * 0.925, h * 0.13
-    p.line([(u, v + 60 * s), (u, v - 60 * s)], 3 * s)
-    p.line([(u - 14 * s, v - 34 * s), (u, v - 62 * s), (u + 14 * s, v - 34 * s)], 3 * s)
-    p.line([(u - 36 * s, v), (u + 36 * s, v)], 2 * s)
-    p.soak(INK, 0.95)
-    p.write(u - 12 * s, v - 112 * s, "N", 46 * s, "head", INK)
-    if not old:
-        p.write(w * 0.045, h * 0.045, "The woods around the house", 74 * s, "head", INK)
-        p.write(w * 0.047, h * 0.105, "(as far as I have walked)", 34 * s, "body", GRAPHITE)
-        p.write(w * 0.7, h * 0.92, "one thumb is a hundred steps, more or less", 32 * s, "body", GRAPHITE)
-    return p.image()
-
-
-def landmark(p, name, x, y, s):
-    z = s * 1.35
-    q = lambda pts: [(x + a * z, y + b * z) for a, b in pts]        # noqa: E731
-    g = dict(width=2.6 * s, wobble=0.9 * s)
-    word, dx, dy = name, 0, 46
-    if name == "Home":
-        p.wash(q([(-26, -10), (0, -32), (26, -10), (20, 20), (-20, 20)]), (0.62, 0.4, 0.26), 0.6, 1.4, 0.4, 0.8)
-        p.line(q([(-20, -12), (-20, 20), (20, 20), (20, -12)]), **g)
-        p.line(q([(-30, -8), (0, -34), (30, -8)]), **g)
-        p.line(q([(-5, 20), (-5, 3), (6, 3), (6, 20)]), **g)
-        p.line(q([(12, -26), (12, -38), (18, -38), (18, -20)]), **g)
-        p.curve(q([(15, -42), (20, -52), (12, -60), (20, -72)]), width=2 * s)
-        word, dy = "home", 26
-    elif name == "The fork":
-        p.line(q([(0, 16), (0, -26)]), **g)
-        p.line(q([(-2, -24), (24, -20), (30, -15), (24, -10), (-2, -13), (-2, -24)]), **g)
-        word, dx, dy = "the fork", 26, 6
-    elif name == "Log bridge":
-        for d in (-7, 7):
-            p.line(q([(d - 4, -34), (d + 4, 34)]), **g)
-        p.hatch(q([(-10, -30), (4, -30), (12, 30), (-2, 30)]), 0, 9 * s, 1.6 * s)
-        word, dx, dy = "bridge\n(don't look down)", 34, -8
-    elif name == "Fallen tree":
-        p.wash(q([(-46, 10), (38, -26), (44, -14), (-40, 24)]), (0.5, 0.38, 0.26), 0.6, 1.4, 0.4, 0.8)
-        p.line(q([(-46, 10), (38, -26), (44, -14), (-40, 24), (-46, 10)]), **g)
-        for a in ((-58, 0), (-62, 16), (-54, 32), (-46, 36)):
-            p.line(q([(-43, 17), a]), 2.2 * s)
-        p.line(q([(6, -12), (14, -34), (24, -40)]), 2.2 * s)
-        word, dx, dy = "fallen tree", -74, -58
-    elif name == "The old oak":
-        c = q(oval(0, -26, 36, 27, 11, rng=np.random.default_rng(3), rough=0.1))
-        p.wash(c, (0.46, 0.55, 0.28), 0.6, 1.4, 0.5, 1)
-        p.curve(c + [c[0]], width=2.6 * s)
-        p.line(q([(-7, 22), (-5, -4)]), **g)
-        p.line(q([(9, 22), (6, -4)]), **g)
-        word, dy = "the old oak", 28
-    elif name == "The gate":
-        p.curve(q([(-26, 24), (-22, -8), (-2, -34)]), width=3.2 * s)
-        p.curve(q([(26, 24), (20, -10), (-4, -36)]), width=3.2 * s)
-        for a, b in (((-22, -6), (-38, -20)), ((21, -8), (36, -26)), ((-10, -26), (-20, -42))):
-            p.line(q([a, b]), 2 * s)
-        word, dy = "the gate", 28
-    elif name == "Split stone":
-        a = q([(-34, 16), (-32, -12), (-12, -26), (-4, -4), (-8, 16)])
-        b = q([(4, 18), (6, -12), (20, -28), (36, -8), (34, 16)])
-        for c in (a, b):
-            p.wash(c, (0.5, 0.5, 0.5), 0.5, 1.4, 0.4, 0.8)
-            p.line(c + [c[0]], **g)
-        word, dy = "split stone", 24
-    elif name == "Stacked stones":
-        for yy, r in ((14, 26), (-6, 19), (-21, 12), (-32, 7)):
-            c = q(oval(0, yy, r, 9, 9, rng=np.random.default_rng(int(r)), rough=0.08))
-            p.wash(c, (0.52, 0.52, 0.5), 0.5, 1.2, 0.4, 0.5)
-            p.curve(c + [c[0]], width=2.4 * s)
-        word, dy = "stacked stones\n(who?)", 30
-    elif name == "The bend":
-        for k in range(5):
-            p.line(q([(-20 + k * 8, 16), (-22 + k * 9, -10 - k % 2 * 8)]), 2 * s)
-        p.line(q([(-30, 18), (24, 18)]), 1.8 * s)
-        word, dx, dy = "good for thinking", 0, 30
-    p.soak(INK, 0.95)
-    p.write(x + dx * z, y + dy * z, word, 33 * s, "body", INK, anchor="ma" if dx == 0 else "la", leading=1.0)
-
-
-def map_masks():
-    """T_JournalMap: which landmark a spot of the map belongs to (red), and how far out it lies (green, blue: always there)."""
-    w, h = 1024, 682
-    yy, xx = np.mgrid[0:h, 0:w].astype(float)
-    pts = np.array([at(*m[1], w, h) for m in places.LANDMARKS])
-    r = np.random.default_rng(8)
-    wob = 34 * (noise(h, w, 60, r, 3) - 0.5)
-    d = np.stack([np.hypot(xx - x, (yy - y) * 1.05) for x, y in pts]) + wob
-    who = d.argmin(0)
-    out = np.zeros((h, w, 3), np.uint8)
-    out[:, :, 0] = who * 16 + 8
-    out[:, :, 1] = np.clip(d.min(0) / 260 * 255, 0, 255)
-    title = ((yy < h * 0.145) & (xx < w * 0.46)) | ((xx > w * 0.89) & (yy < h * 0.23)) | ((yy > h * 0.905) & (xx > w * 0.68))
-    out[:, :, 2] = title * 255
-    return Image.fromarray(out)
 
 
 # ---------------------------------------------------------------- pictures made from the game's own view
@@ -262,7 +121,7 @@ def first_left():
     p.paste(label.image(), 512, 520, 1.6)
     p.ring(742, 1010, 118)
     p.write(214, 1150, "if found: please do not read.\nor read it and bring it back.", 36, "body", INK)
-    return done(p)
+    return done(p, bare=True)
 
 
 def first_right():
@@ -388,9 +247,11 @@ def species_right(s, state):
         p.write(112, 690, "I will write the rest down when I have understood it", 46, "body", INK, width=790)
         p.cross_out(112, 420, 772)
         p.write(112, 810, "when I am done with it. Or it with me.", 46, "body", INK, width=790)
+        p.write(112, 890, "So far I am calling it:", 46, "body", INK)
+        p.write(112, 940, s["dimension"], 84, "head", (0.42, 0.18, 0.48))
         for k in range(7):      # trees that will not hold still
             x = 190 + k * 104
-            pts = [(x + 26 * math.sin(v * 0.05 + k) * (v / 160), 1240 - v) for v in range(0, 190, 12)]
+            pts = [(x + 26 * math.sin(v * 0.05 + k) * (v / 160), 1262 - v) for v in range(0, 170, 12)]
             p.curve(pts, width=4)
             p.curve([(a + 14, b) for a, b in pts], width=2, value=130)
         p.soak(GRAPHITE, 0.9)
@@ -408,38 +269,117 @@ def species_right(s, state):
     return done(p)
 
 
-def elsewhere_left(state):
-    p = page(30 + state, True)
-    p.write(120, 120, "Elsewhere", 128, "head", (0.42, 0.14, 0.3))
-    p.line([(120, 262), (520, 254)], 3)
+def discoveries_left():
+    p = page(30, True)
+    p.write(120, 120, "Discoveries", 128, "head", (0.42, 0.14, 0.3))
+    p.line([(120, 262), (600, 254)], 3)
     p.soak((0.42, 0.14, 0.3), 0.9)
-    p.write(122, 310, "I need a separate part for this. It does not belong with the weather.", 46, "body", INK, width=770)
-    if state == 0:
-        p.write(122, 560, "1.  behind the green one, by the fallen tree", 44, "body", INK, width=770)
-        p.write(180, 680, "(not finished)", 40, "body", GRAPHITE)
-    else:
-        p.write(122, 560, "1.  The Unfastened Wood", 60, "head", (0.42, 0.14, 0.3))
-        p.write(180, 650, "Shape is a habit there, not a rule. I came back with something. It is on the shelf.", 42, "body", INK, width=720)
+    p.write(122, 310, "What I would not have found on my own. Things people gave me, told me, or left lying around on purpose.", 46, "body", INK, width=770)
+    p.write(122, 620, "House rule: whoever wants to write in here may write in here.", 46, "body", INK, width=770)
+    p.write(122, 790, "Bring your own pencil, though.", 46, "body", GRAPHITE)
     for k in range(3):
-        q = oval(620, 1050, 90 + k * 46, 60 + k * 34, 14, 0.4 * k, np.random.default_rng(k), 0.07)
+        q = oval(620, 1090, 90 + k * 46, 60 + k * 34, 14, 0.4 * k, np.random.default_rng(k), 0.07)
         p.curve(q + [q[0]], width=2.4, value=180 - 30 * k)
     p.soak((0.42, 0.14, 0.3), 0.8)
+    dog_ear(p)
     return done(p)
 
 
-def elsewhere_right():
+def discoveries_right():
     p = page(33, False)
-    p.write(120, 150, "What I know so far:", 72, "head", GRAPHITE)
-    p.write(122, 270, "- it begins with the light\n- the ground is polite about it\n- my hands stay my hands\n- the house stays the house", 46, "body", INK, leading=1.4)
-    p.arrow((640, 520), (760, 640), 24)
-    p.write(520, 660, "I looked back at it on purpose.\nIt was the only thing that\nhad not moved.", 42, "body", INK)
-    x, y = 300, 1060
-    for dx, dy, r in ((0, 0, 1.0), (18, -6, 0.5)):
-        p.line([(x - 110 + dx, y + 80 + dy), (x - 110 + dx, y - 30 + dy), (x + 110 + dx, y - 30 + dy), (x + 110 + dx, y + 80 + dy)], 3, int(230 * r))
-        p.line([(x - 140 + dx, y - 20 + dy), (x + dx, y - 120 + dy), (x + 140 + dx, y - 20 + dy)], 3, int(230 * r))
-    p.line([(x - 22, y + 80), (x - 22, y + 14), (x + 24, y + 14), (x + 24, y + 80)], 3)
-    p.soak(GRAPHITE, 0.95)
+    p.write(120, 118, "From around here", 72, "head", GRAPHITE)
+    p.write(122, 226, "The stones past the creek are stacked differently every time I come by. I have started leaving one next to them. It gets used.", 44, "body", INK, width=780)
+    sketch.feather(p, 700, 700, 1.25, 0.5)
+    tape(p, 716, 560, 110, 32, 0.5)
+    p.write(122, 520, "Not a crow. Not an owl.\nI asked an owl.", 44, "body", INK)
+    sketch.pine_cone(p, 240, 960, 1.7)
+    p.write(360, 860, "In my left boot this morning.\nBoth boots were inside.", 44, "body", INK)
+    p.write(122, 1090, "Nobody has written in here yet except me. That is all right. It is early.", 44, "body", GRAPHITE, width=780)
     return done(p)
+
+
+def afternoon_left():
+    """The first page of the purple section."""
+    p = page(40, True, PURPLE)
+    p.write(110, 116, "The Eternal\nAfternoon", 128, "head", VIOLET, leading=0.92)
+    p.line([(112, 372), (640, 362)], 3.4)
+    p.soak(VIOLET, 0.9)
+    p.write(112, 420, "It is always about half past four. The light comes in low and stays there, like a guest who has already said goodbye twice.", 46, "body", VIOLET, width=780)
+    x, y = 500, 960
+    p.wash([(60, y + 60), (960, y + 40), (960, y + 170), (60, y + 180)], (0.46, 0.26, 0.56), 0.5, 5, 0.3, 6)
+    p.wash(oval(x, y - 40, 96, 92, 14), (0.96, 0.66, 0.36), 0.8, 3, 0.5, 3)
+    q = oval(x, y - 40, 96, 92, 14, rng=np.random.default_rng(5), rough=0.04)
+    p.curve(q + [q[0]], width=2.6)
+    p.curve([(70, y + 62), (300, y + 36), (520, y + 58), (760, y + 30), (950, y + 48)], width=3)
+    for u, h in ((180, 150), (236, 104), (792, 170), (850, 120)):      # those who watch from far away
+        c = [(u - 13, y + 60), (u - 11, y + 60 - h * 0.7), (u, y + 60 - h), (u + 11, y + 60 - h * 0.7), (u + 13, y + 60)]
+        p.wash(c, (0.24, 0.1, 0.3), 0.75, 1.4, 0.3, 0.6)
+        p.curve(c, width=2.4)
+        p.line([(u, y + 62), (u + 52, y + 150)], 9, 90)
+    p.soak(VIOLET, 0.9)
+    p.write(112, 1180, "They only look when I am not looking. I waved anyway.", 42, "body", VIOLET, width=780)
+    dog_ear(p)
+    return done(p)
+
+
+def afternoon_room():
+    """The page that is kept free for whoever lives there. Morrow's own page takes its place."""
+    p = page(41, False, PURPLE)
+    p.write(112, 100, "Somebody lives here.", 96, "head", VIOLET)
+    x0, y0, x1, y1 = 118, 262, 906, 1006
+    for a, b in (((x0, y0), (x1, y0 - 6)), ((x1, y0 - 6), (x1 + 4, y1)), ((x1 + 4, y1), (x0 + 3, y1 + 6)), ((x0 + 3, y1 + 6), (x0, y0))):
+        n = max(2, int(math.dist(a, b) / 26))
+        for i in range(0, n, 2):
+            f = lambda t: (a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n)      # noqa: E731
+            p.line([f(i), f(i + 1)], 2.8, 190)
+    p.soak(VIOLET, 0.8)
+    for x, y, a in ((x0, y0, 0), (x1, y0 - 6, 1), (x1 + 4, y1, 2), (x0 + 3, y1 + 6, 3)):        # corners to hold a picture
+        d = 54
+        q = [[(0, 0), (d, 0), (0, d)], [(0, 0), (0, d), (-d, 0)], [(0, 0), (-d, 0), (0, -d)], [(0, 0), (0, -d), (d, 0)]][a]
+        p.wash([(x + u, y + v) for u, v in q], (0.36, 0.2, 0.42), 0.6, 1.0, 0.4, 0.4)
+    p.write(512, 590, "(leaving some room)", 50, "body", VIOLET, 0.55, anchor="ma")
+    p.write(116, 1074, "There is smoke behind the trees, and somebody is hammering. I would like them to draw this page. Whoever it is.", 44, "body", VIOLET, width=780)
+    return done(p)
+
+
+def scraps(world, left):
+    """Short notes that turn up one after the other, three on a page. The material leaves out those whose time has not come."""
+    p = page(42 + (not left), left, PURPLE)
+    notes = world["notes"][0 if left else 3:3 if left else 6]
+    for k, note in enumerate(notes):
+        y = 84 + k * 420
+        p.write(112, y, note["text"], 46, "body", VIOLET, width=780)
+        p.line([(400 + k * 30, y + 352), (600 - k * 20, y + 346)], 2, 140)
+        p.soak(VIOLET, 0.7)
+    return done(p)
+
+
+def morrow_stand_in():
+    """Keeps the place of Morrow's own page until it is drawn: SourceArt/Journal/contributions/T_PageMorrow.png."""
+    p = page(50, False, (0.93, 0.66, 0.38))
+    red, dark = (0.80, 0.33, 0.18), (0.26, 0.13, 0.16)
+    p.wash([(80, 130), (944, 130), (944, 560), (80, 560)], (0.95, 0.62, 0.30), 0.55, 10, 0.2, 10)
+    p.wash([(80, 420), (944, 400), (944, 640), (80, 640)], red, 0.6, 14, 0.2, 10)
+    p.wash(oval(512, 560, 120, 116, 14), (0.99, 0.80, 0.36), 0.35, 4, 0.7, 4)
+    p.curve([(70, 700), (300, 640), (540, 622), (780, 650), (960, 710)], width=4)
+    r = np.random.default_rng(2)
+    for u in (150, 214, 270, 700, 752, 820, 880):
+        h = r.uniform(80, 150)
+        v = 690 - 60 * math.sin((u - 70) / 890 * math.pi)
+        c = [(u - 12, v), (u - 10, v - h * 0.7), (u, v - h), (u + 10, v - h * 0.7), (u + 12, v)]
+        p.wash(c, dark, 0.8, 1.2, 0.3, 0.6)
+    for u, big in ((474, 1.25), (556, 0.8)):          # the two of them, from behind
+        c = oval(u, 612, 25 * big, 40 * big, 11)
+        p.wash(c, dark, 0.8, 1.2, 0.3, 0.6)
+        p.wash(oval(u, 612 - 52 * big, 16 * big, 15 * big, 10), dark, 0.8, 1.2, 0.3, 0.6)
+    p.soak(dark, 0.9)
+    p.write(120, 830, "Apparently, this happens\nevery day somewhere.", 68, "quick", dark, leading=1.35)
+    p.write(620, 1080, "Morrow", 70, "quick", dark, slope=-0.05)
+    q = [(210, 1216), (218, 1160), (262, 1128), (322, 1142), (350, 1216)]
+    p.line(q + [q[0]], 4)
+    p.soak(dark, 0.95)
+    p.write(372, 1160, "(still here)", 40, "quick", dark)
+    return done(p, bare=True)
 
 
 def thoughts_left():
@@ -479,37 +419,35 @@ def thoughts_right(kind):
 
 
 def all_pages():
-    """name of a page or of one state of it -> how it is made. The order is the order on the sheets."""
+    """name of a page or of one state of it -> how it is made. psyche_journal.py finds them by these names."""
     s = SPECIES[0]
-    whole = []
-
-    def half(k):
-        if not whole:
-            whole.append(forest_map(W * 2, H))
-        p = Paper(W, H, 12 + k, plain=True)
-        p.a = np.asarray(whole[0].crop((k * W, 0, k * W + W, H)), float) / 255
-        p.edges(left=k == 0, right=k == 1, seed=12 + k)
-        return p.image()
     return {
-        "first_left": first_left, "first_right": first_right,
+        "front_left": first_left, "front_right": first_right,
+        "specimens_left": specimens_left, "specimens_right": specimens_right, "Lantern_left": lambda: species_left(s),
+        "Lantern_right_0": lambda: species_right(s, 0), "Lantern_right_1": lambda: species_right(s, 1), "Lantern_right_2": lambda: species_right(s, 2),
         "after_left_1": lambda: after_left(0), "after_left_2": lambda: after_left(1), "after_left_3": lambda: after_left(2), "after_right": after_right,
-        "map_left": lambda: half(0), "map_right": lambda: half(1),
-        "specimens_left": specimens_left, "specimens_right": specimens_right, "species1_left": lambda: species_left(s),
-        "species1_right_0": lambda: species_right(s, 0), "species1_right_1": lambda: species_right(s, 1), "species1_right_2": lambda: species_right(s, 2),
-        "elsewhere_left_0": lambda: elsewhere_left(0), "elsewhere_left_1": lambda: elsewhere_left(1), "elsewhere_right": elsewhere_right,
         "thoughts_left": thoughts_left, "thoughts_right_0": lambda: thoughts_right(0), "thoughts_right_1": lambda: thoughts_right(1), "thoughts_right_2": lambda: thoughts_right(2), "thoughts_right_3": lambda: thoughts_right(3),
+        "discoveries_left": discoveries_left, "discoveries_right": discoveries_right,
+        "eternal_afternoon_left": afternoon_left, "eternal_afternoon_blank": afternoon_room,
+        "eternal_afternoon_notes_left": lambda: scraps(AFTERNOON, True), "eternal_afternoon_notes_right": lambda: scraps(AFTERNOON, False),
     }
 
 
 def main():
     made = all_pages()
     names, per = list(made), ACROSS * DOWN
+    sheets = sys.argv[1:] or ["A", "B", "Morrow"]
     for k, sheet in enumerate("AB"):
+        if sheet not in sheets:
+            continue
         im = Image.new("RGB", (W * ACROSS, H * DOWN + 1), (200, 185, 150))
         for i, n in enumerate(names[k * per:(k + 1) * per]):
             im.paste(made[n](), (i % ACROSS * W, i // ACROSS * H))
         im.save(os.path.join(OUT, "T_Journal%s.jpg" % sheet), quality=86, optimize=True)
-    map_masks().save(os.path.join(OUT, "T_JournalMap.png"), optimize=True)
+    if "Morrow" in sheets:
+        folder = os.path.join(ROOT, "SourceArt", "Journal", "contributions")
+        os.makedirs(folder, exist_ok=True)
+        morrow_stand_in().save(os.path.join(folder, "T_PageMorrow.png"), optimize=True)
     with open(os.path.join(ROOT, "SourceArt", "Journal", "pages.json"), "w") as f:
         json.dump({"cells": {n: i for i, n in enumerate(names)}, "across": ACROSS, "down": DOWN}, f, indent=1)
 
