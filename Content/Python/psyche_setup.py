@@ -177,7 +177,7 @@ def import_file(path, folder, again=False):
 def texture_files():
     """Name -> file. The map of shadows and trails has the home on it since version 5, so the one in Home counts."""
     files = {}
-    for folder in (os.path.join(SOURCE, "Textures"), os.path.join(SOURCE, "Journal", "contributions"), os.path.join(SOURCE, "Home")):
+    for folder in filter(os.path.isdir, (os.path.join(SOURCE, "Textures"), os.path.join(SOURCE, "Journal", "contributions"), os.path.join(SOURCE, "Home"))):
         for f in sorted(os.listdir(folder)):
             name, kind = os.path.splitext(f)
             if kind.lower() in (".png", ".jpg") and (name in files or not folder.endswith("Home")):
