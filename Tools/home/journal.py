@@ -1,4 +1,4 @@
-"""The field journal as a thing: covers, blocks of pages, a leaf that turns, five cloth marks and a pencil.
+"""The field journal as a thing: covers, blocks of pages, a leaf that turns, four cloth marks, paper mushrooms for the maps and a pencil.
 python Tools/home/journal.py
 
 The material (JournalOffset.hlsl) holds it in front of the camera. Units are twentieths of a centimetre, because the packed
@@ -20,7 +20,9 @@ from kit import rgb, unit  # noqa: E402
 
 U = 20.0
 WIDE, HIGH = 15.0, 20.0
-RIBBONS = [(7.4, "#a5483a"), (4.0, "#57727a"), (0.6, "#6f8350"), (-2.8, "#7b4a6e"), (-6.2, "#c09a44")]      # notes, map, specimens, elsewhere, thoughts
+RIBBONS = [(7.4, "#57727a"), (3.6, "#6f8350"), (-0.2, "#a5483a"), (-4.0, "#7b4a6e")]      # atlas, specimens, field notes, discoveries
+# One for each world, in the order of their numbers. More worlds than this need more colours. psyche_journal.py knows where they are.
+MUSHROOMS, FIRST_X, NEXT_X, TOP = ["#9c5b38", "#7f4c9c", "#4f8a86", "#c98a3a", "#b04a5c", "#5a6fa8"], 2.4, 2.7, 9.7
 LEATHER, DARK, PAPER = "#6b4430", "#4f3021", "#e6dabb"
 
 
@@ -87,6 +89,22 @@ def page(m, part, sign, back=False):
             m.quad(p, part, PAPER, (0, 0, -1 if back else 1), a, uv)
 
 
+def mushroom(m, part, x, color):
+    """A mushroom cut out of paper that looks out over the top of the page and leads to a map."""
+    r = np.random.default_rng(int(part))
+
+    def shape(grow, wob):
+        cap = [(x + (1.12 + grow) * math.cos(a) * (1 + r.uniform(-wob, wob)), TOP + 0.85 + (0.98 + grow) * math.sin(a) * (1 + r.uniform(-wob, wob))) for a in np.linspace(0.0, math.pi, 10)]
+        return [(x + 1.12 + grow, TOP + 0.68 - grow), *cap, (x - 1.12 - grow, TOP + 0.68 - grow)]
+    stem = lambda g: [(x - 0.3 - g, TOP - 1.0), (x + 0.3 + g, TOP - 1.0), (x + 0.24 + g, TOP + 0.75), (x - 0.24 - g, TOP + 0.75)]       # noqa: E731
+    for z, g, cap, foot in ((-0.60, 0.09, "#33202c", "#33202c"), (-0.56, 0.0, color, "#e2d3ae")):
+        for pts, c in ((shape(g, 0.0 if g else 0.02), cap), (stem(g), foot)):
+            m.quad([(u, v, z + (0.01 if c != cap else 0.0)) for u, v in pts], part, c, (0, 0, 1))
+    for u, v, s in ((-0.5, 1.15, 0.2), (0.12, 1.42, 0.24), (0.58, 1.05, 0.15)):
+        m.quad([(x + u + s * math.cos(a), TOP + v + s * 0.8 * math.sin(a), -0.54) for a in np.linspace(0, math.tau, 8)[:-1]], part, "#efe2c0", (0, 0, 1))
+    m.quad([(u, v, -0.63) for u, v in shape(0.09, 0.0)], part, "#33202c", (0, 0, -1))
+
+
 def build():
     m = Mesh()
     rounded(m, -1, 1.0)
@@ -108,9 +126,9 @@ def build():
     for k in range(9):      # stitches in the fold
         y = -8.4 + k * 2.1
         m.quad([(-0.16, y, 0.03), (0.16, y + 0.1, 0.03), (0.16, y + 0.75, 0.03), (-0.16, y + 0.65, 0.03)], 13.0, "#8a7a5a", (0, 0, 1))
-    from words import SMALL, TABS
+    from words import PROMPTS, SMALL, TABS
     for k, (y, color) in enumerate(RIBBONS):
-        n = 26 + k
+        n = 2 * len(PROMPTS) + k
         u0, v0 = (n % 4 * SMALL[0] + 60) / 2048, (n // 4 * SMALL[1] + 8) / 2048
         u1, v1 = u0 + (SMALL[0] - 120) / 2048, v0 + (SMALL[1] - 16) / 2048
         x0, x1, h = 13.6, 19.4, 1.06
@@ -120,6 +138,8 @@ def build():
         m.quad([(x, yy, lift) for x, yy in rim], 7.0 + k, color, (0, 0, 1), art=a, which=2.0)
         m.quad([(x, yy, lift - 0.06) for x, yy in rim], 7.0 + k, color, (0, 0, -1), light=0.8)
         assert TABS[k]
+    for k, color in enumerate(MUSHROOMS):
+        mushroom(m, 14.0 + k, FIRST_X + NEXT_X * k, color)
     # The pencil is the pointer. Its tip is at zero.
     d = unit((0.62, -0.7, 0.42))
     s = unit(np.cross(d, (0, 0, 1)))
@@ -155,7 +175,7 @@ def everywhere(m):
 
 
 def main():
-    items = [("Journal", "Journal", *everywhere(build())), ("Slips", "Slips", *everywhere(slips()))]
+    items = [("FieldJournal", "Journal", *everywhere(build())), ("Slips", "Slips", *everywhere(slips()))]
     make_forest.pack(os.path.join(HERE, "..", "..", "SourceArt", "Home", "Journal.mesh"), items, exact=(10, 11))
     print("journal: %d triangles" % len(items[0][3]))
 

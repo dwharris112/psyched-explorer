@@ -8,16 +8,21 @@
   "found": "By the big fallen tree, past the log bridge. A few steps off the trail.",
   "habitat": "Damp leaf mould, morning sun, dead oak close by.",
   "traits": "A hand tall. Bell-shaped cap, yellow-green, gone pale in round windows. Torn skirt on the stem. Smells of rain.",
-  "marks": ["pale windows. thin like skin, light comes through", "skirt, torn (snails?)", "deeper than it looks. did not pull"],
+  "marks": [
+   "pale windows. thin like skin, light comes through",
+   "skirt, torn (snails?)",
+   "deeper than it looks. did not pull"
+  ],
   "event": "Transformation",
-  "dimension": "The Unfastened Wood",
+  "dimension": "The Eternal Afternoon",
   "picture": "other.jpg",
-  "law": "Shape is a habit, not a rule. Things stay the way they are for as long as somebody expects them to.",
-  "inhabitants": "Tall ones that watch from between the trees. They step back when I come closer. I would, too.",
-  "events": "The shadows left first. Then the leaves went up instead of down.",
+  "law": "Nothing there ends. The sun stands where it stands, the shadows stay where they are put, and nobody dies of anything.",
+  "inhabitants": "Tall ones that watch from between the trees. They step back when I come closer. I would, too. And one who does not.",
+  "events": "It was half past four when I came, and it was half past four when I left.",
   "decision": "I ate it. Nobody made me.",
-  "reflection": "If a tree can forget how to be a tree, what have I been remembering all this time?",
-  "questions": "Who was expecting me?",
-  "souvenir": "A knot of wood that never quite holds still"
+  "reflection": "If there is always more time, when does anybody begin?",
+  "questions": "What were they all waiting for?",
+  "souvenir": "Something small, with a gear that still turns",
+  "state": "Stage1"
  }
 ]

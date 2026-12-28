@@ -5,18 +5,22 @@
  "species": "Lantern",
  "been": "Been1",
  "done": "Dimension1",
- "bounds": [-7900.0, -5054.8, 7900.0, 5476.0],
+ "bounds": [-12300, -8200, 12300, 8200],
  "landmarks": [
-  {"id": "workshop", "name": "Morrow's Workshop", "at": [-2200, 3800], "near": 700, "mark": "workshop"},
-  {"id": "rock", "name": "The rock", "at": [-2154, 3820], "when": ["MetMorrow", 1], "mark": "rock"},
-  {"id": "machine", "name": "The Tomorrow Machine", "at": [-3081, 6256], "near": 750, "mark": "machine"},
-  {"id": "hill", "name": "The Gathering Hill", "at": [-2800, 6150], "when": ["Quest", 7], "mark": "hill"},
-  {"id": "crystals", "name": "The Crystal Fields", "at": [-4450, 3280], "near": 700, "mark": "crystals"},
-  {"id": "invention", "name": "The Abandoned Invention", "at": [-760, 7330], "near": 700, "mark": "invention"},
-  {"id": "way_in", "name": "Where it grows", "at": [2684, 4188], "when": ["Been1", 1], "mark": "mushroom"}
+  {"id": "workshop", "name": "Morrow's Workshop", "text": "Morrow's workshop", "at": [-2200, 3800], "near": 700, "mark": "workshop"},
+  {"id": "rock", "name": "The rock", "text": "the rock. (waiting)", "at": [-2154, 3820], "when": ["MetMorrow", 1], "mark": "rock", "beside": [1250, 700]},
+  {"id": "machine", "name": "The Tomorrow Machine", "text": "the Tomorrow Machine", "at": [-3081, 6256], "near": 750, "mark": "machine"},
+  {"id": "hill", "name": "The Gathering Hill", "text": "the gathering hill", "at": [-2800, 6150], "when": ["Quest", 7], "mark": "hill", "beside": [-1700, -250]},
+  {"id": "crystals", "name": "The Crystal Fields", "text": "crystal fields", "at": [-4450, 3280], "near": 700, "mark": "crystals"},
+  {"id": "invention", "name": "The Abandoned Invention", "text": "abandoned invention", "at": [-760, 7330], "near": 700, "mark": "invention"},
+  {"id": "way_in", "name": "Where it grows", "text": "where I came in", "at": [2684, 4188], "when": ["Been1", 1], "mark": "mushroom"},
+  {"id": "house", "name": "The house", "text": "the house.\nstill the house", "at": [-3600, -700], "near": 900, "mark": "home"}
  ],
  "pages": [
   {"id": "morrow", "state": "PageMorrow", "pictures": ["blank", "T_PageMorrow"]}
  ],
- "notes": []
+ "notes": [
+  {"when": ["Been1", 1], "text": "It is the same wood. Somebody has turned it inside out and then ironed it."},
+  {"when": ["Been1", 1], "text": "The sun has not moved. I put a stick in the ground to be sure. The shadow is still exactly as long as the stick thinks it is."}
+ ]
 }

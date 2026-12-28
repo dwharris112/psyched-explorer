@@ -100,7 +100,7 @@ fn("KismetStringLibrary.Conv_StringToDouble", {"InString": "string"}, {"ReturnVa
 fn("self.Boom", {}, {"Boom": O})
 fn("self.Camera", {}, {"Camera": O})
 fn("branch", {"Condition": B}, {}, True)
-KEYS = {"W", "A", "S", "D", "E", "R", "F", "J", "Q", "One", "Two", "Three", "Four", "Five", "End", "Delete", "LeftControl", "Escape", "RightMouseButton", "Gamepad_LeftTrigger", "Gamepad_RightTrigger", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "LeftMouseButton",
+KEYS = {"W", "A", "S", "D", "E", "R", "F", "J", "Q", "One", "Two", "Three", "Four", "Five", "End", "Delete", "LeftControl", "Escape", "M", "RightMouseButton", "Gamepad_LeftTrigger", "Gamepad_RightTrigger", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "LeftMouseButton",
         "MouseScrollUp", "MouseScrollDown", "Gamepad_LeftThumbstick", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left", "Gamepad_FaceButton_Right", "Gamepad_FaceButton_Top", "Gamepad_Special_Left",
         "Gamepad_Special_Right", "Gamepad_RightShoulder", "Gamepad_LeftShoulder", "Gamepad_DPad_Up", "Gamepad_DPad_Down", "Enter", "PageUp", "PageDown", "RightControl", "Six", "Seven"}
 CAST = {"Object": O}, {"AsSG Player Progress": "progress"}, True

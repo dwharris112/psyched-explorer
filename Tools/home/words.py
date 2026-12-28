@@ -22,9 +22,9 @@ PROMPTS = {
     "examine": ("E", "X", "Examine"), "journal": ("E", "X", "open the journal"), "door_open": ("E", "X", "open the door"), "door_close": ("E", "X", "close the door"),
     "sit": ("E", "X", "sit down"), "get_up": ("E", "X", "get up"), "look": ("E", "X", "look closer"), "back": ("E", "X", "step back"),
     "fire": ("E", "X", "see to the fire"), "window": ("E", "X", "look outside"), "have_journal": ("J", "View", "journal"), "home": ("R", "Menu", "wake up at home"),
-    "lie": ("E", "X", "lie down a moment"),
+    "lie": ("E", "X", "lie down a moment"), "map": ("M", "Up", "map"),
 }
-TABS = ["notes", "map", "specimens", "elsewhere", "thoughts"]
+TABS = ["atlas", "specimens", "field notes", "discoveries"]
 CHOICES = (("E", "Document"), ("F", "Consume"), ("Q", "Leave")), (("X", "Document"), ("Y", "Consume"), ("B", "Leave"))
 THOUGHTS = {
     "books": "Three field guides and a cookbook.\nThe cookbook looks the least read.",
@@ -101,7 +101,7 @@ def main():
                 p.write(x, 64 - size * 0.62, words, size, "body", (0, 0, 0), 1.0)
             small(name + ("_pad" if pad else ""), draw, 40 + n)
     for name in TABS:
-        small("tab_" + name, lambda p, name=name: p.write(256, 14, name, 84, "head", (0, 0, 0), 1.0, anchor="ma"), 40 + n)
+        small("tab_" + name, lambda p, name=name: p.write(256, 14, name, 84 if len(name) < 10 else 74, "head", (0, 0, 0), 1.0, anchor="ma"), 40 + n)
     assert n <= 32, n
     k = 0
     for name, words in [("choices", None), ("choices_pad", None), *THOUGHTS.items()]:

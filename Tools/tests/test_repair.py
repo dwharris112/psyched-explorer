@@ -75,8 +75,8 @@ w = fresh()
 start(w)
 s = w.setup
 finished = [dict(a) for a in w.level.saved[0]]
-home = ("/SM_Home", "/SM_Trail", "/SM_Journal", "/SM_Slips", "/SM_CollisionHome", "/SM_CollisionDoor", "/SM_CollisionTrail", "/SM_CollisionGroundHome", "/MI_Home", "/MI_Trail", "MPC_Home", "/M_PsycheHome",
-        "/M_PsycheJournal", "/M_PsycheSlips", "/M_PsycheExplorer", "/T_Home", "/T_Journal", "/T_Words", "/T_InkWood", "/Blueprints/", "/Mushrooms/", "S_Step", "Indoors", "Hearth", "S_Fire", "S_Clock", "Creak", "Door", "Book", "Page", "Pencil")
+home = ("/SM_Home", "/SM_Trail", "/SM_FieldJournal", "/SM_Slips", "/SM_CollisionHome", "/SM_CollisionDoor", "/SM_CollisionTrail", "/SM_CollisionGroundHome", "/MI_Home", "/MI_Trail", "MPC_Home", "/M_PsycheHome",
+        "/M_PsycheJournal", "/M_PsycheSlips", "/M_PsycheExplorer", "/T_Home", "/T_Journal", "/T_Map_", "/T_PageMorrow", "/T_Words", "/T_InkWood", "/Blueprints/", "/Mushrooms/", "S_Step", "Indoors", "Hearth", "S_Fire", "S_Clock", "Creak", "Door", "Book", "Page", "Pencil")
 again = {"SM_" + n + "b" for n in s.HOME["replaces"]}
 for path in [p for p in w.store if any(h in p for h in home) or p.rsplit("/", 1)[1] in again]:
     del w.store[path]

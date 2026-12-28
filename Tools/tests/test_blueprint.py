@@ -122,6 +122,11 @@ class Engine:
         return None
 
 
+import psyche_journal  # noqa: E402
+
+PAGE, CELLS = psyche_journal.index, psyche_journal.CELLS
+
+
 def spot(x, y, z): return x, y, z + psyche_logic.FEET
 
 
@@ -480,9 +485,9 @@ def until(name, test, most, **keys):
     return clock - begin
 
 
-def wait(seconds):
+def wait(seconds, **keys):
     for _ in range(round(seconds / one.dt)):
-        frame()
+        frame(**keys)
 
 
 def go(x, y, near=30.0, run=False, stop=None):
@@ -602,27 +607,43 @@ at = list(one.at)
 frame({"W"}, ("D",))
 frame({"W"})
 until("Turn", lambda v: v == 0.0 and now("TurnDir") == 0.0, 2, held={"W"})
-assert now("Page") == 2.0, "the page about later is not there yet, the map is next"
+assert now("Page") == PAGE("forest") and now("Shown") == 0.0 and now("Unlocked") == 1.0, "the atlas is next, with the woods and nothing that would give away more"
 assert math.dist(at, one.at) < 1.0, "she stays where she is while she reads"
+assert now("AtlasUp") == 1.0 and [now(n) for n in ("FaceL", "FaceR")] == [100.0, 101.0]
+frame((), ("MouseScrollUp",))
+wait(0.6)
+assert 0.3 < now("Zoom") < 0.4 and now("Page") == PAGE("forest"), "the wheel comes closer on a map"
+x = now("ZoomX")
+wait(0.4, held={"D"})
+assert now("ZoomX") > x + 2 and now("Page") == PAGE("forest"), "close up the keys move the map"
 frame((), ("MouseScrollDown",))
-wait(1)
-frame((), ("MouseScrollDown",))
-wait(1)
-assert now("Page") == 6.0 and now("Marked") == 4.0, "nothing says that pages are missing"
-frame((), ("Four",))
-wait(1)
-assert now("Page") == 6.0
-until("CursorY", lambda v: v > 7.0, 3, mouse=(0.0, 1.0))
+wait(0.6)
+assert now("Zoom") == 0.0
+for name in ("specimens", "thoughts", "discoveries", "discoveries"):
+    frame((), ("D",))
+    wait(1)
+    assert now("Page") == PAGE(name), (name, "nothing says that pages are missing")
+assert now("Marked") == 3.0 and now("Shown") == -1.0 and now("AtlasUp") == 0.0
+for key, name in (("Three", "thoughts"), ("Two", "specimens"), ("One", "forest"), ("Four", "discoveries")):
+    frame((), (key,))
+    wait(1)
+    assert now("Page") == PAGE(name), key
 until("CursorX", lambda v: v > 16.0, 3, mouse=(1.0, 0.0))
+until("CursorY", lambda v: v > 7.0, 3, mouse=(0.0, 1.0))
 assert now("Hover") == 0.0
 frame((), ("LeftMouseButton",))
 wait(1)
-assert now("Page") == 0.0 and now("PageFrom") == now("PageTo") == 0.0, "a click on a cloth mark turns to its page"
-until("CursorX", lambda v: v < 8.0, 3, mouse=(-1.0, 0.0))
+assert now("Page") == PAGE("forest") and now("PageFrom") == now("PageTo") == PAGE("forest"), "a click on a cloth mark turns to its page"
+until("CursorX", lambda v: v < 5.4, 3, mouse=(-1.0, 0.0))
+until("CursorY", lambda v: v > 10.5, 3, mouse=(0.0, 1.0))
+assert now("Hover") == -1.0, "where a mushroom will be one day is nothing yet"
+until("CursorX", lambda v: v < 3.0, 3, mouse=(-1.0, 0.0))
+assert now("Hover") == 10.0
+until("CursorY", lambda v: v < 2.0, 3, mouse=(0.0, -1.0))
 frame((), ("LeftMouseButton",))
 until("Zoom", lambda v: v == 1.0, 2)
-assert 6 < now("ZoomX") < 9
-frame((), ("J",))
+assert 2 < now("ZoomX") < 4
+frame((), ("M",))
 until("Mode", lambda v: v == psyche_home.PLAY, 4)
 frame()
 assert now("JournalOwned") == 1.0 and progress()["JournalOwned"] == 1.0 and one.view == "her"
@@ -696,10 +717,11 @@ wait(1.5)
 assert now("Thought") == WORDS["thoughts"]["choices_pad"], "the slip shows the buttons of what was used last"
 frame((), ("E",))
 until("BookOpen", lambda v: v >= 1.0, 4)
-assert now("Page") == psyche_home.MUSHROOM_ENTRY and progress()["Choice1"] == 1.0 and progress()["Stage1"] == 1.0 and now("Started") == 0.0
+assert now("Page") == PAGE("Lantern") and now("FaceR") == CELLS["Lantern_right_0"] and progress()["Choice1"] == 1.0 and progress()["Stage1"] == 1.0 and now("Started") == 0.0
 frame((), ("A",))
 wait(1)
-assert now("Page") == 3.0
+assert now("Page") == PAGE("specimens")
+until("CursorX", lambda v: v < -6.0, 3, mouse=(-1.0, 0.0))
 frame((), ("Q",))
 until("Hold", lambda v: v == 0.0, 5)
 frame((), ("E",))
@@ -719,6 +741,26 @@ while now("Seconds") < 20.0:
     if k % 45 == 0:
         for name in ("Morph", "Breath", "Palette", "SkyOrange"):
             assert abs(now(name) - GROUND.curve(name, t)) < 0.03, name
+    if k == 420:
+        # Over there, M shows the new map, and the woods are one mushroom away. Moving about in the atlas moves nobody.
+        assert now("World") == 1.0 and progress()["Been1"] == 1.0
+        frame((), ("M",))
+        until("BookOpen", lambda v: v >= 1.0, 4)
+        wait(0.5)
+        assert now("Page") == PAGE("eternal_afternoon") and now("Unlocked") == 3.0 and now("Shown") == 1.0
+        at = list(one.at)
+        until("CursorY", lambda v: v > 10.5, 3, mouse=(0.0, 1.0))
+        until("CursorX", lambda v: 1.6 < v < 3.4, 3, mouse=(1.0 if now("CursorX") < 2.4 else -1.0, 0.0))
+        assert now("Hover") == 10.0
+        frame((), ("LeftMouseButton",))
+        wait(1)
+        assert now("Page") == PAGE("forest") and now("World") == 1.0 and math.dist(at, one.at) < 1
+        frame((), ("M",))
+        wait(1)
+        assert now("Page") == PAGE("eternal_afternoon"), "M goes back to the map of where she is"
+        frame((), ("M",))
+        until("Mode", lambda v: v == psyche_home.PLAY, 4)
+        until("Hold", lambda v: v == 0.0, 5)
     if k == 150:
         frame((), ("J",))
         until("BookOpen", lambda v: v >= 1.0, 3)
@@ -746,14 +788,54 @@ frame()
 assert now("Mode") == psyche_home.PLAY and one.view == "her" and one.dark > 0.9
 wait(1.5)
 assert one.dark == 0.0 and now("Hold") == 0.0
-assert (now("JournalOwned"), now("Taken"), now("Stage1"), now("Choice1"), now("Shelf1"), round(now("MapSeen"))) == (1.0, 1.0, 2.0, 2.0, 1.0, seen)
+assert (now("JournalOwned"), now("Taken"), now("Stage1"), now("Choice1"), now("Shelf1"), round(now("MapSeen"))) == (1.0, 1.0, 2.0, 2.0, 1.0, seen + 2 ** 9)
 frame((), ("J",))
 until("BookOpen", lambda v: v >= 1.0, 3)
 frame((), ("Four",))
 wait(1)
-assert now("Page") == 5.0, "what lies beyond has its own part of the journal now"
-frame((), ("J",))
+frame((), ("D",))
+wait(1)
+# There is room for somebody's drawing, and when it has been made, this is the one page with other colours.
+assert now("Page") == PAGE("morrow") and now("FaceL") == CELLS["eternal_afternoon_left"] and now("FaceR") == CELLS["eternal_afternoon_blank"]
+for e in (one, two):
+    e.scalars["PageMorrow"] = 1.0
+wait(0.1)
+assert now("FaceR") == 200.0
+frame((), ("D",))
+wait(1)
+assert now("Page") == PAGE("eternal_afternoon_notes") and now("Notes1") >= 3.0 and [now(n) for n in ("FaceL", "FaceR")] == [300.0, 301.0]
+# The name of the dimension beside the mushroom leads to its map, from anywhere.
+frame((), ("Two",))
+wait(1)
+frame((), ("D",))
+wait(1)
+assert now("Page") == PAGE("Lantern") and now("FaceR") == CELLS["Lantern_right_1"]
+until("CursorY", lambda v: v > 7.5, 3, mouse=(0.0, 1.0))
+until("CursorX", lambda v: v > 4.0, 3, mouse=(1.0, 0.0))
+frame((), ("LeftMouseButton",))
+wait(1)
+assert now("Page") == PAGE("eternal_afternoon") and now("World") == 0.0 and now("Zoom") == 0.0
+frame((), ("Escape",))
 until("Hold", lambda v: v == 0.0, 5)
+walked_on = sum(bin(int(progress()[psyche_journal.walk(0, r)])).count("1") for r in range(16))
+assert 8 < walked_on < 40, "the fields of the map on her way: %d" % walked_on
+# Another part opens the book at a page. In a conversation it goes back to that.
+for e in (one, two):
+    e.scalars.update(BookAsk=PAGE("morrow"), Mode=6.0, Hold=1.0)
+until("BookOpen", lambda v: v >= 1.0, 4)
+assert now("Page") == PAGE("morrow")
+frame((), ("Q",))
+until("BookUp", lambda v: v == 0.0, 4)
+frame()
+assert now("Mode") == 6.0 and now("Hold") == 1.0
+for e in (one, two):
+    e.scalars.update(Mode=0.0, Hold=0.0)
+# A saved game from before the atlas: she ate it, so she has been there.
+for e in (one, two):
+    e.scalars["Been1"] = 0.0
+frame()
+frame()
+assert progress()["Been1"] == 1.0
 # A dimension that is complete tells the rest.
 frame({"LeftControl"}, ("End",))
 frame()

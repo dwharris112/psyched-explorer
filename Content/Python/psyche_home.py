@@ -1,5 +1,5 @@
-"""Life at home, written once like psyche_logic.py: waking up, everything that can be used, the field journal, the
-first mushroom and what is remembered. psyche_blueprint.py draws it as nodes in BP_Home. psyche_play.py runs it in the
+"""Life at home, written once like psyche_logic.py: waking up, everything that can be used, the
+first mushroom and what is remembered. The field journal is in psyche_journal.py. psyche_blueprint.py draws it as nodes in BP_Home. psyche_play.py runs it in the
 editor if that did not work. `b` is one of the two.
 
 All numbers live in the Material Parameter Collection MPC_Home, because the materials of the home, the journal and
@@ -8,9 +8,11 @@ the game (psyche_parts.py).
 """
 import math
 
+import psyche_journal as journal
 import psyche_moves as moves
 import psyche_parts as parts
 from psyche_moves import EXAMINING, GUEST, LOOKING, PLAY, READING, SITTING, WAKING
+from psyche_tools import any_of, glide, is_, pose_time, soft
 
 NAME = "Home"
 DATA = ("home.json", "Journal/words.json")
@@ -26,49 +28,17 @@ STATE = {
     "LieDown": 0.0, "SitDown": 0.0, "StretchUp": 0.0, "Crouch": 0.0, "LieWant": 0.0, "SitWant": 0.0, "CrouchWant": 0.0, "SeatHigh": 46.0, "SeatBack": 46.0,
     "Consume": 0.0,
     "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "ThoughtWant": 0.0,
-    "BookUp": 0.0, "BookOpen": 0.0, "BookWant": 0.0, "Page": 0.0, "PageFrom": 0.0, "PageTo": 0.0, "Turn": 0.0, "TurnDir": 0.0, "Jump": -1.0, "Marked": 0.0, "Hover": -1.0,
-    "Zoom": 0.0, "ZoomWant": 0.0, "ZoomX": 0.0, "ZoomY": 0.0, "CursorX": 5.0, "CursorY": -6.0,
 }
 STATE4 = {"MushroomAt": (0, 0, 0, 0), "PoseC": (0, 0, 0, 0)}
 
 REACH, MUSHROOM_REACH = 112.0, 150.0
 USE = ("E", "Gamepad_FaceButton_Left")
-OPEN_JOURNAL = ("J", "Gamepad_Special_Left")
 BACK = ("Q", "Escape", "Gamepad_FaceButton_Right")
 EAT = ("F", "Gamepad_FaceButton_Top")
-CLICK = ("LeftMouseButton", "Gamepad_FaceButton_Bottom")
-NEXT_PAGE = ("D", "Right", "MouseScrollDown", "Gamepad_RightShoulder")
-LAST_PAGE = ("A", "Left", "MouseScrollUp", "Gamepad_LeftShoulder")
 ANY_PAD = ("Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left", "Gamepad_FaceButton_Right", "Gamepad_FaceButton_Top", "Gamepad_Special_Left", "Gamepad_RightShoulder", "Gamepad_LeftShoulder")
 KINDS = ("Door", "Desk", "Stove", "Chair", "Rocker", "Bed", "Books", "Board", "Shelf", "Window")    # number 1 and so on
 MUSHROOM = float(len(KINDS) + 1)
-RIBBON_PAGES = (0.0, 2.0, 3.0, 5.0, 6.0)        # where each cloth mark leads
-FIRST_ENTRY, MUSHROOM_ENTRY = 0.0, 4.0
 WAKE_UP = dict(fade_from=2.4, fade=3.4, sit=(8.0, 10.2), stretch=(11.4, 12.6, 13.7, 14.8), stand=(15.0, 16.3), close=14.6, end=16.6)
-
-
-def any_of(b, names):
-    on = b.pressed(names[0])
-    for n in names[1:]:
-        on = b.either(on, b.pressed(n))
-    return on
-
-
-def is_(b, value, number):
-    """Whether a number that is kept as a decimal is this one."""
-    return b.lt(b.absolute(b.sub(value, number)), 0.5)
-
-
-def pose_time(b, t, a, z, v0, v1):
-    """From v0 to v1 between two moments, starting and ending softly."""
-    k = b.remap(t, a, z, 0.0, 1.0)
-    return b.lerp(v0, v1, b.mul(b.mul(k, k), b.sub(3.0, b.mul(k, 2.0))))
-
-
-def glide(b, name, goal, dt, seconds):
-    """Moves a kept number towards a goal at an even pace. The goal is 0 to 1."""
-    now, step = b.get(name), b.div(dt, seconds)
-    b.set(name, b.pick(b.gt(goal, now), b.minimum(b.add(now, step), goal), b.maximum(b.sub(now, step), goal)))
 
 
 def tick(b, home, words):
@@ -82,7 +52,7 @@ def tick(b, home, words):
     where(b, home, dt)
 
     b.when(is_(b, b.get("Mode"), PLAY), lambda: playing(b, home, words, dt), lambda: b.when(
-        is_(b, b.get("Mode"), READING), lambda: reading(b, home, dt), lambda: b.when(
+        is_(b, b.get("Mode"), READING), lambda: None, lambda: b.when(
             is_(b, b.get("Mode"), WAKING), lambda: waking(b, dt), lambda: b.when(
                 b.lt(b.get("Mode"), GUEST - 0.5), lambda: busy(b, home, words, dt)))))
     settle(b, dt)
@@ -203,10 +173,6 @@ def settle(b, dt):
     b.set("Pause", b.pick(is_(b, b.get("Mode"), READING), 1.0, 0.0))
 
 
-def soft(b, k):
-    return b.mul(b.mul(k, k), b.sub(3.0, b.mul(k, 2.0)))
-
-
 def remember(b):
     """What the forest gives back, and the disk."""
     def finished():
@@ -266,7 +232,7 @@ def playing(b, home, words, dt):
     # ---- the slip of paper that says what can be done here
     p, near = words["prompts"], b.get("Near")
     owned = b.gt(b.get("JournalOwned"), 0.5)
-    say = b.pick(b.both(b.gt(b.get("Hint"), 0.0), owned), float(p["have_journal"]), -1.0)
+    say = b.pick(b.both(b.gt(b.get("Hint"), 0.0), owned), b.pick(b.gt(b.get("Hint"), 5.0), float(p["have_journal"]), float(p["map"])), -1.0)
     # In the other dimension it says for a moment how to get home. psyche_quest.py counts how long she has been there.
     say = b.pick(b.both(b.gt(b.get("Seconds"), 19.9), b.lt(b.absolute(b.sub(b.get("HereTime"), 7.0)), 5.0)), float(p["home"]), say)
     lines = {"Door": b.pick(b.gt(b.get("DoorWant"), 0.5), float(p["door_close"]), float(p["door_open"])), "Desk": b.pick(owned, float(p["window"]), float(p["journal"])), "Stove": float(p["fire"]),
@@ -290,7 +256,6 @@ def playing(b, home, words, dt):
         b.when(is_(b, b.get("Near"), MUSHROOM), lambda: examine(b))
     free = b.lt(b.get("Hold"), 0.5)
     b.when(b.both(free, any_of(b, USE)), use)
-    b.when(b.both(b.both(is_(b, b.get("Mode"), PLAY), b.gt(b.get("JournalOwned"), 0.5)), any_of(b, OPEN_JOURNAL)), lambda: open_journal(b))
 
 
 def slip(b, words, say, dt):
@@ -368,9 +333,9 @@ def examining(b, words):
             b.set("Entries", b.maximum(b.get("Entries"), 2.0))
             b.set("SaveNow", 1.0)
             b.set("ThoughtWant", 0.0)
-            b.set("Page", MUSHROOM_ENTRY)
+            b.set("Page", journal.index("Lantern"))
             b.sound("S_Pencil", 0.8, 1.0)
-            open_journal(b)
+            journal.open_book(b)
 
         def without():
             b.set("Thought", float(t["no_journal"]))
@@ -409,157 +374,6 @@ def examining(b, words):
 def take_journal(b):
     """The first time: the camera comes close to the desk, the journal is lifted and opens on its first entry."""
     b.set("Taken", 1.0)
-    b.set("Page", FIRST_ENTRY)
+    b.set("Page", journal.index("front"))
     b.view("Desk", 1.5)
-    open_journal(b)
-
-
-def open_journal(b):
-    enter(b, READING)
-    b.set("Hold", 1.0)
-    page = b.get("Page")
-    b.set("PageFrom", page)
-    b.set("PageTo", page)
-    for name in ("Turn", "TurnDir", "Zoom", "ZoomWant", "BookOpen"):
-        b.set(name, 0.0)
-    b.set("Jump", -1.0)
-    b.set("BookWant", 1.0)
-    b.sound("S_BookOpen", 0.7, 1.0)
-
-
-def there_is(b, page):
-    """Pages that would give something away are not there yet."""
-    after = b.either(b.gt(b.absolute(b.sub(page, 1.0)), 0.5), b.gt(b.get("Entries"), 1.5))
-    entry = b.either(b.gt(b.absolute(b.sub(page, MUSHROOM_ENTRY)), 0.5), b.gt(b.get("Stage1"), 0.5))
-    beyond = b.either(b.gt(b.absolute(b.sub(page, 5.0)), 0.5), b.gt(b.get("Stage1"), 1.5))
-    return b.both(after, b.both(entry, beyond))
-
-
-def reading(b, home, dt):
-    b.set("Hold", 1.0)
-    glide(b, "TagUp", 0.0, dt, 0.2)
-
-    def opening():
-        glide(b, "BookUp", 1.0, dt, 0.6)
-        b.when(b.gt(b.get("BookUp"), 0.6), lambda: glide(b, "BookOpen", 1.0, dt, 0.75))
-
-    def closing():
-        glide(b, "BookOpen", 0.0, dt, 0.5)
-        b.when(b.lt(b.get("BookOpen"), 0.3), lambda: glide(b, "BookUp", 0.0, dt, 0.45))
-        b.when(b.lt(b.get("BookUp"), 0.001), put_away)
-
-    def put_away():
-        def keep_it():
-            b.set("JournalOwned", 1.0)
-            b.set("Entries", b.maximum(b.get("Entries"), 1.0))
-            b.set("Hint", 9.0)
-            b.set("SaveNow", 1.0)
-        b.when(b.lt(b.get("JournalOwned"), 0.5), keep_it)
-        b.view_player(1.1)
-        enter(b, PLAY)
-    b.when(b.gt(b.get("BookWant"), 0.5), opening, closing)
-    glide(b, "Zoom", b.get("ZoomWant"), dt, 0.45)
-    turning(b, dt)
-    pointer(b, dt)
-
-    def hands():
-        def shut():
-            b.set("BookWant", 0.0)
-            b.set("ZoomWant", 0.0)
-            b.sound("S_BookClose", 0.7, 1.0)
-        b.when(b.either(any_of(b, OPEN_JOURNAL), any_of(b, BACK)), shut)
-        for k, key in enumerate(("One", "Two", "Three", "Four", "Five")):
-            b.when(b.pressed(key), lambda k=k: b.set("Jump", RIBBON_PAGES[k]))
-        b.when(b.pressed("Gamepad_DPad_Down"), lambda: next_ribbon(b, 1.0))
-        b.when(b.pressed("Gamepad_DPad_Up"), lambda: next_ribbon(b, -1.0))
-        b.when(any_of(b, NEXT_PAGE), lambda: leaf(b, 1.0))
-        b.when(any_of(b, LAST_PAGE), lambda: leaf(b, -1.0))
-        b.when(any_of(b, CLICK), lambda: click(b))
-    b.when(b.both(b.gt(b.get("BookWant"), 0.5), b.gt(b.get("BookOpen"), 0.95)), hands)
-
-
-def next_ribbon(b, way):
-    goal = b.clamp(b.add(b.get("Marked"), way), 0.0, 4.0)
-    goal = b.pick(b.both(is_(b, goal, 3.0), b.lt(b.get("Stage1"), 1.5)), b.add(goal, way), goal)
-    b.set("Jump", ribbon_page(b, goal))
-
-
-def ribbon_page(b, ribbon):
-    page = RIBBON_PAGES[0]
-    for k in range(1, 5):
-        page = b.pick(b.gt(ribbon, k - 0.5), RIBBON_PAGES[k], page)
-    return page
-
-
-def leaf(b, way):
-    """One spread on or back. Up to two spreads that are not there yet are passed over."""
-    def go():
-        page = b.add(b.get("Page"), way)
-        for _ in range(2):
-            page = b.pick(there_is(b, page), page, b.add(page, way))
-        b.set("Jump", b.clamp(page, 0.0, 6.0))
-    b.when(b.lt(b.absolute(b.get("TurnDir")), 0.5), go)
-
-
-def turning(b, dt):
-    """A leaf that is on its way, or the start of one."""
-    def move():
-        b.set("Turn", b.add(b.get("Turn"), b.mul(b.get("TurnDir"), b.div(dt, 0.68))))
-
-        def lands_left():
-            b.set("PageFrom", b.get("PageTo"))
-            b.set("Turn", 0.0)
-            b.set("TurnDir", 0.0)
-
-        def lands_right():
-            b.set("PageTo", b.get("PageFrom"))
-            b.set("Turn", 0.0)
-            b.set("TurnDir", 0.0)
-        b.when(b.gt(b.get("Turn"), 0.999), lands_left, lambda: b.when(b.lt(b.get("Turn"), 0.004), lands_right))
-
-    def start():
-        goal, page = b.get("Jump"), b.get("Page")
-
-        def on():
-            b.set("PageFrom", page)
-            b.set("PageTo", goal)
-            b.set("Turn", 0.005)
-            b.set("TurnDir", 1.0)
-
-        def back():
-            b.set("PageTo", page)
-            b.set("PageFrom", goal)
-            b.set("Turn", 0.995)
-            b.set("TurnDir", -1.0)
-
-        def turn():
-            b.when(b.gt(goal, page), on, back)
-            b.set("Page", goal)
-            b.set("ZoomWant", 0.0)
-            b.sound("S_PageTurn", 0.75, b.add(0.95, b.mul(b.sin(b.mul(b.get("HomeTime"), 7.0)), 0.07)))
-        b.when(b.both(b.gt(b.absolute(b.sub(goal, page)), 0.5), there_is(b, goal)), turn)
-        b.set("Jump", -1.0)
-    b.when(b.gt(b.absolute(b.get("TurnDir")), 0.5), move, lambda: b.when(b.gt(b.get("Jump"), -0.5), start))
-    page = b.get("Page")
-    b.set("Marked", b.pick(b.gt(page, 5.5), 4.0, b.pick(b.gt(page, 4.5), 3.0, b.pick(b.gt(page, 2.5), 2.0, b.pick(b.gt(page, 1.5), 1.0, 0.0)))))
-
-
-def pointer(b, dt):
-    """The pencil follows the mouse or the left stick."""
-    mx, my = b.mouse()
-    sx, sy = b.stick(True)
-    b.set("CursorX", b.clamp(b.add(b.get("CursorX"), b.add(b.mul(mx, 0.75), b.mul(sx, b.mul(dt, 17.0)))), -15.5, 19.0))
-    b.set("CursorY", b.clamp(b.add(b.get("CursorY"), b.add(b.mul(my, 0.75), b.mul(sy, b.mul(dt, 17.0)))), -10.0, 10.0))
-    over = b.both(b.gt(b.get("CursorX"), 14.6), b.lt(b.get("Zoom"), 0.1))
-    b.set("Hover", b.pick(over, b.clamp(b.floor(b.div(b.sub(9.1, b.get("CursorY")), 3.4)), 0.0, 4.0), -1.0))
-
-
-def click(b):
-    def look_closer():
-        b.set("ZoomWant", b.sub(1.0, b.get("ZoomWant")))
-
-        def aim():
-            b.set("ZoomX", b.clamp(b.get("CursorX"), -9.5, 9.5))
-            b.set("ZoomY", b.clamp(b.get("CursorY"), -6.5, 6.5))
-        b.when(b.gt(b.get("ZoomWant"), 0.5), aim)
-    b.when(b.gt(b.get("Hover"), -0.5), lambda: b.set("Jump", ribbon_page(b, b.get("Hover"))), look_closer)
+    journal.open_book(b)
