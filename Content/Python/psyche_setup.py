@@ -803,16 +803,18 @@ def parts_of(bp):
 
 
 def dress(bp, name):
-    """A witch from version 5 still holds cards. Her nodes stay as they are, she only gets the new models."""
+    """A witch from an earlier version has an earlier model. Her nodes stay as they are, she only gets the new one."""
+    names = {**OLD_LOOKS, **{material: n for n, (_, material) in LOOKS.items()}}
     changed = 0
     for part in parts_of(bp):
         if isinstance(part, unreal.StaticMeshComponent):
             worn = [m.get_name() for m in part.get_editor_property("override_materials") if m]
-            if worn and worn[0] in OLD_LOOKS:
-                put_on(part, OLD_LOOKS[worn[0]])
+            model = part.get_editor_property("static_mesh")
+            if worn and worn[0] in names and (worn[0] in OLD_LOOKS or not model or model.get_name() != LOOKS[names[worn[0]]][0]):
+                put_on(part, names[worn[0]])
                 changed += 1
     if changed:
-        note(unreal.BlueprintEditorLibrary.compile_blueprint(bp), "%s puts her cards away" % name)
+        note(unreal.BlueprintEditorLibrary.compile_blueprint(bp), "%s has her new model" % name)
         keep(bp)
 
 

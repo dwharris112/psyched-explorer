@@ -31,7 +31,7 @@ TURNS = 640.0           # degrees in a second
 STATE = {
     "Stroll": 0.0, "JumpWant": 0.0, "TurnRate": 0.0, "LastSpeed": 0.0, "LeanAhead": 0.0, "LeanRight": 0.0, "GazeRight": 0.0, "GazeDown": 0.0, "SlopeAhead": 0.0, "SlopeRight": 0.0,
     "InAir": 0.0, "AirTime": 0.0, "FallSpeed": 0.0, "Falling": 0.0, "Landing": 0.0, "LandWant": 0.0, "Bump": 0.0, "LastFeet": -99999.0, "Sink": 0.0, "SmallStep": 0.0, "SmallAmount": 0.0,
-    "ActCut": 0.0, "NextIdle": 7.0, "IdleCount": 0.0, "WasSat": 0.0, "Reacted": 0.0, "RunView": 0.0, "Closely": 0.0, "CamFar": ARM,
+    "ActCut": 0.0, "NextIdle": 7.0, "IdleCount": 0.0, "WasSat": 0.0, "Reacted": 0.0, "RunView": 0.0, "Closely": 0.0, "CamFar": ARM, "GroundFeet": 0.0, "CamStay": 0.0,
 }
 STATE4 = {"Gaze": (0, 0, 0, 0), "PoseD": (0, 0, 0, 0), "PoseE": (0, 0, 0, 0), "PoseF": (0, 0, 0, 0), "PoseG": (0, 0, 0, 0)}
 
@@ -166,10 +166,14 @@ def stand(b, dt, x, y, feet, z0):
     ease(b, "InAir", yes(b, b.gt(b.get("AirTime"), 0.05)), dt, 13.0)
     ease(b, "Falling", b.clamp(b.div(vz, -420.0), -1.0, 1.0), dt, 10.0)
 
+    # The camera goes only half as high as she jumps, so that one can see her jump.
+    b.when(grounded, lambda: b.set("GroundFeet", feet))
+    ease(b, "CamStay", b.pick(grounded, 0.0, b.mul(b.clamp(b.sub(feet, b.get("GroundFeet")), 0.0, 120.0), 0.5)), dt, 11.0)
+
     # ---- Unreal lifts her over a step all at once. What is drawn follows softly.
     rose = b.sub(feet, b.get("LastFeet"))
     b.set("LastFeet", feet)
-    sudden = b.both(b.both(grounded, b.gt(b.absolute(rose), b.add(3.0, b.mul(b.mul(speed, dt), 0.9)))), b.lt(b.absolute(rose), 60.0))
+    sudden = b.both(b.both(b.both(grounded, b.lt(b.get("InAir"), 0.05)), b.gt(b.absolute(rose), b.add(3.0, b.mul(b.mul(speed, dt), 0.9)))), b.lt(b.absolute(rose), 60.0))
     b.set("Bump", b.interp(b.sub(b.get("Bump"), b.pick(sudden, rose, 0.0)), 0.0, dt, 11.0))
     # On a slope the round end of Unreal's capsule keeps her a little above the ground. Her feet go down to it.
     above = b.sub(feet, z0)
@@ -288,7 +292,7 @@ def gaze(b, dt, x, y, eyes):
 
 def camera(b, dt, x, y, z, height, lift):
     """height: of what the camera looks at, above her middle. lift: how much higher the drawn ground is than the real one."""
-    b.raise_camera(b.add(b.add(lift, height), b.sub(b.get("Bump"), b.add(b.mul(b.get("Landing"), 5.0), b.mul(b.get("RunView"), 6.0)))))
+    b.raise_camera(b.add(b.add(lift, height), b.sub(b.get("Bump"), b.add(b.mul(b.get("Landing"), 5.0), b.add(b.mul(b.get("RunView"), 6.0), b.get("CamStay"))))))
     fast = b.mul(b.remap(b.get("ShownSpeed"), NORMAL + 40.0, RUN - 30.0, 0.0, 1.0), b.sub(1.0, b.get("Inside")))
     ease(b, "RunView", fast, dt, 3.2)
     closely = soft(b, b.get("Closely"))
