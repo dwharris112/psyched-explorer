@@ -9,7 +9,7 @@ import tempfile
 import fake_unreal
 
 gc.disable()
-SIMPLE, FULL = "BP_WitchSimple_C", "BP_Witch_C"
+SIMPLE, FULL = "BP_WitchExplorerSimple_C", "BP_WitchExplorer_C"
 
 
 def start(world):
@@ -55,41 +55,69 @@ assert not problems(w) and player(w)[1] == FULL
 
 w = fresh(refuses=("GameplayStatics.PlaySoundAtLocation",), can_paste=False)       # a game without steps is still a game
 start(w)
-assert player(w)[1] == FULL and problems(w) and all("without the sound" in p or "2 thing(s)" in p for p in problems(w)), problems(w)
+assert player(w)[1] == FULL and problems(w) and all("without the sound" in p or "thing(s)" in p for p in problems(w)), problems(w)
+w = fresh(saving=False)     # no way to a node of the saved game: the editor script keeps the progress then
+start(w)
+assert player(w)[1] == FULL and [p for p in problems(w) if "without saving by itself" in p] and len(problems(w)) == 2, problems(w)
+assert any(a["label"] == "Home" and a["kind"] == "BP_Home_C" for a in w.level.actors)
 
 w = fresh(branch="", can_paste=False)       # no Branch at all: the witch without nodes plays
 start(w)
+assert not any(a["label"] == "Home" for a in w.level.actors), "without its nodes BP_Home has no place in the map"
 assert player(w) == ("BP_ForestGameMode_C", SIMPLE) and w.setup.WITCH not in str(sorted(w.disk)).replace(w.setup.SIMPLE_WITCH, "")
 assert any("Unreal has no node that works as branch. Refused: Break Branch" in p for p in problems(w)), problems(w)
 assert open(w.setup.STAMP).read() == w.setup.VERSION
 
-# ---- a forest from the version before this one, as it was after the real run
+# ---- a forest from version 4, before there was a home: without its assets and actors, with its own names for the rest
 w = fresh()
 start(w)
 s = w.setup
-for path in [p for p in w.store if "/Blueprints/" in p or "Mote" in p]:
+finished = [dict(a) for a in w.level.saved[0]]
+home = ("/SM_Home", "/SM_Trail", "/SM_Journal", "/SM_Slips", "/SM_CollisionHome", "/SM_CollisionDoor", "/SM_CollisionTrail", "/SM_CollisionGroundHome", "/MI_Home", "/MI_Trail", "MPC_Home", "/M_PsycheHome",
+        "/M_PsycheJournal", "/M_PsycheSlips", "/M_PsycheExplorer", "/T_Home", "/T_Journal", "/T_Words", "/T_InkWood", "/Blueprints/", "/Mushrooms/", "S_Step", "Indoors", "Hearth", "S_Fire", "S_Clock", "Creak", "Door", "Book", "Page", "Pencil")
+again = {"SM_" + n + "b" for n in s.HOME["replaces"]}
+for path in [p for p in w.store if any(h in p for h in home) or p.rsplit("/", 1)[1] in again]:
     del w.store[path]
     w.disk.discard(path)
-for name in ("BP_PsycheExplorerPlain", "BP_PsycheGameMode", "BP_PsycheHUD"):
-    old = w.unreal.BlueprintEditorLibrary.create_blueprint_asset_with_parent(s.BLUEPRINTS + "/" + name, None)
+models = {m.name: m for f in s.model_files() for m in s.psyche_files.read(f)}
+for name in s.HOME["replaces"]:         # version 4 had these, and version 5 made them again
+    path = s.MODELS + "/SM_" + name
+    w.store[path] = fake_unreal.Obj("StaticMesh", "SM_" + name)
+    w.store[path].__dict__["get_num_triangles"] = lambda lod, n=models[name].triangles: n
+    w.disk.add(path)
+for name in ("BP_Witch", "BP_WitchSimple", "BP_ForestHUD", s.RULES):
+    w.unreal.BlueprintEditorLibrary.create_blueprint_asset_with_parent(s.BLUEPRINTS + "/" + name, None)
     w.disk.add(s.BLUEPRINTS + "/" + name)
-actors = [dict(a, label=a["label"].replace("Mote_", "Spore_")) for a in w.level.saved[0]]
-w.level.saved = (actors, w.store[s.BLUEPRINTS + "/BP_PsycheGameMode"].made_class)
+rules = w.store[s.BLUEPRINTS + "/" + s.RULES].made_class
+rules.defaults.set_editor_property("default_pawn_class", w.store[s.BLUEPRINTS + "/BP_Witch"].made_class)
+rules.defaults.set_editor_property("hud_class", w.store[s.BLUEPRINTS + "/BP_ForestHUD"].made_class)
+mine = lambda a: a["label"].startswith(("Home", "Trail", "Journal", "Slips", "Use", "View", "MushroomFirst", "CollisionHome", "CollisionDoor", "CollisionTrail", "CollisionGroundHome")) or a["label"] in ("Fire", "Clock", "Indoors")     # noqa: E731
+old = [dict(a, label=a["label"][:-1] if a["label"][:-1] in s.HOME["replaces"] else a["label"]) for a in finished if not mine(a)]
+old += [{"kind": "TargetPoint", "label": "Mushroom%02d" % (k + 1), "where": fake_unreal.Vec(*s.INFO["edible"][k])} for k in s.HOME["no_mushroom"]]
+old += [{"kind": "StaticMeshActor", "label": "Spore_03", "where": fake_unreal.Vec()}, {"kind": "PointLight", "label": "something of the player's own", "where": fake_unreal.Vec(1, 2, 3)}]
+for a in old:
+    if a["kind"] == "PlayerStart":
+        a["where"] = fake_unreal.Vec(s.INFO["start"][0], s.INFO["start"][1], 80)
+w.level.saved = (old, rules)
 gc.collect()
 import os  # noqa: E402
-os.remove(s.STAMP)
+with open(s.STAMP, "w") as f:
+    f.write("4")
 with open(s.REPORT, "w") as f:
     f.write("what went wrong the first time")
 w.crash_and_restart()
-number = len(actors)
 start(w)
-labels = [a["label"] for a in w.level.actors]
 assert not problems(w), problems(w)
 assert player(w) == ("BP_ForestGameMode_C", FULL)
-assert len(labels) == number and sum(x.startswith("Mote_") for x in labels) == 12 and not any(x.startswith("Spore_") for x in labels)
+labels = sorted(a["label"] for a in w.level.actors)
+assert labels == sorted([a["label"] for a in finished] + ["something of the player's own"]), set(labels) ^ {a["label"] for a in finished}
+begin = next(a["where"] for a in w.level.actors if a["kind"] == "PlayerStart")
+assert abs(begin.x - s.HOME["start"][0]) < 1 and abs(begin.y - s.HOME["start"][1]) < 1, "the game would start in the forest"
+assert rules.defaults.get_editor_property("hud_class") is w.unreal.HUD
+assert s.BLUEPRINTS + "/BP_Witch" in w.store, "nothing of the older version is deleted"
 assert w.level.saved[1] is w.level.rules, "the mended map was not saved"
 assert "what went wrong the first time" in open(s.REPORT).read()
-assert all(w.models["SM_" + x][1] > 0 for x in labels if x.startswith("Mote_"))
+assert not [p for p in w.disk if "Progress.json" in p]
 
 # ---- the next start has nothing to do
 w.crash_and_restart()

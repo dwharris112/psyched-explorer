@@ -1,7 +1,13 @@
 # Psyched Explorer
 
-A quiet hand-drawn forest, a witch, and a mushroom that slowly turns the whole place into somewhere else.
+A cabin in a quiet hand-drawn forest, a witch who lives there alone with a field journal, and a mushroom that slowly turns the whole place into somewhere else.
 Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
+
+![The cabin on a late summer morning](Docs/previews/cabin-outside.jpg)
+
+![The room with its desk under the window](Docs/previews/cabin-inside.jpg)
+
+![The field journal](Docs/previews/journal.jpg)
 
 ![The same place before and after](Docs/previews/before-after.jpg)
 
@@ -19,10 +25,18 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 | Walk, look | WASD, mouse | Left stick, right stick |
 | Run | Left Shift | Click left stick |
 | Jump | Space | A |
-| Eat a yellow-green mushroom | E | X |
-| Start over | R | |
+| Use what is in front of you: door, stove, chairs, bed, books, windows, a mushroom | E | X |
+| At a mushroom: document, consume, leave | E, F, Q | X, Y, B |
+| Open and close the field journal, once you have it | J | View |
+| Turn its pages | Mouse wheel, A and D | Bumpers |
+| Go to a part of it | Click a cloth mark, or 1 to 5 | D-pad up and down |
+| Look closer at a page | Click it, click again to go back | A, with the left stick as pointer |
+| Get up at once in the opening | Space | A |
+| Wake up at home again | R | Menu |
 
-The first mushroom is a few steps ahead, left of the path. After the bite the transformation takes 20 seconds and you can keep walking the whole time.
+The game starts black, with birds. She wakes up in bed, sits, stretches and stands, and then she is yours. The journal lies on the desk under the window. Outside, a trail leads from the porch around the big log to a post at the fork, over the plank bridge and to a fallen tree, about 40 seconds without a stop. What grows there can be written down, eaten or left alone. After a bite the transformation takes 20 seconds and you can keep walking the whole time.
+
+**What is remembered:** that she got up and took the journal, the landmarks on its map, what you did with the mushroom, its entries, the shelf at home. It is saved on its own each time something changes, in `Saved/SaveGames/PsychedExplorer.sav`, or in `Saved/PsycheProgress.json` if the editor script had to do it. Setting the project up again never touches either. For trying things out: **Ctrl+End** completes the mushroom's dimension, so that the journal tells the rest, and **Ctrl+Delete** forgets everything and starts from the opening.
 
 ### If something goes wrong
 
@@ -37,8 +51,13 @@ The first mushroom is a few steps ahead, left of the path. After the bite the tr
 
 | What | Where |
 |---|---|
-| Walking speed, jump, camera | `BP_Witch`, in its components |
-| What happens each frame, and the Timeline | Event graph of `BP_Witch`. It is drawn from `Content/Python/psyche_logic.py`, which is easier to read |
+| Walking speed, jump, camera | `BP_WitchExplorer`, in its components |
+| What she does each frame, and the Timeline | Event graph of `BP_WitchExplorer`. It is drawn from `Content/Python/psyche_logic.py`, which is easier to read |
+| Life at home, the journal, the first mushroom, saving | Event graph of `BP_Home`. It is drawn from `Content/Python/psyche_home.py`, which is easier to read |
+| A thing that can be used | The actors in **Home/Things** and the cameras in **Home/Cameras** can be moved. A new `BP_InteractiveObject` needs the tags `Interactable` and what it is, such as `Board` |
+| What a mushroom does | `BP_Home` sets **Consume** in `MPC_Home` to the mushroom's number, and `BP_WitchExplorer` answers it with the transformation. A dimension can listen to the same number and set **Dimension1** to 1 when it is complete |
+| Mushrooms and what is known about them | `SourceArt/Journal/species.json`. The setup makes a data asset `DA_...` from each, and `Tools/home/pages.py` paints the journal pages |
+| The cabin | `Tools/home/cabin.py`, then `python Tools/make_home.py`, which also works out the light again |
 | Timing of every effect | `curves` in `SourceArt/forest.json`: pairs of second and strength. Then rebuild |
 | Colours of both worlds | Material instances `MI_Bark`, `MI_Ground`, `MI_LeafA` and so on: **ColorA** is the forest, **ColorB** the other dimension |
 | Things in the forest | The models, sounds and mushrooms are ordinary actors in the map `Forest` |
@@ -54,8 +73,11 @@ To rebuild, close Unreal, delete the folder `Content/MushroomForest` and open th
 - **Ground you can trust.** Walking uses the resting ground the whole time. The witch and the camera ride on the ground as it is drawn.
 - **A puppet, not a skeleton.** The witch's poses are worked out in her material, twelve drawings a second. Her shadow is the same model laid on the ground, which is why it can start to do things she does not. The creatures work the same way.
 - **Painted light.** Materials are unlit and do their own three tones, hatching and outlines. The tree shadows are a painted map, which is why they can wander away from their trees.
-- **`MPC_Transformation`** holds the strength of every effect. `BP_Witch` writes to it each frame.
-- **An understudy.** If Unreal cannot make the nodes of `BP_Witch`, the game uses `BP_WitchSimple`, which has none, and `Content/Python/psyche_play.py` moves her while you play in the editor. `Saved/PsycheSetup.txt` says so. A packaged game needs the Blueprint.
+- **`MPC_Transformation`** holds the strength of every effect. `BP_WitchExplorer` writes to it each frame. **`MPC_Home`** does the same for the home, the journal and what is saved.
+- **A house without lamps.** The cabin's light was worked out beforehand by a small path tracer (`Tools/home/bake.cpp`) and lies on a sheet: sun, fire and sky apart, so the fire can flicker and leaves can move in front of the sun.
+- **Walls that know when to go.** Inside, walls only show towards the room, so the camera never has to squeeze into a corner.
+- **A journal, not a menu.** It is a model with leather, cloth marks and a leaf that turns, held in front of the camera by its material. The game's hints are slips of paper made the same way.
+- **An understudy.** If Unreal cannot make the nodes of `BP_WitchExplorer`, the game uses `BP_WitchExplorerSimple`, which has none, and `Content/Python/psyche_play.py` moves her while you play in the editor. It does the same for `BP_Home`. `Saved/PsycheSetup.txt` says so. A packaged game needs the Blueprints.
 
 | Folder | What is in it |
 |---|---|
@@ -63,7 +85,7 @@ To rebuild, close Unreal, delete the folder `Content/MushroomForest` and open th
 | `SourceArt` | Packed models, shader text, colours, curves, ink textures and sounds |
 | `Tools` | The forest generator, the scripts that made textures and sounds, the preview renderer and the checks |
 
-All art and sound here was made for this project. See [SourceArt/CREDITS.md](SourceArt/CREDITS.md).
+All art and sound here was made for this project, apart from three open handwriting fonts. See [SourceArt/CREDITS.md](SourceArt/CREDITS.md).
 
 ## Checks
 
@@ -74,5 +96,6 @@ g++ -std=c++17 -O2 Tools/tests/test_core.cpp Tools/forest/Psy*.cpp -o test_core 
 python Tools/tests/test_rig.py
 python Tools/tests/test_setup.py
 python Tools/tests/test_blueprint.py
+python Tools/tests/test_home.py
 python Tools/tests/test_repair.py
 ```

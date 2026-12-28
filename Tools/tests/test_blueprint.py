@@ -1,5 +1,6 @@
-"""Plays the game without Unreal, twice: once by running the nodes that the setup draws in BP_Witch,
-and once with the editor's understudy. Both must do the same, and the transformation must run through.
+"""Plays the game without Unreal, twice: once by running the nodes that the setup draws in the witch's Blueprint and in
+BP_Home, and once with the editor's understudy. Both must do the same, from waking up to the end of the
+transformation and the next morning.
 
 The stand-in engine only knows what the nodes need: a clock, keys, a walking capsule and the three ground
 meshes. It shows that the graph is wired correctly, not that Unreal draws or plays it.
@@ -13,39 +14,67 @@ import types
 import weakref
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "preview")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "preview"), os.path.join(HERE, "..", "home")]
 import fake_unreal  # noqa: E402
 from fake_unreal import Vec  # noqa: E402
 
 world = fake_unreal.install(tempfile.mkdtemp())
 u, setup = world.unreal, world.setup
 import psyche_blueprint  # noqa: E402
+import psyche_files  # noqa: E402
+import psyche_home  # noqa: E402
 import psyche_logic  # noqa: E402
 import psyche_play  # noqa: E402
-from preview import World  # noqa: E402
+from preview import Ground, World  # noqa: E402
+
+INFO, HOME, WORDS = setup.INFO, setup.HOME, setup.WORDS
+SOLID = {m.name: Ground(m) for m in psyche_files.read(os.path.join(HERE, "..", "..", "SourceArt", "Home", "Solid.mesh")) if m.name not in ("CollisionHome", "CollisionDoor")}
+
+
+class Floors:
+    """One of the copies of the ground, with the floor of the house on it."""
+
+    def __init__(self, ground): self.ground = ground
+
+    def hit(self, x, y):
+        a, b = self.ground.hit(x, y), SOLID["CollisionGroundHome"].hit(x, y)
+        return b if b[0] and b[0] > a[0] else a
+
 
 GROUND = World()
-INFO = setup.INFO
+GROUND.rest, GROUND.middle, GROUND.other = Floors(GROUND.rest), Floors(SOLID["CollisionGroundMiddleb"]), Floors(SOLID["CollisionGroundOtherb"])
 
 
 class Engine:
     """Position, keys and clocks. One step is one frame."""
 
     def __init__(self):
+        self.disk = {}      # what a saved game keeps
+        self.reload()
+
+    def reload(self):
+        """What opening the map again does: everything is new, apart from the disk."""
         x, y, z = INFO["start"]
         self.at, self.speed, self.yaw, self.facing = [x, y, z + psyche_logic.FEET], [0.0, 0.0], 10.0, 0.0
-        self.scalars, self.vectors = dict(setup.SCALARS), dict(setup.VECTORS)
+        self.scalars, self.vectors = {**setup.SCALARS, **setup.HOME_SCALARS}, {**setup.VECTORS, **setup.HOME_VECTORS}
+        self.view, self.views, self.dark, self.door, self.close_up = "her", [], None, True, None
         self.keys, self.new_keys, self.mouse, self.push = set(), set(), (0.0, 0.0), [0.0, 0.0]
-        self.dt, self.sounds, self.loud, self.mix, self.boom, self.jumps, self.level = 1 / 60, [], {}, 0, 0.0, 0, None
+        self.dt, self.sounds, self.loud, self.mix, self.boom, self.jumps, self.level = 1 / 30, [], {}, 0, 0.0, 0, None
 
     def trace(self, x, y, top):
         below = 6000.0 - top
-        mesh = {0: GROUND.rest, 20000: GROUND.middle, 40000: GROUND.other}[round(below)]
+        mesh = {0: GROUND.rest, 20000: GROUND.middle, 40000: GROUND.other, 60000: SOLID["CollisionTrail"]}[round(below)]
         z, n = mesh.hit(x, y)
+        if round(below) == 60000 and not z:
+            return None
         return Vec(x, y, z - below), Vec(*n)
 
     def frame(self, held=(), pressed=(), mouse=(0.0, 0.0)):
         self.keys, self.new_keys, self.mouse = set(held) | set(pressed), set(pressed), mouse
+
+    def look_through(self, target, seconds):
+        self.view = target if target == "her" else CAMERAS[target]
+        self.views.append((self.view, seconds))
 
     def move(self):
         size = math.hypot(*self.push)
@@ -57,7 +86,16 @@ class Engine:
         self.at[2] = GROUND.rest.hit(*self.at[:2])[0] + psyche_logic.FEET
 
 
-MUSHROOMS = [(x, y, z + psyche_logic.FEET) for x, y, z in INFO["edible"]]
+def spot(x, y, z): return x, y, z + psyche_logic.FEET
+
+
+MUSHROOMS = [spot(*p) for k, p in enumerate(INFO["edible"]) if k not in HOME["no_mushroom"]] + [spot(*HOME["first"])]
+THINGS = {spot(x, y, HOME["site"]["at"][2]): name for name, (x, y) in HOME["things"].items()}
+CAMERAS = {tuple(p[:3]): name for name, p in HOME["views"].items()}
+TAGS = {"EdibleMushroom": MUSHROOMS, "Interactable": list(THINGS), "CabinDoor": [(0.0, 0.0, 0.0)], **{"View" + name: [place] for place, name in CAMERAS.items()}}
+
+
+def yaw_to(x, y, tx, ty): return math.degrees(math.atan2(ty - y, tx - x))
 
 
 class Graph:
@@ -67,7 +105,7 @@ class Graph:
     def __init__(self, nodes, engine):
         self.nodes, self.e, self.kept, self.steps = nodes, engine, {}, 0
         self.tick = next(n for n in nodes if n.ref == "event ReceiveTick")
-        self.timeline = next(n for n in nodes if n.ref == "timeline")
+        self.timeline = next((n for n in nodes if n.ref == "timeline"), None)
         self.playing = None
 
     def pin(self, node, name, default=None):
@@ -110,6 +148,13 @@ class Graph:
 
     def work(self, node):
         e, short = self.e, node.ref.split(".")[-1]
+        if node.ref.startswith("get "):
+            return {short.split()[-1]: self.pin(node, "self")[short.split()[-1]]}
+        if node.ref.startswith("set "):
+            self.pin(node, "self")[short.split()[-1]] = self.pin(node, short.split()[-1])
+            return {}
+        if node.ref.startswith("cast "):
+            return {"AsSG Player Progress": self.pin(node, "Object")}
         p = lambda name, default=0.0: self.pin(node, name, default)     # noqa: E731
         one = lambda v: {"ReturnValue": v}                              # noqa: E731
         two = {"Add_DoubleDouble": lambda a, b: a + b, "Subtract_DoubleDouble": lambda a, b: a - b, "Multiply_DoubleDouble": lambda a, b: a * b, "Divide_DoubleDouble": lambda a, b: a / b if b else 0.0,
@@ -166,14 +211,29 @@ class Graph:
         if short in ("GetPlayerController", "GetPlayerCameraManager"):
             return one(short)
         if short == "GetAllActorsWithTag":
-            assert p("Tag") == "EdibleMushroom"
-            return {"OutActors": MUSHROOMS}
+            return {"OutActors": TAGS[p("Tag")]}
         if short == "FindNearestActor":
             o = p("Origin")
+            assert (o.x, o.y) == tuple(e.at[:2]), "distances are counted from the player"
             best = min(p("ActorsToCheck"), key=lambda m: math.dist(m, (o.x, o.y, o.z)))
             return {"ReturnValue": best, "Distance": math.dist(best, (o.x, o.y, o.z))}
         if short == "K2_GetActorLocation":
-            return one(Vec(*(p("self") if "self" in node.links else e.at)))
+            who = p("self") if "self" in node.links else "her"
+            return one(Vec(*(e.at if who == "her" else who)))
+        if short == "GetPlayerPawn":
+            return one("her")
+        if short == "FindLookAtRotation":
+            a, b = p("Start"), p("Target")
+            return one((0.0, math.degrees(math.atan2(b.z - a.z, math.hypot(b.x - a.x, b.y - a.y))), yaw_to(a.x, a.y, b.x, b.y)))
+        if short == "ActorHasTag":
+            return one(THINGS[p("self")] == p("Tag"))
+        if short == "DoesSaveGameExist":
+            return one(p("SlotName") in e.disk)
+        if short == "LoadGameFromSlot":
+            return one(dict(e.disk[p("SlotName")]))
+        if short == "CreateSaveGameObject":
+            assert p("SaveGameClass").endswith(".SG_PlayerProgress_C")
+            return one({n: 0.0 for n in psyche_home.PROGRESS})
         if short == "GetVelocity":
             return one(Vec(*e.speed, 0))
         if short == "GetControlRotation":
@@ -188,7 +248,10 @@ class Graph:
         if short == "CanJump":
             return one(True)
         if short == "LineTraceSingle":
-            spot, normal = e.trace(p("Start").x, p("Start").y, p("Start").z)
+            found = e.trace(p("Start").x, p("Start").y, p("Start").z)
+            if not found:
+                return {"OutHit": None, "ReturnValue": False}
+            spot, normal = found
             assert p("End").z < spot.z < p("Start").z
             return {"OutHit": (spot, normal), "ReturnValue": True}
         if short == "BreakHitResult":
@@ -211,9 +274,29 @@ class Graph:
             e.level = p("LevelName")
         elif short == "Boom":
             return {"Boom": "Boom"}
-        elif short == "K2_SetRelativeLocation":
+        elif short == "K2_SetWorldLocation":
             assert p("self") == "Boom"
-            e.boom = p("NewLocation").z
+            e.boom = (p("NewLocation").x - e.at[0], p("NewLocation").y - e.at[1], p("NewLocation").z - e.at[2])
+        elif short == "SetViewTargetWithBlend":
+            assert p("BlendFunc") == "VTBlend_Cubic"
+            e.look_through(p("NewViewTarget"), p("BlendTime"))
+        elif short == "K2_SetActorLocationAndRotation":
+            v = p("NewLocation")
+            if node.links["self"][0].ref.endswith("GetPlayerPawn"):
+                e.at, e.facing = [v.x, v.y, v.z], p("NewRotation")[2]
+            else:
+                e.close_up = (v.x, v.y, v.z, *p("NewRotation")[1:])
+        elif short == "K2_SetActorRotation":
+            e.facing = p("NewRotation")[2]
+        elif short == "SetControlRotation":
+            e.yaw = p("NewRotation")[2]
+        elif short == "SetActorEnableCollision":
+            assert p("self") == TAGS["CabinDoor"][0]
+            e.door = p("bNewActorEnableCollision")
+        elif short == "SetManualCameraFade":
+            e.dark = p("InFadeAmount")
+        elif short == "SaveGameToSlot":
+            e.disk[p("SlotName")] = dict(p("SaveGameObject"))
         elif short == "GetCameraLocation":
             return one(Vec(e.at[0] - 300, e.at[1], e.at[2] + 60))
         elif short not in ("AddControllerPitchInput", "StopJumping"):
@@ -233,7 +316,12 @@ def understudy(e):
         delta=lambda: e.dt, place=lambda: tuple(e.at), speed=lambda: math.hypot(*e.speed), on_ground=lambda: True, look_yaw=lambda: e.yaw,
         key=lambda n: n in e.keys, pressed=lambda n: n in e.new_keys, mouse=lambda: e.mouse, stick=lambda left: (0.0, 0.0), sound=lambda n, v, p: e.sounds.append(n),
         open_sound_mix=lambda: setattr(e, "mix", e.mix + 1), loudness=lambda n, v, p: e.loud.__setitem__("SC_" + n, (max(v, 0.0001), p)),
-        camera_place=lambda: e.vectors.__setitem__("CameraPos", (e.at[0] - 300, e.at[1], e.at[2] + 60, 0)), raise_camera=lambda h: setattr(e, "boom", h), restart=lambda: setattr(e, "level", setup.MAP),
+        camera_place=lambda: e.vectors.__setitem__("CameraPos", (e.at[0] - 300, e.at[1], e.at[2] + 60, 0)), touches=lambda x, y, below: e.trace(x, y, 6000.0 - below) is not None,
+        raise_camera=lambda h, closer: setattr(e, "boom", (math.cos(math.radians(e.yaw)) * closer, math.sin(math.radians(e.yaw)) * closer, h)),
+        tagged=lambda thing, tag: THINGS[thing] == tag, view=lambda name, seconds: e.look_through(TAGS["View" + name][0], seconds), view_player=lambda seconds: e.look_through("her", seconds),
+        put_player=lambda x, y, z, yaw: (setattr(e, "at", [x, y, z]), setattr(e, "facing", yaw)), look_along=lambda yaw, pitch: setattr(e, "yaw", yaw),
+        face=lambda x, y: setattr(e, "facing", yaw_to(*e.at[:2], x, y)), solid=lambda tag, on: setattr(e, "door", on), fade=lambda a: setattr(e, "dark", a),
+        save=lambda names: e.disk.__setitem__("PsychedExplorer", {n: e.scalars[n] for n in names}), restart=lambda: setattr(e, "level", setup.MAP),
         turn=lambda y, p: setattr(e, "yaw", e.yaw + y * 2.5), jump=lambda on: setattr(e, "jumps", e.jumps + bool(on)))
 
     def ground(x, y, below):
@@ -248,72 +336,294 @@ def understudy(e):
     def mushroom():
         best = min(MUSHROOMS, key=lambda m: math.dist(m, e.at))
         return (math.dist(best, e.at), *best)
-    r.__dict__.update(direct, ground=ground, walk=walk, mushroom=mushroom)
+
+    def thing():
+        best = min(THINGS, key=lambda m: math.dist(m, e.at))
+        return math.dist(best, e.at), best
+
+    def load(names):
+        e.scalars.update({n: v for n, v in e.disk.get("PsychedExplorer", {}).items() if n in names})
+        e.scalars["SavesItself"] = 1.0
+
+    def set_view_near(name, x, y, z, r=weakref.proxy(r)):
+        moved = types.SimpleNamespace(set_actor_location_and_rotation=lambda v, turn, *a: setattr(e, "close_up", (v.x, v.y, v.z, *turn)))
+        r.nearest, r.refused = (lambda tag: (0, moved, None)), {}
+        psyche_play.MATH = types.SimpleNamespace(find_look_at_rotation=lambda a, b: (math.degrees(math.atan2(b.z - a.z, math.hypot(b.x - a.x, b.y - a.y))), yaw_to(a.x, a.y, b.x, b.y)))
+        REAL.set_view_near(r, name, x, y, z)
+        assert not r.refused, r.refused
+        del r.nearest
+    r.__dict__.update(direct, ground=ground, walk=walk, mushroom=mushroom, thing=thing, load=load, set_view_near=set_view_near)
     return r
 
 
 bp = u.BlueprintEditorLibrary
+setup.psyche_home_setup.make_progress()     # the nodes for the saved game need its Blueprint
+bp.nodes.clear()
 count, skipped = psyche_blueprint.draw(types.SimpleNamespace(name="graph"), setup.asset_paths(), INFO)
-assert not skipped, skipped
+hers = list(bp.nodes)
+bp.nodes.clear()
+more, skipped_too = psyche_blueprint.draw_home(types.SimpleNamespace(name="home"), setup.asset_paths(), HOME, WORDS)
+assert not skipped and not skipped_too, skipped + skipped_too
 one, two = Engine(), Engine()
-graph, runner = Graph(bp.nodes, one), understudy(two)
-goal, checks, eaten_at, prompt, worst = MUSHROOMS[0], 0, None, 0.0, (0.0, "")
-STAGES = {}
-for k in range(60 * 34):
+graphs, runner = [Graph(list(bp.nodes), one), Graph(hers, one)], understudy(two)
+checks, worst, clock = 0, (0.0, ""), 0.0
+SCALE = {"FogDist": 1000.0, "Clock": 5, "FlowPhase": 5, "Stride": 20.0, "ShownSpeed": 100.0, "Lift": 30.0, "Heartbeat": 1.0, "Seconds": 1.0, "HomeBeat": 1.0}
+
+
+def frame(held=(), pressed=(), mouse=(0.0, 0.0)):
+    """One frame of both games. The same keys go to both."""
+    global checks, worst, clock
     for e in (one, two):
-        away = math.hypot(goal[0] - e.at[0], goal[1] - e.at[1])
-        held, pressed, mouse = set(), set(), (0.0, 0.0)
-        if e.scalars["Started"] < 0.5:
-            want = math.degrees(math.atan2(goal[1] - e.at[1], goal[0] - e.at[0]))
-            mouse = (max(-4.0, min(4.0, (want - e.yaw) * 0.3)), 0.0)
-            if away > 120:
-                held.add("W")
-            elif k % 60 == 0:
-                pressed.add("E")
-        else:
-            held |= {"W"} if k % 400 < 300 else {"W", "D", "LeftShift"}
-            mouse = (0.6, 0.1)
-        if k == 100:
-            held.add("SpaceBar")
         e.frame(held, pressed, mouse)
-    graph.run()
+    for g in graphs:
+        g.run()
+    psyche_home.tick(runner, HOME, WORDS)
     psyche_logic.tick(runner, INFO)
-    prompt = max(prompt, one.scalars["Prompt"])
-    if one.scalars["Started"] > 0.5 and eaten_at is None:
-        eaten_at = k / 60
     for e in (one, two):
         e.move()
+    clock += one.dt
+    checks += 1
     # The Blueprint's Timeline moves on after the tick, the understudy inside it, so clocks may be a frame apart.
-    if k % 30 == 0:
+    if checks % 15 == 0:
         for name in one.scalars:
             gap = abs(one.scalars[name] - two.scalars[name])
             if name not in ("PoseFrame", "LastStep"):
-                scale = {"FogDist": 1000.0, "Clock": 5, "FlowPhase": 5, "Stride": 20.0, "ShownSpeed": 100.0, "Lift": 30.0, "Heartbeat": 1.0, "Seconds": 1.0}.get(name, 1.0)
+                scale = SCALE.get(name, 1.0)
                 worst = max(worst, (gap / scale, name))
-                assert gap <= 0.04 * scale, (k, name, one.scalars[name], two.scalars[name])
-        checks += 1
-    t = one.scalars["Seconds"]
-    if eaten_at is not None:
-        # What the materials get against the curves and the ground meshes themselves.
-        STAGES[round(t)] = {n: one.scalars[n] for n in ("Morph", "SkyPink", "Faces", "Watchers")}
-        if k % 45 == 0:
-            for name in ("Morph", "Breath", "Palette", "SkyOrange"):
-                assert abs(one.scalars[name] - GROUND.curve(name, t)) < 0.03, name
+                assert gap <= 0.08 * scale, (clock, name, one.scalars[name], two.scalars[name])
+        assert one.view == two.view and one.door == two.door and math.dist(one.at, two.at) < 1.0, (one.view, two.view, one.at, two.at)
+        assert (one.dark is None) == (two.dark is None) and abs((one.dark or 0) - (two.dark or 0)) < 0.05
 
-assert prompt > 0.9, "the hint never showed"
-assert eaten_at is not None and one.scalars["Seconds"] == 20.0, "the transformation did not finish"
-assert one.sounds.count("S_Bite") == 1 and one.sounds.count("S_Step") > 20 and one.mix == 1 and one.jumps > 0
-assert one.loud["SC_Birds"][0] < 0.001 and one.loud["SC_OtherAir"][0] > 0.9
-assert one.vectors["Eaten"][3] == 1.0 and one.level is None
+
+def now(name): return one.scalars[name]
+
+
+def until(name, test, most, **keys):
+    """Plays on until a number is what it should be."""
+    begin = clock
+    while not test(now(name)):
+        frame(**keys)
+        assert clock - begin < most, "%s stays at %s" % (name, now(name))
+    return clock - begin
+
+
+def wait(seconds):
+    for _ in range(round(seconds / one.dt)):
+        frame()
+
+
+def go(x, y, near=30.0, run=False, stop=None):
+    """Walks somewhere the way a player does, by turning the view and pressing W."""
+    begin = clock
+    while math.hypot(x - one.at[0], y - one.at[1]) > near and not (stop and stop()):
+        turn = (yaw_to(*one.at[:2], x, y) - one.yaw + 180) % 360 - 180
+        frame({"W", "LeftShift"} if run else {"W"}, (), (max(-6.0, min(6.0, turn * 0.36)), 0.0))
+        assert clock - begin < 90, "never got to %s, stuck at %s" % ((x, y), one.at)
+    return clock - begin
+
+
+def slip():
+    """What the slip of paper says."""
+    n = round(now("Tag"))
+    return next(k for k, v in WORDS["prompts"].items() if v == n) if now("TagUp") > 0.5 else None
+
+
+def progress(): return one.disk.get("PsychedExplorer", {})
+
+
+# ---- the first morning
+frame()
+assert one.dark == 1.0 and one.view == "WakeA" and now("LieDown") == 1.0 and now("Mode") == psyche_home.WAKING and one.vectors["PoseC"][0] == 1.0
+wait(2.0)
+assert one.dark == 1.0, "it stays black for a moment, with birds"
+wait(4.0)
+assert one.dark < 0.02 and now("LieDown") == 1.0
+until("StretchUp", lambda v: v > 0.95, 9)
+assert one.view == "WakeB" and now("SitDown") == 1.0 and now("LieDown") < 0.01
+at = list(one.at)
+frame({"W"})
+until("Mode", lambda v: v == psyche_home.PLAY, 6, held={"W"})
+assert math.dist(at, one.at) < 20 and one.view == "her", "she stands up where she sat"
+woke = clock
+frame()
+assert now("Hold") == 0.0 and progress()["OpeningPlayed"] == 1.0
+assert now("Inside") > 0.9 and now("OnWood") == 1.0
+
+# ---- the desk, the journal and its first page
+frame((), ("J",))
+assert now("Mode") == psyche_home.PLAY, "there is no journal yet"
+go(*HOME["things"]["Desk"])
+wait(0.5)
+assert slip() == "journal" and "S_StepWood" in one.sounds and "S_StepGrass" not in one.sounds
+frame((), ("E",))
+assert now("Mode") == psyche_home.READING and one.view == "Desk" and now("Taken") == 1.0 and not progress()["JournalOwned"]
+until("BookOpen", lambda v: v >= 1.0, 3)
+assert now("PageFrom") == now("PageTo") == 0.0 and now("Pause") == 1.0
+at = list(one.at)
+frame({"W"}, ("D",))
+frame({"W"})
+until("Turn", lambda v: v == 0.0 and now("TurnDir") == 0.0, 2, held={"W"})
+assert now("Page") == 2.0, "the page about later is not there yet, the map is next"
+assert math.dist(at, one.at) < 1.0, "she stays where she is while she reads"
+frame((), ("MouseScrollDown",))
+wait(1)
+frame((), ("MouseScrollDown",))
+wait(1)
+assert now("Page") == 6.0 and now("Marked") == 4.0, "nothing says that pages are missing"
+frame((), ("Four",))
+wait(1)
+assert now("Page") == 6.0
+until("CursorY", lambda v: v > 7.0, 3, mouse=(0.0, 1.0))
+until("CursorX", lambda v: v > 16.0, 3, mouse=(1.0, 0.0))
+assert now("Hover") == 0.0
+frame((), ("LeftMouseButton",))
+wait(1)
+assert now("Page") == 0.0 and now("PageFrom") == now("PageTo") == 0.0, "a click on a cloth mark turns to its page"
+until("CursorX", lambda v: v < 8.0, 3, mouse=(-1.0, 0.0))
+frame((), ("LeftMouseButton",))
+until("Zoom", lambda v: v == 1.0, 2)
+assert 6 < now("ZoomX") < 9
+frame((), ("J",))
+until("Mode", lambda v: v == psyche_home.PLAY, 4)
+frame()
+assert now("JournalOwned") == 1.0 and progress()["JournalOwned"] == 1.0 and one.view == "her"
+wait(0.4)
+assert slip() == "window", "the desk has a window, too"
+frame((), ("E",))
+wait(1)
+assert one.view == "Out" and now("ThoughtUp") == 1.0 and slip() == "back"
+frame((), ("Q",))
+assert one.view == "her"
+
+# ---- the rest of the house
+go(*HOME["things"]["Stove"])
+wait(0.4)
+assert slip() == "fire"
+frame((), ("E",))
+wait(4)
+assert now("Fire") < 0.6
+frame((), ("E",))
+go(*HOME["things"]["Chair"])
+wait(0.3)
+frame((), ("E",))
+until("SitDown", lambda v: v == 1.0, 2)
+yaw = one.yaw
+frame((), (), (20.0, 0.0))
+assert one.yaw > yaw + 5, "she may look around while she sits"
+frame((), ("W",))
+until("Hold", lambda v: v == 0.0, 2)
+go(*HOME["things"]["Shelf"])
+wait(0.3)
+frame((), ("E",))
+wait(0.5)
+assert now("Thought") == WORDS["thoughts"]["shelf"]
+frame((), ("E",))
+wait(0.5)
+frame((), ("E",))
+go(*HOME["things"]["Door"], near=60)
+wait(0.3)
+assert slip() == "door_open" and one.door
+frame((), ("E",))
+wait(1.4)
+assert now("DoorOpen") > 0.98 and not one.door and slip() == "door_close"
+
+# ---- the trail to the fallen tree. The points are the ones of the trail itself.
+import places  # noqa: E402
+way = [places.out(430, -6), *places.DOOR_TRAIL[1:], *places.WALK]
+walked = 0.0
+for x, y in way:
+    walked += go(x, y, near=70)
+walked += go(*places.FIRST, near=20, stop=lambda: now("Near") == psyche_home.MUSHROOM)
+wait(0.4)
+assert slip() == "examine" and 35 < walked < 60, walked
+assert one.sounds.count("S_StepDirt") > 20 and now("Inside") < 0.01 and now("OnWood") == 0.0
+seen = round(now("MapSeen"))
+assert [n for k, (n, _, _) in enumerate(HOME["landmarks"]) if seen >> k & 1] == ["Home", "The fork", "Log bridge", "Fallen tree"], bin(seen)
+
+# ---- leave it, write it down, eat it
+keys = list(psyche_home.PROGRESS)
+frame((), ("E",))
+until("ThoughtUp", lambda v: v == 1.0, 3)
+assert now("Crouch") == 1.0 and one.view == "Mushroom" and now("Thought") == WORDS["thoughts"]["choices"]
+ex, ey, ez = one.close_up[:3]
+assert 80 < math.dist((ex, ey), places.FIRST) < 110 and math.dist(one.close_up, two.close_up) < 0.5 and abs(one.close_up[4] - yaw_to(ex, ey, *places.FIRST)) < 1
+assert abs((one.facing - yaw_to(*one.at[:2], *places.FIRST) + 180) % 360 - 180) < 1
+frame((), ("Q",))
+frame()
+assert progress()["Choice1"] == 3.0 and progress()["Stage1"] == 0.0 and now("Mode") == psyche_home.PLAY
+until("Hold", lambda v: v == 0.0, 2)
+frame((), ("Gamepad_FaceButton_Left",))
+wait(1.5)
+assert now("Thought") == WORDS["thoughts"]["choices_pad"], "the slip shows the buttons of what was used last"
+frame((), ("E",))
+until("BookOpen", lambda v: v >= 1.0, 4)
+assert now("Page") == psyche_home.MUSHROOM_ENTRY and progress()["Choice1"] == 1.0 and progress()["Stage1"] == 1.0 and now("Started") == 0.0
+frame((), ("A",))
+wait(1)
+assert now("Page") == 3.0
+frame((), ("Q",))
+until("Hold", lambda v: v == 0.0, 5)
+frame((), ("E",))
+wait(1.5)
+frame((), ("F",))
+until("Started", lambda v: v == 1.0, 2)
+eaten = clock
+assert one.vectors["Eaten"][3] == 1.0 and math.dist(one.vectors["Eaten"][:2], places.FIRST) < 1 and one.sounds.count("S_Bite") == 1
+
+# ---- the transformation runs as before, and stands still while she reads
+stages, k = {}, 0
+while now("Seconds") < 20.0:
+    k += 1
+    frame({"W"} if k % 200 < 150 else {"W", "D", "LeftShift"}, (), (0.6, 0.1))
+    t = now("Seconds")
+    stages[round(t)] = now("Morph")
+    if k % 45 == 0:
+        for name in ("Morph", "Breath", "Palette", "SkyOrange"):
+            assert abs(now(name) - GROUND.curve(name, t)) < 0.03, name
+    if k == 150:
+        frame((), ("J",))
+        until("BookOpen", lambda v: v >= 1.0, 3)
+        t = now("Seconds")
+        wait(2)
+        assert now("Seconds") == t
+        frame((), ("J",))
+        until("Hold", lambda v: v == 0.0, 5)
+    assert clock - eaten < 60
+assert one.mix == 1 and one.loud["SC_Birds"][0] < 0.001 and one.loud["SC_OtherAir"][0] > 0.9
 x, y = one.at[:2]
-z0, slope, rise, lift = GROUND.under(*one.vectors["PlayerPos"][:2], one.scalars["Morph"], one.scalars["Undulate"], one.vectors["Origin"], one.scalars["Clock"])
-assert abs(lift - one.scalars["Lift"]) < 0.05 and abs(one.boom - lift - psyche_logic.CAMERA + psyche_logic.FEET) < 0.05, (lift, one.scalars["Lift"])
-assert max(abs(a - b) for a, b in zip(one.vectors["GroundInfo"], (*slope, rise))) < 0.01
-one.frame((), ("R",))
-graph.run()
-assert one.level == setup.MAP
-print("played %d seconds with %d nodes: the mushroom was eaten after %.1f s, all four stages ran, and Blueprint and understudy agree (%d comparisons, largest gap %.4f in %s)" % (
-    34, count, eaten_at, checks, *worst))
+z0, slope, rise, lift = GROUND.under(*one.vectors["PlayerPos"][:2], now("Morph"), now("Undulate"), one.vectors["Origin"], now("Clock"))
+assert abs(lift - now("Lift")) < 0.05 and abs(one.boom[2] - lift - psyche_logic.CAMERA + psyche_logic.FEET) < 0.05, (lift, now("Lift"))
+wait(0.5)
+assert slip() == "home" and progress()["Stage1"] == 2.0 and progress()["Shelf1"] == 1.0
+frame((), ("R",))
+assert one.level == two.level == setup.MAP
+assert one.disk == two.disk
+
+# ---- the next morning: no opening, and everything is still there
+for e in (one, two):
+    e.reload()
+graphs = [Graph(g.nodes, one) for g in graphs]
+frame()
+assert now("Mode") == psyche_home.PLAY and one.view == "her" and one.dark > 0.9
+wait(1.5)
+assert one.dark == 0.0 and now("Hold") == 0.0
+assert (now("JournalOwned"), now("Taken"), now("Stage1"), now("Choice1"), now("Shelf1"), round(now("MapSeen"))) == (1.0, 1.0, 2.0, 2.0, 1.0, seen)
+frame((), ("J",))
+until("BookOpen", lambda v: v >= 1.0, 3)
+frame((), ("Four",))
+wait(1)
+assert now("Page") == 5.0, "what lies beyond has its own part of the journal now"
+frame((), ("J",))
+until("Hold", lambda v: v == 0.0, 5)
+# A dimension that is complete tells the rest.
+frame({"LeftControl"}, ("End",))
+frame()
+frame()
+assert progress()["Stage1"] == 3.0 and progress()["Dimension1"] == 1.0
+frame({"LeftControl"}, ("Delete",))
+assert set(progress().values()) == {0.0} and one.level == setup.MAP and set(progress()) == set(keys)
+print("played %d seconds with %d and %d nodes: she wakes up, takes the journal, uses the house, walks %.0f s to the first mushroom, decides, all four stages run, and the next morning everything is kept. "
+      "Blueprints and understudy agree in %d frames (largest gap %.3f in %s)" % (clock, count, more, walked, checks, *worst))
 
 
 # ---- Play in the editor, with whoever Unreal puts in as the player. Unreal stops the editor when Python still
@@ -343,7 +653,7 @@ class Play:
     def __init__(self, rules, stubborn=False, level="/Game/MushroomForest/Maps/UEDPIE_0_Forest.Forest"):
         self.pawn, self.rules, self.stubborn, self.level, self.ticks, self.told, self.shown, self.on = rules, rules, stubborn, level, 0, [], [], True
         self.engine = Engine()
-        self.watch = psyche_play.Watch(setup.asset_paths(), INFO, lambda ok, text: self.told.append((ok, text)), lambda: "BP_WitchSimple_C")
+        self.watch = psyche_play.Watch(setup.asset_paths(), INFO, lambda ok, text: self.told.append((ok, text)), lambda: "BP_WitchSimple_C", HOME, WORDS)
 
     def person(self):
         def gone(): self.pawn = None

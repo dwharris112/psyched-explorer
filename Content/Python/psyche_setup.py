@@ -22,6 +22,7 @@ import traceback
 import unreal
 
 import psyche_files
+import psyche_home
 import psyche_logic
 
 ROOT = "/Game/MushroomForest"
@@ -33,8 +34,9 @@ REPORT = os.path.join(PROJECT, "Saved", "PsycheSetup.txt")
 STAMP = os.path.join(PROJECT, "Saved", "PsycheForest.txt")
 MAP_FILE = os.path.join(PROJECT, "Content", *MAP.split("/")[2:]) + ".umap"
 
-VERSION = "4"           # one higher means: look everything over once more on the next start
-WITCH, SIMPLE_WITCH, HUD, RULES = "BP_Witch", "BP_WitchSimple", "BP_ForestHUD", "BP_ForestGameMode"
+VERSION = "5"           # one higher means: look everything over once more on the next start
+# What an earlier version made under another name stays where it is, and nothing uses it any more.
+WITCH, SIMPLE_WITCH, RULES = "BP_WitchExplorer", "BP_WitchExplorerSimple", "BP_ForestGameMode"
 OLD_MODELS = ("Spore_",)    # models of earlier versions that may still stand in the map
 
 MEL = unreal.MaterialEditingLibrary
@@ -49,13 +51,16 @@ VECTORS = {
     "SunTint": (1.10, 1.02, 0.84, 0), "ShadeTint": (0.72, 0.84, 0.92, 0), "FogColor": (0.60, 0.68, 0.60, 0), "SunDir": (0.612, 0.537, 0.581, 0),
     "ShadowDir": (0.612, 0.537, 0.581, 0), "Origin": (0, 0, 0, 0), "CameraPos": (0, 0, 200, 0), **psyche_logic.STATE4,
 }
+HOME_SCALARS, HOME_VECTORS = dict(psyche_home.STATE), dict(psyche_home.STATE4)
 # Sound -> (sound class, loops, volume, how near it is at full loudness, how far it carries). No distance: heard everywhere.
 SOUNDS = {
     "S_Wind": ("Air", True, 0.45, 0, 0), "S_Leaves": ("Air", True, 0.4, 540, 3600), "S_Creek": ("Air", True, 0.7, 390, 2600),
     "S_BirdsA": ("Birds", True, 0.6, 700, 6500), "S_BirdsB": ("Birds", True, 0.6, 700, 6500), "S_BirdsC": ("Birds", True, 0.6, 700, 6500),
     "S_TreeBreath": ("TreeBreath", True, 0.55, 285, 1900), "S_OtherAir": ("OtherAir", True, 0.6, 0, 0), "S_Rumble": ("Rumble", True, 0.8, 0, 0),
-    "S_Bite": (None, False, 1.0, 0, 0), "S_Step": (None, False, 1.0, 0, 0),
+    "S_Fire": ("Hearth", True, 0.7, 120, 620), "S_Clock": (None, True, 0.32, 60, 420), "S_Indoors": ("Indoors", True, 0.6, 0, 0),
+    **{n: (None, False, 1.0, 0, 0) for n in ("S_Bite", "S_StepWood", "S_StepGrass", "S_StepDirt", "S_DoorOpen", "S_DoorClose", "S_Creak", "S_PageTurn", "S_BookOpen", "S_BookClose", "S_Pencil")},
 }
+PICTURES = ("T_HomeArt", "T_HomeLight", "T_JournalA", "T_JournalB")      # kept in full colour depth
 
 report, earlier, thrown_away = [], [], set()
 
@@ -98,6 +103,8 @@ def read(*parts):
 
 
 INFO = json.loads(read("forest.json"))
+HOME = json.loads(read("home.json"))
+WORDS = json.loads(read("Journal", "words.json"))
 
 
 def linear(hex_color):
@@ -123,10 +130,11 @@ def create(name, folder, cls, factory):
 # ---------------------------------------------------------------- textures and sounds
 
 
-def import_file(path, folder):
+def import_file(path, folder, again=False):
+    """again: brings a changed file into the asset that is already there."""
     name = os.path.splitext(os.path.basename(path))[0]
     asset = folder + "/" + name
-    if EAL.does_asset_exist(asset):
+    if EAL.does_asset_exist(asset) and not again:
         return unreal.load_asset(asset), False
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", path)
@@ -144,16 +152,33 @@ def import_file(path, folder):
 def make_textures():
     folder = os.path.join(SOURCE, "Textures")
     for f in sorted(os.listdir(folder)):
-        if f.lower().endswith(".png"):
-            tex, new = import_file(os.path.join(folder, f), TEXTURES)
-            if tex and new:
-                # Three layers packed as plain numbers, not as a colour picture.
-                tex.set_editor_property("srgb", False)
-                tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-                if f.startswith("T_ForestMap"):
-                    tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
-                    tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
-                keep(tex)
+        name, kind = os.path.splitext(f)
+        if kind.lower() in (".png", ".jpg"):
+            # The map of shadows and trails has the home on it since version 5. It is brought in again once.
+            home = os.path.join(SOURCE, "Home", f)
+            attempt(name, make_texture, name, home if os.path.isfile(home) else os.path.join(folder, f), os.path.isfile(home))
+
+
+def make_texture(name, path, again=False):
+    tex, new = import_file(path, TEXTURES, again)
+    if not tex or not new:
+        return
+    # Layers packed as plain numbers, not as a colour picture.
+    tex.set_editor_property("srgb", False)
+    if name in PICTURES:
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        tex.set_editor_property("never_stream", True)
+    else:
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    if name in ("T_ForestMap", "T_HomeLight", "T_JournalA", "T_JournalB", "T_JournalMap", "T_Words"):
+        tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+        tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    if name in ("T_JournalMap", "T_Words", "T_HomeLight"):
+        tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    if name == "T_JournalMap":
+        tex.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)       # its red layer holds numbers
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+    keep(tex)
 
 
 def factory(*names):
@@ -201,16 +226,16 @@ def make_sound(name):
 # ---------------------------------------------------------------- materials
 
 
-def make_collection():
-    mpc, new = create("MPC_Transformation", MATERIALS, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+def make_collection(title, scalar_values, vector_values):
+    mpc, new = create(title, MATERIALS, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     if new:
         scalars, vectors = [], []
-        for name, value in SCALARS.items():
+        for name, value in scalar_values.items():
             p = unreal.CollectionScalarParameter()
             p.set_editor_property("parameter_name", name)
             p.set_editor_property("default_value", value)
             scalars.append(p)
-        for name, value in VECTORS.items():
+        for name, value in vector_values.items():
             p = unreal.CollectionVectorParameter()
             p.set_editor_property("parameter_name", name)
             p.set_editor_property("default_value", unreal.LinearColor(*value))
@@ -218,8 +243,19 @@ def make_collection():
         mpc.set_editor_property("scalar_parameters", scalars)
         mpc.set_editor_property("vector_parameters", vectors)
         keep(mpc)
-        note(True, "made MPC_Transformation")
+        note(True, "made " + title)
     return mpc
+
+
+class Books:
+    """The two collections: what the forest and the witch need, and what the home and the journal need."""
+
+    def __init__(self):
+        self.forest = make_collection("MPC_Transformation", SCALARS, VECTORS)
+        self.home = make_collection("MPC_Home", HOME_SCALARS, HOME_VECTORS)
+
+    def of(self, name):
+        return self.home if name in HOME_SCALARS or name in HOME_VECTORS else self.forest
 
 
 class Graph:
@@ -241,7 +277,7 @@ class Graph:
         return self.cache[key]
 
     def mpc_value(self, name):
-        return self.once("mpc" + name, lambda: self.node(unreal.MaterialExpressionCollectionParameter, 0, collection=self.mpc, parameter_name=name))
+        return self.once("mpc" + name, lambda: self.node(unreal.MaterialExpressionCollectionParameter, 0, collection=self.mpc.of(name), parameter_name=name))
 
     def scalar(self, name, default):
         return self.once("s" + name, lambda: self.node(unreal.MaterialExpressionScalarParameter, 0, parameter_name=name, default_value=float(default), group="Look"))
@@ -252,7 +288,7 @@ class Graph:
     def texture(self, name, asset):
         return self.once("t" + name, lambda: self.node(
             unreal.MaterialExpressionTextureObjectParameter, 0, parameter_name=name, texture=unreal.load_asset(TEXTURES + "/" + asset),
-            sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, group="Look"))
+            sampler_type=getattr(unreal.MaterialSamplerType, "SAMPLERTYPE_LINEAR_COLOR" if asset in (*PICTURES, "T_JournalMap") else "SAMPLERTYPE_MASKS"), group="Look"))
 
     def uv(self, index):
         return self.once("uv%d" % index, lambda: self.node(unreal.MaterialExpressionTextureCoordinate, 0, coordinate_index=index))
@@ -324,8 +360,10 @@ def new_material(name, mpc, two_sided):
     return material, Graph(material, mpc)
 
 
-def finish(material, color, offset=None):
+def finish(material, color, offset=None, mask=None):
     name = material.get_name()
+    if mask and not MEL.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK):
+        note(False, name + ": could not connect the mask")
     if not MEL.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR):
         note(False, name + ": could not connect the colour")
     if offset and not MEL.connect_material_property(offset, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET):
@@ -404,7 +442,7 @@ def witch_offset(g, hull):
     """Her pose, worked out in her own space, turned the way she faces and lifted with the drawn ground."""
     posed = g.custom("Witch pose", shader("WitchOffset.hlsl", rig=True), {
         "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal), "UV1": g.uv(1),
-        "HullWidth": g.scalar("HullWidth", hull), "CamRel": g.camera_relative(False), **g.values("PoseA", "PoseB")})
+        "HullWidth": g.scalar("HullWidth", hull), "CamRel": g.camera_relative(False), **g.values("PoseA", "PoseB", "PoseC")})
     return g.custom("Rides the ground", "return float3(Move.x, Move.y, Move.z + Lift);", {"Move": g.to_world(posed), "Lift": g.mpc_value("Lift")}, 4)
 
 
@@ -417,8 +455,8 @@ def watcher_offset(g, hull):
 
 def make_figure_materials(mpc, look):
     """The witch, her shadow and the watchers."""
-    for name, move, hull, rim in (("Witch", witch_offset, 0.9, 1.0), ("Watchers", watcher_offset, 0.35, 0.7)):
-        paint, g = new_material("M_Psyche" + name, mpc, True)
+    for name, title, move, hull, rim in (("Witch", "Explorer", witch_offset, 0.9, 1.0), ("Watchers", "Watchers", watcher_offset, 0.35, 0.7)):
+        paint, g = new_material("M_Psyche" + title, mpc, True)
         if g:
             offset = move(g, 0.0)
             rel = g.camera_relative(True)
@@ -436,7 +474,7 @@ def make_figure_materials(mpc, look):
             }
             finish(paint, g.custom("Figure colour", shader("CharacterColor.hlsl"), inputs, 5), offset)
 
-        ink, g = new_material("M_Psyche" + name + "Ink", mpc, False)
+        ink, g = new_material("M_Psyche" + title + "Ink", mpc, False)
         if g:
             offset = move(g, hull)
             dark = g.scalar("Silhouette", 0) if name == "Witch" else g.custom("Only a shape at first", "return clamp((1.0 - Watchers) * 3.0, 0.0, 1.0);", {"Watchers": g.mpc_value("Watchers")}, 4, 1)
@@ -447,10 +485,10 @@ def make_figure_materials(mpc, look):
             }
             finish(ink, g.custom("Figure ink", shader("CharacterOutline.hlsl"), inputs, 5), offset)
 
-    shadow, g = new_material("M_PsycheWitchShadow", mpc, True)
+    shadow, g = new_material("M_PsycheExplorerShadow", mpc, True)
     if g:
         pos = g.simple(unreal.MaterialExpressionPreSkinnedPosition)
-        posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values("PoseA", "PoseB", "ShadowDrift", "Clock")})
+        posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values("PoseA", "PoseB", "PoseC", "ShadowDrift", "Clock")})
         rest = g.to_world(pos)
         offset = g.custom("Lay it on the ground", shader("WitchShadowPlace.hlsl"), {
             "Posed": g.to_world(posed), "Rest": rest, "UV1": g.uv(1), **g.values("ShadowDrift", "Clock", "ShadowDir", "GroundInfo", "Undulate", "PlayerPos", "CameraPos")}, 4)
@@ -461,7 +499,7 @@ def make_figure_materials(mpc, look):
             "ShadowHalf": g.scalar("ShadowHalf", INFO["map_half"]), "InkAmount": g.scalar("InkAmount", ground["ink"]),
             "ColorA": g.vector("ColorA", linear(ground["a"])), "ColorB": g.vector("ColorB", linear(ground["b"])),
             "PathColorA": g.vector("PathColorA", linear(ground["path_a"])), "PathColorB": g.vector("PathColorB", linear(ground["path_b"])),
-            **g.values("PlayerPos", "Origin", "Palette", "Warm", "GroundInfo", "SunDir", "SunTint", "ShadeTint", "FogColor", "FogDist"),
+            **g.values("OnWood", "PlayerPos", "Origin", "Palette", "Warm", "GroundInfo", "SunDir", "SunTint", "ShadeTint", "FogColor", "FogDist"),
         }
         finish(shadow, g.custom("Shadow colour", shader("WitchShadowColor.hlsl"), inputs, 5), offset)
 
@@ -474,7 +512,7 @@ def make_instance(name, parent, scalars=None, vectors=None, textures=None):
     for key, value in (scalars or {}).items():
         MEL.set_material_instance_scalar_parameter_value(mi, key, float(value))
     for key, value in (vectors or {}).items():
-        MEL.set_material_instance_vector_parameter_value(mi, key, linear(value))
+        MEL.set_material_instance_vector_parameter_value(mi, key, linear(value) if isinstance(value, str) else unreal.LinearColor(*value, 0.0))
     for key, value in (textures or {}).items():
         MEL.set_material_instance_texture_parameter_value(mi, key, unreal.load_asset(TEXTURES + "/" + value))
     MEL.update_material_instance(mi)
@@ -484,7 +522,7 @@ def make_instance(name, parent, scalars=None, vectors=None, textures=None):
 
 def make_materials():
     look = json.loads(read("look.json"))
-    mpc = make_collection()
+    mpc = Books()
     world, outline, water = make_world_materials(mpc, look)
     attempt("The witch and the creatures", make_figure_materials, mpc, look)
     for name, m in look["materials"].items():
@@ -495,9 +533,15 @@ def make_materials():
     w = look["water"]
     attempt("MI_Water", make_instance, "Water", water, None, {"ColorA": w["a"], "ColorB": w["b"], "PathColorA": w["pale_a"], "PathColorB": w["pale_b"]})
     attempt("MI_Outline", make_instance, "Outline", outline)
+    attempt("The materials of the home", psyche_home_setup.make_materials, mpc, look)
 
 
 # ---------------------------------------------------------------- models
+
+
+def material_for(model):
+    """Pieces of the home have a material each, because each moves in its own way."""
+    return material_of(model.name if model.material in ("Home", "HomeInk") else model.material)
 
 
 def material_of(name):
@@ -551,7 +595,7 @@ def build_model(model, turned=False):
         if meshes.get_num_uv_channels(mesh, 0) < 6:
             note(False, "%s has only %d UV sets" % (model.name, meshes.get_num_uv_channels(mesh, 0)))
         check_model(mesh, model)
-        material = material_of(model.material)
+        material = material_for(model)
         if material:
             mesh.set_material(0, material)
     else:
@@ -564,8 +608,12 @@ def build_model(model, turned=False):
 
 
 def model_files():
-    folder = os.path.join(SOURCE, "Forest")
-    return [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.endswith(".mesh")]
+    return [os.path.join(SOURCE, folder, f) for folder in ("Forest", "Home") for f in sorted(os.listdir(os.path.join(SOURCE, folder))) if f.endswith(".mesh")]
+
+
+def models_in(path):
+    """The models of one file, without the pieces of the forest that were made again for the clearing."""
+    return [m for m in psyche_files.read(path) if m.name not in HOME["replaces"]]
 
 
 def front_faces_agree():
@@ -588,7 +636,7 @@ def make_models(step):
     count = 0
     for path in model_files():
         step("Models: " + os.path.splitext(os.path.basename(path))[0])
-        for model in psyche_files.read(path):
+        for model in models_in(path):
             count += attempt("The model " + model.name, build_model, model, turned) is not None
         unreal.SystemLibrary.collect_garbage()
     note(True, "%d models are there" % count)
@@ -600,9 +648,12 @@ def make_models(step):
 def asset_paths():
     def full(folder, name):
         return "%s/%s.%s" % (folder, name, name)
+    forest, home = full(MATERIALS, "MPC_Transformation"), full(MATERIALS, "MPC_Home")
     return {
-        "collection": full(MATERIALS, "MPC_Transformation"), "mix": full(AUDIO, "Mix_Psyche"), "map": MAP, "tag": "EdibleMushroom",
-        "sounds": {n: full(AUDIO, n) for n in ("S_Bite", "S_Step")}, "classes": {n: full(AUDIO, "SC_" + n) for n in psyche_logic.SOUND_CLASSES},
+        "collections": {**{n: forest for n in (*SCALARS, *VECTORS)}, **{n: home for n in (*HOME_SCALARS, *HOME_VECTORS)}},
+        "mix": full(AUDIO, "Mix_Psyche"), "map": MAP, "tag": "EdibleMushroom",
+        "sounds": {n: full(AUDIO, n) for n, kind in SOUNDS.items() if not kind[1]}, "classes": {n: full(AUDIO, "SC_" + n) for n in psyche_logic.SOUND_CLASSES},
+        "progress": full(BLUEPRINTS, "SG_PlayerProgress") + "_C", "slot": "PsychedExplorer", "progress_file": os.path.join(PROJECT, "Saved", "PsycheProgress.json"),
     }
 
 
@@ -670,7 +721,7 @@ def build_witch(bp):
         boom.set_editor_property(key, value)
     _, camera = add_component(bp, unreal.CameraComponent, "Camera", boom_handle)
     camera.set_editor_property("field_of_view", 80.0)
-    for name, model, material in (("Witch", "SM_Witch", "M_PsycheWitch"), ("WitchInk", "SM_WitchInk", "M_PsycheWitchInk"), ("WitchShadow", "SM_Witch", "M_PsycheWitchShadow")):
+    for name, model, material in (("Witch", "SM_Witch", "M_PsycheExplorer"), ("WitchInk", "SM_WitchInk", "M_PsycheExplorerInk"), ("WitchShadow", "SM_Witch", "M_PsycheExplorerShadow")):
         _, part = add_component(bp, unreal.StaticMeshComponent, name, root)
         part.set_editor_property("static_mesh", unreal.load_asset(MODELS + "/" + model))
         part.set_editor_property("override_materials", [unreal.load_asset(MATERIALS + "/" + material)])
@@ -728,30 +779,14 @@ def make_witch():
         EAL.delete_asset(BLUEPRINTS + "/" + WITCH)
 
 
-def make_hud():
-    import psyche_blueprint
-    hud, new = new_blueprint(HUD, unreal.HUD)
-    if not new:
-        return
-    try:
-        psyche_blueprint.draw_prompt(hud, asset_paths()["collection"])
-        keep(hud)
-        note(True, "made " + HUD)
-    except Exception:
-        note(False, "the on-screen hint could not be made. Press E next to a yellow-green mushroom:\n" + traceback.format_exc())
-        EAL.delete_asset(BLUEPRINTS + "/" + HUD)
-
-
 def rules():
     """The game mode's settings, as Play will use them."""
     return unreal.get_default_object(class_of(RULES))
 
 
 def wanted_rules():
-    wanted = {"default_pawn_class": class_of(explorer())}
-    if exists(HUD):
-        wanted["hud_class"] = class_of(HUD)
-    return wanted
+    # An earlier version wrote its hint with a HUD. Now slips of paper do that.
+    return {"default_pawn_class": class_of(explorer()), "hud_class": unreal.HUD.static_class()}
 
 
 def make_rules():
@@ -775,7 +810,7 @@ def rules_are_right():
 
 def check_blueprints():
     """Every Blueprint the game uses has to compile, and the witch has to have all her parts."""
-    for name in (WITCH, SIMPLE_WITCH, HUD, RULES):
+    for name in (WITCH, SIMPLE_WITCH, RULES, *psyche_home_setup.BLUEPRINTS):
         if exists(name):
             fine = unreal.BlueprintEditorLibrary.compile_blueprint(unreal.load_asset(BLUEPRINTS + "/" + name))
             note(fine, name + (" compiles" if fine else " does not compile"))
@@ -790,7 +825,7 @@ def check_blueprints():
 
 
 def make_blueprints():
-    for job in (make_witch, make_simple_witch, make_hud, make_rules, check_blueprints):
+    for job in (make_witch, make_simple_witch, psyche_home_setup.make_progress, psyche_home_setup.make_home, psyche_home_setup.make_species, make_rules, check_blueprints):
         attempt(job.__name__.replace("_", " "), job)
         gc.collect()
 
@@ -813,21 +848,24 @@ def put(cls, label, folder, x=0.0, y=0.0, z=0.0, yaw=0.0):
 
 def put_model(model):
     solid = model.name.startswith("Collision")
-    below = {"CollisionGroundMiddle": psyche_logic.MIDDLE, "CollisionGroundOther": psyche_logic.OTHER}.get(model.name, 0.0)
-    actor = put(unreal.StaticMeshActor, model.name, "Unseen" if solid else ("Creatures" if model.name.startswith("Watchers") else "Forest"), z=-below)
+    below = next((depth for name, depth in (("CollisionGroundMiddle", psyche_logic.MIDDLE), ("CollisionGroundOther", psyche_logic.OTHER), ("CollisionTrail", psyche_logic.TRAIL)) if model.name.startswith(name)), 0.0)
+    folder = "Unseen" if solid else "Creatures" if model.name.startswith("Watchers") else "Home" if model.name.startswith(("Home", "Trail", "Journal", "Slips")) else "Forest"
+    actor = put(unreal.StaticMeshActor, model.name, folder, z=-below)
+    if model.name == "CollisionDoor":
+        actor.set_editor_property("tags", ["CabinDoor"])
     part = actor.static_mesh_component
     part.set_static_mesh(unreal.load_asset(MODELS + "/SM_" + model.name))
     part.set_editor_property("cast_shadow", False)
     if solid:
         # The ground stops everything. Trees, rocks and the edge of the valley let the camera and the ground checks through.
-        part.set_collision_profile_name("BlockAll" if "Ground" in model.name else "PsycheSolid")
+        part.set_collision_profile_name("BlockAll" if "Ground" in model.name or model.name == "CollisionTrail" else "PsycheSolid")
         actor.set_actor_hidden_in_game(True)
         part.set_editor_property("visible", False)
     else:
         part.set_collision_profile_name("NoCollision")
         # The materials push the vertices far outside the resting shape during the transformation.
-        part.set_editor_property("bounds_scale", 3.0)
-        material = material_of(model.material)
+        part.set_editor_property("bounds_scale", 1.0 if model.name in ("Journal", "Slips") else 3.0)
+        material = material_for(model)
         if material:
             part.set_material(0, material)
 
@@ -909,30 +947,44 @@ def open_right_level():
 
 
 def put_start():
+    x, y, z, yaw = HOME["start"]
+    put(unreal.PlayerStart, "Start", "Unseen", x, y, z + 6.0, yaw)
+
+
+def move_start():
+    """The start of the first versions was out in the forest. If it is still there it goes to the bed."""
     x, y, z = INFO["start"]
-    put(unreal.PlayerStart, "Start", "Unseen", x, y, z + psyche_logic.HALF_HEIGHT + 10.0, 10.0)
+    for actor in actors().get_all_level_actors():
+        if actor.get_class().get_name() == "PlayerStart":
+            v = actor.get_actor_location()
+            if abs(v.x - x) + abs(v.y - y) < 60.0:
+                hx, hy, hz, yaw = HOME["start"]
+                actor.set_actor_location_and_rotation(unreal.Vector(hx, hy, hz + 6.0), unreal.Rotator(roll=0, pitch=0, yaw=yaw), False, True)
+                note(True, "moved the start of the game to the bed")
 
 
 def put_mushrooms():
     for k, (x, y, z) in enumerate(INFO["edible"]):
-        spot = put(unreal.TargetPoint, "Mushroom%02d" % (k + 1), "Mushrooms", x, y, z + psyche_logic.FEET)
-        spot.set_editor_property("tags", [asset_paths()["tag"]])
+        if k not in HOME["no_mushroom"]:
+            spot = put(unreal.TargetPoint, "Mushroom%02d" % (k + 1), "Mushrooms", x, y, z + psyche_logic.FEET)
+            spot.set_editor_property("tags", [asset_paths()["tag"]])
 
 
 def put_what_is_missing():
     """Fills an empty level, and mends one that an earlier or interrupted setup left behind."""
     labels, kinds = set(), set()
+    no_mushroom = {"Mushroom%02d" % (k + 1) for k in HOME["no_mushroom"]}
     for actor in actors().get_all_level_actors():
         label, kind = str(actor.get_actor_label()), actor.get_class().get_name()
-        if kind == "StaticMeshActor" and label.startswith(OLD_MODELS):
+        if (kind == "StaticMeshActor" and (label.startswith(OLD_MODELS) or label in HOME["replaces"])) or (kind == "TargetPoint" and label in no_mushroom):
             actors().destroy_actor(actor)
-            note(True, "took the old model %s out of the map" % label)
+            note(True, "took the old %s out of the map" % label)
         else:
             labels.add(label)
             kinds.add(kind)
     placed = 0
     for path in model_files():
-        for model in psyche_files.read(path):
+        for model in models_in(path):
             if model.name not in labels and not model.name.startswith("Witch") and EAL.does_asset_exist(MODELS + "/SM_" + model.name):
                 attempt("Placing " + model.name, put_model, model)
                 placed += 1
@@ -941,6 +993,9 @@ def put_what_is_missing():
         if kind not in kinds:
             attempt(title, job)
             placed += 1
+    if "PlayerStart" in kinds:
+        attempt("Moving the start to the bed", move_start)
+    placed += psyche_home_setup.put_what_is_missing(labels)
     note(True, "placed %d things or groups of things in the map" % placed)
 
 
@@ -969,8 +1024,8 @@ def make_map(step):
 
 
 def look_from_start():
-    x, y, z = INFO["start"]
-    editor().set_level_viewport_camera_info(unreal.Vector(x - 420, y - 130, z + 230), unreal.Rotator(roll=0, pitch=-6, yaw=14))
+    (x, y, z), yaw = HOME["overlook"]
+    editor().set_level_viewport_camera_info(unreal.Vector(x, y, z), unreal.Rotator(roll=0, pitch=-8, yaw=yaw))
 
 
 # ---------------------------------------------------------------- run
@@ -982,7 +1037,7 @@ def map_exists():
 
 
 def assets_exist():
-    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWitchShadow", MODELS + "/SM_Witch", MODELS + "/SM_CollisionSolid",
+    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheExplorerShadow", MATERIALS + "/MPC_Home", MATERIALS + "/M_PsycheJournal", MODELS + "/SM_HomeRoom", MODELS + "/SM_Journal", MODELS + "/SM_Witch", MODELS + "/SM_CollisionSolidb",
               BLUEPRINTS + "/" + SIMPLE_WITCH, BLUEPRINTS + "/" + RULES]
     return all(EAL.does_asset_exist(p) for p in needed)
 
@@ -1042,7 +1097,7 @@ def wrap_up():
     if not done:
         unreal.EditorDialog.show_message("Psyched Explorer", text, unreal.AppMsgType.OK)
         return
-    text += "\n\nPlay now? The witch then stands in front of you. Without Play you only fly over the map.\nClick into the picture to move her. It can look grey while Unreal prepares shaders."
+    text += "\n\nPlay now? It starts black, with birds. Then she wakes up in her cabin. Without Play you only fly over the map.\nClick into the picture so that the keys reach the game. It can look grey while Unreal prepares shaders."
     if unreal.EditorDialog.show_message("Psyched Explorer", text, unreal.AppMsgType.YES_NO) == unreal.AppReturnType.YES:
         unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()
 
@@ -1050,7 +1105,7 @@ def wrap_up():
 def watch():
     """Lets the understudy look on whenever Play is pressed."""
     import psyche_play
-    unreal.register_slate_post_tick_callback(psyche_play.Watch(asset_paths(), INFO, note_later, lambda: class_of(explorer())))
+    unreal.register_slate_post_tick_callback(psyche_play.Watch(asset_paths(), INFO, note_later, lambda: class_of(explorer()), HOME, WORDS))
 
 
 class Queue:
@@ -1085,3 +1140,6 @@ def ensure():
     if os.path.isdir(os.path.join(PROJECT, "Content", "Psyche")):
         note(True, "the folder Content/Psyche is left from the first version of this setup. Nothing uses it and it can be deleted")
     Queue([open_right_level, unreal.SystemLibrary.collect_garbage, make_assets, unreal.SystemLibrary.collect_garbage, watch, wrap_up])
+
+
+import psyche_home_setup  # noqa: E402  (it uses the functions above)

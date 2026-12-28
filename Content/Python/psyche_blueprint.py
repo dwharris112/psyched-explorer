@@ -6,6 +6,7 @@ a search for "Branch" also finds "Break Branch".
 """
 import unreal
 
+import psyche_home
 import psyche_logic
 
 LIB = unreal.BlueprintEditorLibrary
@@ -24,7 +25,8 @@ def is_pin(pin):
 
 # Functions that do something and so have execution pins. The others only work something out.
 RUNS = {"SetScalarParameterValue", "SetVectorParameterValue", "GetAllActorsWithTag", "PlaySoundAtLocation", "PushSoundMixModifier", "SetSoundMixClassOverride", "OpenLevel",
-        "LineTraceSingle", "AddMovementInput", "AddControllerYawInput", "AddControllerPitchInput", "Jump", "StopJumping", "K2_SetRelativeLocation", "DrawText"}
+        "LineTraceSingle", "AddMovementInput", "AddControllerYawInput", "AddControllerPitchInput", "Jump", "StopJumping", "K2_SetWorldLocation", "SetViewTargetWithBlend", "K2_SetActorLocationAndRotation", "K2_SetActorRotation",
+        "SetControlRotation", "SetActorEnableCollision", "SetManualCameraFade", "SaveGameToSlot", "LoadGameFromSlot", "DoesSaveGameExist", "CreateSaveGameObject"}
 
 
 def is_branch(node):
@@ -34,10 +36,11 @@ def is_branch(node):
 class Drawer:
     has_timeline = True
 
-    def __init__(self, blueprint, graph, assets, start):
-        """assets: collection, mix, map, tag, sounds {name: path}, classes {name: path}. start: position of this row of nodes."""
+    def __init__(self, blueprint, graph, assets, start, hers=True):
+        """assets: collections {name of a number: path}, mix, map, tag, sounds {name: path}, classes {name: path}, progress (what is saved).
+        start: position of this row of nodes. hers: the Blueprint is the player herself, not something else in the map."""
         self.blueprint, self.graph, self.assets = blueprint, graph, assets
-        self.x, self.y, self.count = start[0], start[1], 0
+        self.x, self.y, self.count, self.hers = start[0], start[1], 0, hers
         self.flow = []          # execution pins waiting for the next node
         self.spelling = {}      # function name -> the way this engine spells a reference to it
         self.replay = None
@@ -50,7 +53,7 @@ class Drawer:
         column, row = divmod(self.count, 7)
         return unreal.Vector2D(self.x + column * 330, self.y + row * 170)
 
-    def spell(self, names, fits, paste):
+    def spell(self, names, fits, paste, search=None):
         """The first node that fits, whichever way Unreal hands it out. names: references to try, the plain one last."""
         key, refused, seen = names[0], [], []
         tries = ([self.spelling[key]] if key in self.spelling else []) + list(names)
@@ -61,7 +64,8 @@ class Drawer:
                 return node
             if node:
                 refused.append(LIB.get_node_title(node))
-        wanted = names[-1].split(".")[-1]
+                self.refused += 1
+        wanted = search or names[-1].split(".")[-1]
         for match in list(LIB.find_node_references(self.graph, wanted))[:12]:
             name = str(match.get_editor_property("reference"))
             seen.append(name)
@@ -71,11 +75,12 @@ class Drawer:
                 return node
             if node:
                 refused.append(LIB.get_node_title(node))
-        self.refused += len(refused)
+                self.refused += 1
         for node in self.paste(paste):
             if fits(node):
                 return node
             refused.append(LIB.get_node_title(node))
+            self.refused += 1
         raise RuntimeError("Unreal has no node that works as %s. Refused: %s. Its own list: %s" % (key, ", ".join(refused) or "nothing", "; ".join(seen) or "empty"))
 
     def paste(self, body):
@@ -181,10 +186,10 @@ class Drawer:
     # ---- memory
 
     def get(self, name):
-        return self.call("KismetMaterialLibrary.GetScalarParameterValue", Collection=self.assets["collection"], ParameterName=name)
+        return self.call("KismetMaterialLibrary.GetScalarParameterValue", Collection=self.assets["collections"][name], ParameterName=name)
 
     def set(self, name, value):
-        self.call("KismetMaterialLibrary.SetScalarParameterValue", Collection=self.assets["collection"], ParameterName=name, ParameterValue=value)
+        self.call("KismetMaterialLibrary.SetScalarParameterValue", Collection=self.assets["collections"][name], ParameterName=name, ParameterValue=value)
 
     def keep(self, name, value):
         """Works a value out once and reads it back, so later nodes do not repeat the sum."""
@@ -193,10 +198,10 @@ class Drawer:
 
     def set4(self, name, x, y, z, w):
         color = self.call("KismetMathLibrary.MakeColor", R=x, G=y, B=z, A=w)
-        self.call("KismetMaterialLibrary.SetVectorParameterValue", Collection=self.assets["collection"], ParameterName=name, ParameterValue=color)
+        self.call("KismetMaterialLibrary.SetVectorParameterValue", Collection=self.assets["collections"][name], ParameterName=name, ParameterValue=color)
 
     def get4(self, name):
-        color = self.call("KismetMaterialLibrary.GetVectorParameterValue", Collection=self.assets["collection"], ParameterName=name)
+        color = self.call("KismetMaterialLibrary.GetVectorParameterValue", Collection=self.assets["collections"][name], ParameterName=name)
         return self.call("KismetMathLibrary.BreakColor", out=("R", "G", "B", "A"), InColor=color)
 
     # ---- order
@@ -220,7 +225,12 @@ class Drawer:
 
     def _split(self, vector): return self.call("KismetMathLibrary.BreakVector", out=("X", "Y", "Z"), InVec=vector)
 
-    def place(self): return self._split(self.call("Actor.K2_GetActorLocation"))
+    def _her(self):
+        """Fills the target of a function that is meant for the player."""
+        return {} if self.hers else {"target": self.call("GameplayStatics.GetPlayerPawn", PlayerIndex=0)}
+
+    def _spot(self): return self.call("Actor.K2_GetActorLocation", **self._her())
+    def place(self): return self._split(self._spot())
     def speed(self): return self.call("KismetMathLibrary.VSizeXY", A=self.call("Actor.GetVelocity"))
     def on_ground(self): return self.call("Character.CanJump")
 
@@ -257,14 +267,135 @@ class Drawer:
         down = self.minimum(self.mul(nz, -1.0), -0.05)
         return self.add(self._split(spot)[2], below), self.div(nx, down), self.div(ny, down)
 
+    def touches(self, x, y, below):
+        """Whether there is anything of an unseen copy of the ground at this place."""
+        top = self.call("KismetMathLibrary.MakeVector", X=x, Y=y, Z=6000.0 - below)
+        end = self.call("KismetMathLibrary.MakeVector", X=x, Y=y, Z=-6000.0 - below)
+        return self.call("KismetSystemLibrary.LineTraceSingle", out=("ReturnValue",), Start=top, End=end, bTraceComplex=True)[0]
+
+    def _nearest(self, tag):
+        found = self.call("GameplayStatics.GetAllActorsWithTag", out="OutActors", Tag=tag)
+        return self.call("GameplayStatics.FindNearestActor", out=("ReturnValue", "Distance"), Origin=self._spot(), ActorsToCheck=found)
+
     def mushroom(self):
-        found = self.call("GameplayStatics.GetAllActorsWithTag", out="OutActors", Tag=self.assets["tag"])
-        actor, away = self.call("GameplayStatics.FindNearestActor", out=("ReturnValue", "Distance"), Origin=self.call("Actor.K2_GetActorLocation"), ActorsToCheck=found)
+        actor, away = self._nearest(self.assets["tag"])
         return (away, *self._split(self.call("Actor.K2_GetActorLocation", target=actor)))
+
+    # ---- for psyche_home.py
+
+    def thing(self):
+        """How far the nearest thing is that can be used, and the thing."""
+        actor, away = self._nearest("Interactable")
+        return away, actor
+
+    def tagged(self, actor, tag): return self.call("Actor.ActorHasTag", target=actor, Tag=tag)
+
+    def _turn_to(self, x, y, z, tx, ty, tz):
+        vector = lambda *v: self.call("KismetMathLibrary.MakeVector", X=v[0], Y=v[1], Z=v[2])       # noqa: E731
+        return self.call("KismetMathLibrary.FindLookAtRotation", Start=vector(x, y, z), Target=vector(tx, ty, tz))
+
+    def _look_through(self, actor, seconds):
+        self.call("PlayerController.SetViewTargetWithBlend", target=self._player(), NewViewTarget=actor, BlendTime=float(seconds), BlendFunc="VTBlend_Cubic")
+
+    def view(self, name, seconds): self._look_through(self._nearest("View" + name)[0], seconds)
+    def view_player(self, seconds): self._look_through(self.call("GameplayStatics.GetPlayerPawn", PlayerIndex=0), seconds)
+
+    def set_view_near(self, name, x, y, z):
+        """Puts a camera beside something small, on the side she comes from."""
+        px, py, _ = self.place()
+        dx, dy = self.sub(px, x), self.sub(py, y)
+        k = self.div(psyche_logic.CLOSE_UP, self.maximum(self.root(self.add(self.mul(dx, dx), self.mul(dy, dy))), 1.0))
+        ex = self.add(x, self.mul(self.sub(self.mul(dx, 0.62), self.mul(dy, 0.78)), k))
+        ey = self.add(y, self.mul(self.add(self.mul(dy, 0.62), self.mul(dx, 0.78)), k))
+        ez, tz = self.add(z, 46.0 - psyche_logic.FEET), self.add(z, 30.0 - psyche_logic.FEET)
+        self.call("Actor.K2_SetActorLocationAndRotation", target=self._nearest("View" + name)[0], NewLocation=self.call("KismetMathLibrary.MakeVector", X=ex, Y=ey, Z=ez),
+                  NewRotation=self._turn_to(ex, ey, ez, x, y, tz), bTeleport=True)
+
+    def put_player(self, x, y, z, yaw):
+        self.call("Actor.K2_SetActorLocationAndRotation", **self._her(), NewLocation=self.call("KismetMathLibrary.MakeVector", X=float(x), Y=float(y), Z=float(z)),
+                  NewRotation=self.call("KismetMathLibrary.MakeRotator", Roll=0.0, Pitch=0.0, Yaw=float(yaw)), bTeleport=True)
+
+    def look_along(self, yaw, pitch):
+        self.call("Controller.SetControlRotation", target=self._player(), NewRotation=self.call("KismetMathLibrary.MakeRotator", Roll=0.0, Pitch=float(pitch), Yaw=float(yaw)))
+
+    def face(self, x, y):
+        px, py, pz = self.place()
+        self.call("Actor.K2_SetActorRotation", **self._her(), NewRotation=self._turn_to(px, py, pz, x, y, pz), bTeleportPhysics=True)
+
+    def solid(self, tag, on): self.call("Actor.SetActorEnableCollision", target=self._nearest(tag)[0], bNewActorEnableCollision=on)
+
+    def fade(self, amount):
+        black = self.call("KismetMathLibrary.MakeColor", R=0.0, G=0.0, B=0.0, A=1.0)
+        self.call("PlayerCameraManager.SetManualCameraFade", target=self.call("GameplayStatics.GetPlayerCameraManager", PlayerIndex=0), InFadeAmount=amount, Color=black, bInFadeAudio=False)
+
+    # ---- saving. The saved game is a Blueprint of its own with one number for every name.
+
+    def _cast_to_progress(self):
+        path = self.assets["progress"]
+        name = path.rsplit(".", 1)[1][:-2]
+        outs = ("As" + name.replace("_", " "), "As" + name, "As" + name + "_C", "As" + name.replace("_", " ").replace("PlayerProgress", "Player Progress"))
+        node = self.spell(("cast " + name, "cast %s_C" % name, "cast " + path), lambda n: is_pin(LIB.find_input_pin(n, "Object")) and any(is_pin(LIB.find_output_pin(n, o)) for o in outs),
+                          ("K2Node_DynamicCast", ['TargetType="/Script/Engine.BlueprintGeneratedClass\'%s\'"' % path]), "Cast To " + name)
+        return node, next(o for o in outs if is_pin(LIB.find_output_pin(node, o)))
+
+    def _progress_node(self, way, name):
+        path, kind = self.assets["progress"], {"get": "K2Node_VariableGet", "set": "K2Node_VariableSet"}[way]
+        owner = path.rsplit(".", 1)[1]
+        find = LIB.find_output_pin if way == "get" else LIB.find_input_pin
+        return self.spell(("%s %s.%s" % (way, owner[:-2], name), "%s %s.%s" % (way, owner, name), "%s %s.%s" % (way, path, name)), lambda n: is_pin(find(n, name)) and is_pin(LIB.find_self_pin(n)),
+                          (kind, ['VariableReference=(MemberParent="/Script/Engine.BlueprintGeneratedClass\'%s\'",MemberName="%s")' % (path, name)]), name)
+
+    def can_save(self):
+        """Tries the special nodes out before anything is connected to them."""
+        if self.saves is None:
+            try:
+                self._cast_to_progress()
+                self._progress_node("get", psyche_home.PROGRESS[0])
+                self._progress_node("set", psyche_home.PROGRESS[0])
+                self.saves = True
+            except (RuntimeError, StopIteration) as problem:
+                self.saves = False
+                self.skipped.append("saving by itself, the editor script does it while you play in the editor: %s" % problem)
+        return self.saves
+
+    saves = None
+
+    def _as_progress(self, thing):
+        node, out = self._cast_to_progress()
+        self.feed(node, "Object", thing)
+        if is_pin(LIB.find_execute_pin(node)):
+            self.run_through(node)
+        return Wire(node, out)
+
+    def load(self, names):
+        if not self.can_save():
+            return
+        slot = dict(SlotName=self.assets["slot"], UserIndex=0)
+        there = self.call("GameplayStatics.DoesSaveGameExist", out=("ReturnValue",), **slot)[0]
+
+        def read():
+            saved = self._as_progress(self.call("GameplayStatics.LoadGameFromSlot", out=("ReturnValue",), **slot)[0])
+            for name in names:
+                node = self._progress_node("get", name)
+                self.feed(node, "self", saved)
+                self.set(name, Wire(node, name))
+        self.when(there, read)
+        self.set("SavesItself", 1.0)
+
+    def save(self, names):
+        if not self.can_save():
+            return
+        book = self._as_progress(self.call("GameplayStatics.CreateSaveGameObject", out=("ReturnValue",), SaveGameClass=self.assets["progress"])[0])
+        for name in names:
+            node = self._progress_node("set", name)
+            self.feed(node, "self", book)
+            self.feed(node, name, self.get(name))
+            self.run_through(node)
+        self.call("GameplayStatics.SaveGameToSlot", SaveGameObject=book, SlotName=self.assets["slot"], UserIndex=0)
 
     def sound(self, name, volume, pitch):
         self.optional("the sound " + name, lambda: self.call(
-            "GameplayStatics.PlaySoundAtLocation", Sound=self.assets["sounds"][name], Location=self.call("Actor.K2_GetActorLocation"), VolumeMultiplier=volume, PitchMultiplier=pitch))
+            "GameplayStatics.PlaySoundAtLocation", Sound=self.assets["sounds"][name], Location=self._spot(), VolumeMultiplier=volume, PitchMultiplier=pitch))
 
     def open_sound_mix(self):
         self.optional("the sound mix", lambda: self.call("GameplayStatics.PushSoundMixModifier", InSoundMixModifier=self.assets["mix"]))
@@ -278,14 +409,17 @@ class Drawer:
         eye = self.call("PlayerCameraManager.GetCameraLocation", target=self.call("GameplayStatics.GetPlayerCameraManager", PlayerIndex=0))
         self.set4("CameraPos", *self._split(eye), 0.0)
 
-    def raise_camera(self, height):
-        spot = self.call("KismetMathLibrary.MakeVector", X=0.0, Y=0.0, Z=height)
+    def raise_camera(self, height, closer):
+        """Moves the point the camera looks at. closer: how far it goes along her view, which shortens the way to the camera."""
+        x, y, z = self.place()
+        ax, ay, az = self._split(self.call("KismetMathLibrary.GetForwardVector", InRot=self.call("Pawn.GetControlRotation")))
+        spot = self.call("KismetMathLibrary.MakeVector", X=self.add(x, self.mul(ax, closer)), Y=self.add(y, self.mul(ay, closer)), Z=self.add(self.add(z, height), self.mul(az, closer)))
         problems = []
         for find in (self._boom_variable, self._boom_component, self._boom_cast):
             before = list(self.flow)
             try:
                 boom = find()
-                self.call("SceneComponent.K2_SetRelativeLocation", target=boom, NewLocation=spot)
+                self.call("SceneComponent.K2_SetWorldLocation", target=boom, NewLocation=spot)
                 return
             except RuntimeError as problem:
                 problems.append(str(problem))
@@ -327,10 +461,9 @@ def compile_it(blueprint):
     raise RuntimeError("the Blueprint did not compile: " + said)
 
 
-def tidy(blueprint, *drawers):
-    """Takes away the wrong nodes that Unreal handed out on the way."""
-    if any(d.refused or d.skipped for d in drawers):
-        LIB.remove_unused_nodes(blueprint)
+def tidy(blueprint):
+    """Takes away the wrong nodes that Unreal handed out on the way, and the ones that were only tried out."""
+    LIB.remove_unused_nodes(blueprint)
 
 
 def draw(blueprint, assets, info):
@@ -356,24 +489,21 @@ def draw(blueprint, assets, info):
     b.spelling, b.replay = update.spelling, replay
     b.flow = [LIB.find_then_pin(event)]
     psyche_logic.tick(b, info)
-    tidy(blueprint, b, update)
+    tidy(blueprint)
     compile_it(blueprint)
     return b.count + update.count, update.skipped + b.skipped
 
 
-def draw_prompt(blueprint, collection):
-    """The one line of text on the screen: how to eat the mushroom."""
+def draw_home(blueprint, assets, home, words):
+    """Event Tick -> life at home. A Blueprint of its own, so that the witch walks even if something here should fail."""
     LIB.remove_unused_nodes(blueprint)
     graph = LIB.find_event_graph(blueprint)
-    event = LIB.add_event_override(blueprint, "ReceiveDrawHUD", unreal.IntPoint(0, 0))
-    b = Drawer(blueprint, graph, {"collection": collection}, (400, 0))
+    event = LIB.add_event_override(blueprint, "ReceiveTick", unreal.IntPoint(0, 0))
+    if not event:
+        raise RuntimeError("the tick event could not be made")
+    b = Drawer(blueprint, graph, assets, (400, 0), hers=False)
     b.flow = [LIB.find_then_pin(event)]
-    seen = b.get("Prompt")
-    text = "E   eat the mushroom"
-    left = b.sub(b.mul(b.call("KismetMathLibrary.Conv_IntToDouble", InInt=Wire(event, "SizeX")), 0.5), 115.0)
-    top = b.mul(b.call("KismetMathLibrary.Conv_IntToDouble", InInt=Wire(event, "SizeY")), 0.8)
-    for shift, (r, g, bl) in ((2.0, (0.02, 0.006, 0.016)), (0.0, (0.93, 0.88, 0.66))):
-        color = b.call("KismetMathLibrary.MakeColor", R=r, G=g, B=bl, A=seen)
-        b.call("HUD.DrawText", Text=text, TextColor=color, ScreenX=b.add(left, shift), ScreenY=b.add(top, shift), Scale=1.4)
-    tidy(blueprint, b)
+    psyche_home.tick(b, home, words)
+    tidy(blueprint)
     compile_it(blueprint)
+    return b.count, b.skipped

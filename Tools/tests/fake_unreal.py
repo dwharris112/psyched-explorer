@@ -73,11 +73,26 @@ fn("PlayerController.WasInputKeyJustPressed", {"self": O, "Key": K}, {"ReturnVal
 fn("PlayerController.GetInputMouseDelta", {"self": O}, {"DeltaX": N, "DeltaY": N})
 fn("PlayerController.GetInputAnalogStickState", {"self": O, "WhichStick": "stick"}, {"StickX": N, "StickY": N})
 fn("PlayerCameraManager.GetCameraLocation", {"self": O}, {"ReturnValue": V})
-fn("SceneComponent.K2_SetRelativeLocation", {"self": O, "NewLocation": V}, {}, True)
-fn("HUD.DrawText", {"self": O, "Text": "text", "TextColor": C, "ScreenX": N, "ScreenY": N, "Scale": N}, {}, True)
+fn("SceneComponent.K2_SetWorldLocation", {"self": O, "NewLocation": V}, {}, True)
+fn("GameplayStatics.GetPlayerPawn", {"PlayerIndex": "int"}, {"ReturnValue": O})
+fn("KismetMathLibrary.FindLookAtRotation", {"Start": V, "Target": V}, {"ReturnValue": R})
+fn("Actor.ActorHasTag", {"self": O, "Tag": S}, {"ReturnValue": B})
+fn("Actor.K2_SetActorLocationAndRotation", {"self": O, "NewLocation": V, "NewRotation": R, "bSweep": B, "bTeleport": B}, {"SweepHitResult": "hit", "ReturnValue": B}, True)
+fn("Actor.K2_SetActorRotation", {"self": O, "NewRotation": R, "bTeleportPhysics": B}, {"ReturnValue": B}, True)
+fn("Actor.SetActorEnableCollision", {"self": O, "bNewActorEnableCollision": B}, {}, True)
+fn("Controller.SetControlRotation", {"self": O, "NewRotation": R}, {}, True)
+fn("PlayerController.SetViewTargetWithBlend", {"self": O, "NewViewTarget": O, "BlendTime": N, "BlendFunc": "blend", "BlendExp": N, "bLockOutgoing": B}, {}, True)
+fn("PlayerCameraManager.SetManualCameraFade", {"self": O, "InFadeAmount": N, "Color": C, "bInFadeAudio": B}, {}, True)
+fn("GameplayStatics.DoesSaveGameExist", {"SlotName": "string", "UserIndex": "int"}, {"ReturnValue": B}, True)
+fn("GameplayStatics.LoadGameFromSlot", {"SlotName": "string", "UserIndex": "int"}, {"ReturnValue": O}, True)
+fn("GameplayStatics.CreateSaveGameObject", {"SaveGameClass": "class"}, {"ReturnValue": O}, True)
+fn("GameplayStatics.SaveGameToSlot", {"SaveGameObject": O, "SlotName": "string", "UserIndex": "int"}, {"ReturnValue": B}, True)
 fn("self.Boom", {}, {"Boom": O})
 fn("branch", {"Condition": B}, {}, True)
-KEYS = {"W", "A", "S", "D", "E", "R", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "Gamepad_LeftThumbstick", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left"}
+KEYS = {"W", "A", "S", "D", "E", "R", "F", "J", "Q", "One", "Two", "Three", "Four", "Five", "End", "Delete", "LeftControl", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "LeftMouseButton",
+        "MouseScrollUp", "MouseScrollDown", "Gamepad_LeftThumbstick", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left", "Gamepad_FaceButton_Right", "Gamepad_FaceButton_Top", "Gamepad_Special_Left",
+        "Gamepad_Special_Right", "Gamepad_RightShoulder", "Gamepad_LeftShoulder", "Gamepad_DPad_Up", "Gamepad_DPad_Down"}
+CAST = {"Object": O}, {"AsSG Player Progress": "progress"}, True
 
 
 class Node:
@@ -117,7 +132,8 @@ class Pin:
             assert a.name not in a.node.next, "an execution pin can only lead to one place: " + a.node.ref
             a.node.next[a.name] = (b.node, b.name)
             return True
-        if a.way != "out" or b.way != "in" or a.node.outputs[a.name] != b.node.inputs[b.name]:
+        given, wanted = (x.node.outputs if x.way == "out" else x.node.inputs if x.way == "in" else {} for x in (a, b))
+        if a.way != "out" or b.way != "in" or (given[a.name] != wanted[b.name] and (given[a.name], wanted[b.name]) != ("progress", O)):
             return False
         b.node.links[b.name] = (a.node, a.name)
         return True
@@ -136,7 +152,7 @@ class Pin:
             return False
         if kind == B:
             value = {"true": True, "false": False}[text]
-        if kind == O and not text.startswith("/Game/"):
+        if kind in (O, "class") and not text.startswith("/Game/"):
             return False
         self.node.values[self.name] = value
         return True
@@ -145,7 +161,7 @@ class Pin:
 class BlueprintLibrary:
     # What a real Unreal 5.9 did: "Branch" is no reference, and the search for it also finds "Break Branch".
     branch = "|Utilities|FlowControl|Branch"    # the reference that works, or "" if no reference does
-    refuses, can_paste = (), True
+    refuses, can_paste, saving = (), True, True
 
     def __init__(self, store):
         self.store, self.nodes, self.compiled = store, [], 0
@@ -176,7 +192,26 @@ class BlueprintLibrary:
             return self.make("Break Branch", {"Struct": O}, {"Value": N}, False)
         if ref and ref == self.branch:
             return self.make("branch", *FUNCTIONS["branch"])
+        # Nodes for the saved game: which spelling works is not known, so the stand-in takes the plainest one.
+        if ref == "cast SG_PlayerProgress" and self.saving:
+            return self.make(ref, *CAST)
+        way = re.match(r"(get|set) SG_PlayerProgress\.(\w+)$", ref or "")
+        if way and self.saving and way.group(2) in self.store["/Game/MushroomForest/Blueprints/SG_PlayerProgress"].variables:
+            return self.member(*way.groups())
         return self.make(ref, *FUNCTIONS[ref]) if ref in FUNCTIONS and ref != "branch" and ref not in self.refuses else None
+
+    def member(self, way, name):
+        if way == "get":
+            return self.make("get " + name, {"self": "progress"}, {name: N}, False)
+        return self.make("set " + name, {"self": "progress", name: N}, {"Output_Get": N}, True)
+
+    def add_member_variable(self, bp, name, kind):
+        bp.__dict__.setdefault("variables", {})[name] = kind
+        return True
+
+    def get_basic_type_by_name(self, name):
+        assert name in ("int", "int64", "byte", "bool", "real", "float", "double", "name", "string", "text"), name
+        return name
 
     def import_nodes_from_text(self, graph, text):
         assert text.startswith("Begin Object Class=/Script/BlueprintGraph.K2Node_") and text.endswith("End Object\n")
@@ -184,6 +219,8 @@ class BlueprintLibrary:
             return []
         if "K2Node_IfThenElse" in text:
             return [self.make("branch", *FUNCTIONS["branch"])]
+        if "PlayerProgress" in text:
+            return []       # Unreal would, but the reference works first, or nothing does
         if "K2Node_VariableGet" in text:
             return [self.make("self.Boom", *FUNCTIONS["self.Boom"])]
         ref = "%s.%s" % re.search(r"Script/Engine\.(\w+)'\",MemberName=\"(\w+)\"", text).groups()
@@ -191,7 +228,7 @@ class BlueprintLibrary:
         return [self.make(ref, *FUNCTIONS[ref])]
 
     def add_event_override(self, bp, name, where):
-        return self.make("event " + name, {}, {"ReceiveTick": {"DeltaSeconds": N}, "ReceiveDrawHUD": {"SizeX": "int", "SizeY": "int"}}[name], False)
+        return self.make("event " + name, {}, {"ReceiveTick": {"DeltaSeconds": N}}[name], False)
 
     def add_timeline(self, graph, name, where):
         return self.make("timeline", {}, {}, False)
@@ -244,7 +281,7 @@ class Module(types.ModuleType):
             raise AttributeError(n)
         if n.startswith("MaterialExpression"):
             return type(n, (), {})
-        if n.endswith(("Trace", "Settings", "Model", "Property", "Offsets", "OutputType", "SamplerType", "MsgType", "ReturnType", "Mode", "Flag", "Address", "Source", "Transform", "Method", "Query", "Stick")) and n != "Transform":
+        if n.endswith(("Trace", "Settings", "Model", "Property", "Offsets", "OutputType", "SamplerType", "MsgType", "ReturnType", "Mode", "Flag", "Address", "Source", "Transform", "Method", "Query", "Stick", "Filter", "BlendMode", "Function")) and n != "Transform":
             return Enum()
         return type(n, (Obj,), {"__init__": lambda self, *a, **k: Obj.__init__(self, n)})
 
@@ -255,6 +292,7 @@ class Level:
 
     def __init__(self):
         self.path, self.handed_out, self.actors, self.rules, self.saved = "/Temp/Untitled_1", [], [], None, None
+        self.made_by = {}
 
     def hand_out(self, thing):
         self.handed_out.append(weakref.ref(thing))
@@ -279,6 +317,11 @@ class Actor:
     def get_actor_label(self): return self.record["label"]
     def set_actor_label(self, label): self.record["label"] = label
     def set_editor_property(self, k, v): self.record[k] = v
+    def get_actor_location(self): return self.record["where"]
+
+    def set_actor_location_and_rotation(self, where, turn, sweep, teleport):
+        self.record["where"] = where
+        return True
 
     def get_editor_property(self, k):
         return self.level.hand_out(Obj(k)) if k == "audio_component" else self.record.setdefault(k, Obj(k))
@@ -325,6 +368,7 @@ def install(saved):
         def create_asset(self, name, folder, cls, factory):
             assert factory is not None, name
             store[folder + "/" + name] = Obj(cls.__name__, name)
+            level.made_by[folder + "/" + name] = factory
             return store[folder + "/" + name]
 
         def import_asset_tasks(self, tasks):
@@ -367,6 +411,7 @@ def install(saved):
 
     class Actors:
         def spawn_actor_from_class(self, cls, where, turn):
+            assert cls, "nothing to place"
             level.actors.append({"kind": cls.__name__, "label": "", "where": where})
             placed.append((cls.__name__, where))
             return level.hand_out(Actor(level, level.actors[-1]))
@@ -460,6 +505,7 @@ def install(saved):
     u.SystemLibrary = type("S", (), {"get_engine_version": staticmethod(lambda: "test"), "get_command_line": staticmethod(lambda: ""), "collect_garbage": staticmethod(lambda: None)})
     u.EditorDialog = type("D", (), {"show_message": staticmethod(lambda *a: notes.append("DIALOG " + a[1]) or ("YES" if a[2] == "YES_NO" else "OK"))})
     u.Character = type("Character", (Obj,), {})
+    u.HUD = type("HUD", (Obj,), {"static_class": classmethod(lambda c: c), "get_path_name": classmethod(lambda c: "/Script/Engine.HUD")})
     u.StaticMeshComponent, u.CameraComponent, u.SpringArmComponent = (type(n, (Obj,), {"__init__": lambda self, n=n: Obj.__init__(self, n)}) for n in ("StaticMeshComponent", "CameraComponent", "SpringArmComponent"))
     u.EditorLoadingAndSavingUtils = LoadingAndSaving
 

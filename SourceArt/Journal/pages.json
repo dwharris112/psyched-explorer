@@ -1,0 +1,28 @@
+{
+ "cells": {
+  "first_left": 0,
+  "first_right": 1,
+  "after_left_1": 2,
+  "after_left_2": 3,
+  "after_left_3": 4,
+  "after_right": 5,
+  "map_left": 6,
+  "map_right": 7,
+  "specimens_left": 8,
+  "specimens_right": 9,
+  "species1_left": 10,
+  "species1_right_0": 11,
+  "species1_right_1": 12,
+  "species1_right_2": 13,
+  "elsewhere_left_0": 14,
+  "elsewhere_left_1": 15,
+  "elsewhere_right": 16,
+  "thoughts_left": 17,
+  "thoughts_right_0": 18,
+  "thoughts_right_1": 19,
+  "thoughts_right_2": 20,
+  "thoughts_right_3": 21
+ },
+ "across": 4,
+ "down": 3
+}

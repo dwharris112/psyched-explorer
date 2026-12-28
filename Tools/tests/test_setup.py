@@ -1,12 +1,13 @@
 """Runs the whole editor setup against a stand-in for Unreal's Python module.
 
 It checks that the setup runs from start to end, goes on after a crash, and lets go of the level it fills, that every material input it wires is one the shader
-text uses and the other way round, and that the HLSL of every Custom node compiles (needs
-glslangValidator). It does not prove that Unreal accepts the result.
+text uses and the other way round, and that the HLSL of every Custom node compiles (with
+glslangValidator, or without it as GLSL in the graphics driver, which is less strict). It does not prove that Unreal accepts the result.
 """
 import gc
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,7 +91,7 @@ def kind(node, out):
     if c == "MaterialExpressionTextureCoordinate":
         return "float2"
     if c == "MaterialExpressionCollectionParameter":
-        return "float4" if node.props["parameter_name"] in psyche_setup.VECTORS else "float"
+        return "float4" if node.props["parameter_name"] in {**psyche_setup.VECTORS, **psyche_setup.HOME_VECTORS} else "float"
     if c in ("MaterialExpressionScalarParameter", "MaterialExpressionMultiply"):
         return "float"
     if c == "MaterialExpressionCustom":
@@ -98,6 +99,23 @@ def kind(node, out):
     return "float3"
 
 
+def as_glsl(name, glob, ret, args, call, code):
+    """The shader texts are written so that both languages can read them."""
+    from preview import GLSL_HEAD
+    ctx = as_glsl.__dict__.setdefault("ctx", None) or __import__("moderngl").create_standalone_context(backend="egl")
+    as_glsl.ctx = ctx
+    glob = re.sub(r"Texture2D (\w+); SamplerState \w+;", r"uniform sampler2D \1;", glob)
+    glob = re.sub(r"^(float\d?) (g_\w+);", r"uniform \1 \2;", glob, flags=re.M)
+    text = GLSL_HEAD + glob + "\n%s Node(%s)\n{\n%s\n}\nout vec4 color;\nvoid main() { color = vec4(vec3(Node(%s)), 1.0); }\n" % (ret, ", ".join(args), code, ", ".join(call))
+    try:
+        ctx.program(vertex_shader="#version 330\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }", fragment_shader=text)
+    except Exception as problem:
+        return str(problem)[:900]
+    return ""
+
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "preview"))
+STRICT = shutil.which("glslangValidator")
 bad = 0
 for m, n in customs:
     code, names = n.props["code"], [i.props["input_name"] for i in n.props["inputs"]]
@@ -121,18 +139,24 @@ for m, n in customs:
     # so the shared functions are checked as plain functions.
     if "PsycheLib Lib;" in code:
         shared, code = code.split("PsycheLib Lib;")
-        if m.name + n.props["description"] == "M_PsycheWitchWitch pose":
+        if m.name + n.props["description"] == "M_PsycheExplorerWitch pose":
             print("longest shader text: %d characters" % len(shared))
         glob += shared.split("{", 1)[1].rsplit("};", 1)[0]
         code = code.replace("Lib.psy_", "psy_")
     ret = "float" if str(n.props["output_type"]).endswith("1") else "float3"
-    src = ("#define Texture2DSample(T, S, uv) T.Sample(S, uv)\n" + glob + "%s Node(%s)\n{\n%s\n}\n" % (ret, ", ".join(args), code)
+    src = ("#define Texture2DSample(T, S, uv) T.Sample(S, uv)\n#define Texture2DSampleLevel(T, S, uv, l) T.SampleLevel(S, uv, l)\n" + glob + "%s Node(%s)\n{\n%s\n}\n" % (ret, ", ".join(args), code)
            + "float4 main() : SV_Target { return float4(Node(%s)%s, 1.0); }\n" % (", ".join(call), ".xxx" if ret == "float" else ""))
+    if not STRICT:
+        said = as_glsl(m.name, glob, ret, args, call, code)
+        if said:
+            bad += 1
+            print("  shader problem:", m.name, n.props["description"], said)
+        continue
     f = os.path.join(saved, "%s_%s.hlsl" % (m.name, n.props["description"].replace(" ", "_")))
     open(f, "w").write(src)
     r = subprocess.run(["glslangValidator", "-D", "-V", "-S", "frag", "-e", "main", "-o", os.devnull, f], capture_output=True, text=True)
     if r.returncode:
         bad += 1
         print("  HLSL problem:", f, r.stdout[:1500])
-print("custom nodes checked,", bad, "problems")
+print("custom nodes checked as %s, %d problems" % ("HLSL" if STRICT else "GLSL, because glslangValidator is not installed", bad))
 sys.exit(1 if bad else 0)

@@ -17,7 +17,10 @@ DRAWINGS = 12.0             # drawings per second
 LENGTH = 20.0
 PI = 3.14159265
 MIDDLE, OTHER = 20000.0, 40000.0    # how far below the map the two unseen copies of the ground lie
-SOUND_CLASSES = ("Air", "Birds", "TreeBreath", "OtherAir", "Rumble")
+TRAIL = 60000.0             # and the bare ground of the trails, for the sound of her steps
+CLOSE_UP = 98.0            # from a mushroom to the camera that looks at it
+CLOSER = 70.0              # how much closer the camera comes inside the house
+SOUND_CLASSES = ("Air", "Birds", "TreeBreath", "OtherAir", "Rumble", "Indoors", "Hearth")
 
 # Starting values. Anything here can be read and set by name.
 STATE = {
@@ -39,10 +42,15 @@ def curve(b, keys, t):
 
 def advance(b):
     """The Timeline's Update: moves the transformation on."""
-    b.set("Seconds", b.minimum(b.add(b.get("Seconds"), b.delta()), LENGTH))
+    b.set("Seconds", b.minimum(b.add(b.get("Seconds"), b.mul(b.delta(), b.sub(1.0, b.get("Pause")))), LENGTH))
 
 
 def controls(b):
+    """Hold is set while she wakes up, sits, reads or looks at something. Sitting down, she may still look around."""
+    may_walk = b.lt(b.get("Hold"), 0.5)
+    free = b.pick(may_walk, 1.0, 0.0)
+    look = b.pick(b.either(may_walk, b.lt(b.absolute(b.sub(b.get("Mode"), 4.0)), 0.5)), 1.0, 0.0)
+
     def held(*names):
         on = b.key(names[0])
         for n in names[1:]:
@@ -54,13 +62,14 @@ def controls(b):
     pace = b.add(b.mul(held("LeftShift", "Gamepad_LeftThumbstick"), RUN - WALK), WALK)
     # Walking slantwise is not faster than walking straight.
     pace = b.mul(pace, b.lerp(1.0, 0.7071, b.absolute(b.mul(ahead, aside))))
+    pace = b.mul(pace, free)
     b.walk(b.look_yaw(), b.mul(ahead, pace), b.mul(aside, pace))
     mx, my = b.mouse()
     rx, ry = b.stick(False)
     turn = b.mul(b.delta(), STICK)
-    b.turn(b.add(b.mul(mx, MOUSE), b.mul(rx, turn)), b.mul(b.add(b.mul(my, MOUSE), b.mul(ry, turn)), -1.0))
-    b.jump(b.either(b.key("SpaceBar"), b.key("Gamepad_FaceButton_Bottom")))
-    b.when(b.pressed("R"), b.restart)
+    b.turn(b.mul(b.add(b.mul(mx, MOUSE), b.mul(rx, turn)), look), b.mul(b.add(b.mul(my, MOUSE), b.mul(ry, turn)), b.mul(look, -1.0)))
+    b.jump(b.both(may_walk, b.either(b.key("SpaceBar"), b.key("Gamepad_FaceButton_Bottom"))))
+    b.when(b.both(may_walk, b.either(b.pressed("R"), b.pressed("Gamepad_Special_Right"))), b.restart)
 
 
 def tick(b, info):
@@ -75,21 +84,13 @@ def tick(b, info):
     feet = b.sub(z, FEET)
     b.set4("PlayerPos", x, y, feet, 0.0)
 
-    # ---- the mushroom
-    fresh = b.lt(b.get("Started"), 0.5)
-    hungry = b.both(fresh, b.lt(b.get("EatClock"), 0.0))
-
-    def look_for_mushrooms():
-        away, mx, my, mz = b.mushroom()
-        near = b.lt(away, REACH)
-        b.set("Prompt", b.interp(b.get("Prompt"), b.pick(near, 1.0, 0.0), dt, 6.0))
-
-        def pick_it():
-            b.set("EatClock", 0.0)
-            b.set4("Eaten", mx, my, mz, 1.0)
-        b.when(b.both(near, b.either(b.pressed("E"), b.pressed("Gamepad_FaceButton_Left"))), pick_it)
-
-    b.when(hungry, look_for_mushrooms, lambda: b.set("Prompt", b.interp(b.get("Prompt"), 0.0, dt, 6.0)))
+    # ---- the mushroom. psyche_home.py asks what to do with it, and sets Consume when she eats it.
+    def swallow():
+        mx, my, mz, _ = b.get4("MushroomAt")
+        b.set("EatClock", 0.0)
+        b.set4("Eaten", mx, my, mz, 1.0)
+    b.when(b.both(b.gt(b.get("Consume"), 0.5), b.both(b.lt(b.get("Started"), 0.5), b.lt(b.get("EatClock"), 0.0))), swallow)
+    b.set("Consume", 0.0)
 
     def eating():
         now = b.keep("EatClock", b.add(b.get("EatClock"), dt))
@@ -142,7 +143,7 @@ def tick(b, info):
     swell = b.add(b.mul(b.sin(b.add(b.mul(x, 0.0038), b.mul(clock, 0.9))), b.cos(b.sub(b.mul(y, 0.0032), b.mul(clock, 0.7)))),
                   b.mul(b.sin(b.add(b.mul(b.add(x, y), 0.0044), b.mul(clock, 1.35))), 0.45))
     lift = b.keep("Lift", b.add(rise, b.mul(swell, b.mul(undulate, 38.0))))
-    b.raise_camera(b.add(lift, CAMERA - FEET))
+    b.raise_camera(b.add(lift, CAMERA - FEET), b.mul(b.get("Inside"), CLOSER))
 
     # ---- the witch
     pace = b.keep("ShownSpeed", b.interp(b.get("ShownSpeed"), b.speed(), dt, 10.0))
@@ -156,7 +157,10 @@ def tick(b, info):
 
         def footfall():
             b.set("LastStep", step)
-            b.when(b.gt(pace, 60.0), lambda: b.sound("S_Step", b.remap(pace, 60.0, 520.0, 0.25, 0.6), b.remap(b.sin(b.mul(step, 2.7)), -1.0, 1.0, 0.9, 1.1)))
+
+            def tread(name):
+                b.sound(name, b.remap(pace, 60.0, 520.0, 0.25, 0.6), b.remap(b.sin(b.mul(step, 2.7)), -1.0, 1.0, 0.9, 1.1))
+            b.when(b.gt(pace, 60.0), lambda: b.when(b.gt(b.get("OnWood"), 0.5), lambda: tread("S_StepWood"), lambda: b.when(b.touches(x, y, TRAIL), lambda: tread("S_StepDirt"), lambda: tread("S_StepGrass"))))
         b.when(b.gt(step, b.add(b.get("LastStep"), 0.5)), footfall)
     b.when(grounded, stride)
 
@@ -167,12 +171,15 @@ def tick(b, info):
         b.set("PoseFrame", drawing)
         b.set4("PoseA", time, pace, b.get("Stride"), b.pick(grounded, 0.0, 1.0))
         chewing = b.get("EatClock")
-        b.set4("PoseB", b.pick(b.ge(chewing, 0.0), b.clamp(b.div(chewing, EAT_TIME), 0.0, 1.0), -1.0), b.maximum(morph, b.mul(b.get("Started"), 0.03)), 0.0, 0.0)
+        b.set4("PoseB", b.pick(b.ge(chewing, 0.0), b.clamp(b.div(chewing, EAT_TIME), 0.0, 1.0), -1.0), b.maximum(morph, b.mul(b.get("Started"), 0.03)), b.get("SeatHigh"), b.get("SeatBack"))
         # ---- sound follows at the same pace
         away = curve(b, curves["OtherAmbience"], t)
         pitch = curve(b, curves["AudioPitch"], t)
-        b.loudness("Air", b.lerp(1.0, 0.45, away), pitch)
-        b.loudness("Birds", curve(b, curves["Birds"], t), pitch)
+        walls = b.mul(b.get("Inside"), b.sub(1.0, b.mul(b.get("DoorOpen"), 0.55)))      # they keep most of the forest out
+        b.loudness("Air", b.mul(b.lerp(1.0, 0.45, away), b.lerp(1.0, 0.25, walls)), pitch)
+        b.loudness("Birds", b.mul(curve(b, curves["Birds"], t), b.lerp(1.0, 0.4, walls)), pitch)
+        b.loudness("Indoors", b.mul(walls, b.sub(1.0, away)), pitch)
+        b.loudness("Hearth", b.lerp(0.25, 1.0, b.get("Fire")), 1.0)
         b.loudness("TreeBreath", b.get("Breath"), 1.0)
         b.loudness("OtherAir", away, 1.0)
         b.loudness("Rumble", curve(b, curves["Rumble"], t), 1.0)
