@@ -4,12 +4,13 @@ The cases come from a real first run in Unreal 5.9: the search for "Branch" gave
 witch was thrown away, the game started with the default pawn, and the spores had no triangles left.
 """
 import gc
+import json
 import tempfile
 
 import fake_unreal
 
 gc.disable()
-SIMPLE, FULL = "BP_WitchExplorerSimple_C", "BP_WitchExplorer_C"
+SIMPLE, FULL = "BP_WitchExplorerSimple_C", "the witch with her nodes"
 
 
 def start(world):
@@ -27,7 +28,8 @@ def problems(world):
 def player(world):
     """Who Play would start with: the map's game mode and its pawn."""
     rules = world.level.rules
-    return rules.__name__, rules.defaults.get_editor_property("default_pawn_class").__name__
+    pawn = rules.defaults.get_editor_property("default_pawn_class").__name__
+    return rules.__name__, FULL if pawn == world.setup.WITCH + "_C" else pawn
 
 
 def fresh(**library):
@@ -59,12 +61,12 @@ assert player(w)[1] == FULL and problems(w) and all("without the sound" in p or 
 w = fresh(saving=False)     # no way to a node of the saved game: the editor script keeps the progress then
 start(w)
 assert player(w)[1] == FULL and [p for p in problems(w) if "without saving by itself" in p] and len(problems(w)) == 2, problems(w)
-assert any(a["label"] == "Home" and a["kind"] == "BP_Home_C" for a in w.level.actors)
+assert any(a["label"] == "PartHome" and a["kind"].startswith("BP_Home_") for a in w.level.actors)
 
 w = fresh(branch="", can_paste=False)       # no Branch at all: the witch without nodes plays
 start(w)
-assert not any(a["label"] == "Home" for a in w.level.actors), "without its nodes BP_Home has no place in the map"
-assert player(w) == ("BP_ForestGameMode_C", SIMPLE) and w.setup.WITCH not in str(sorted(w.disk)).replace(w.setup.SIMPLE_WITCH, "")
+assert not any(a["label"] == "PartHome" for a in w.level.actors), "without its nodes BP_Home has no place in the map"
+assert player(w) == ("BP_ForestGameMode_C", SIMPLE) and w.setup.WITCH not in str(sorted(w.disk))
 assert any("Unreal has no node that works as branch. Refused: Break Branch" in p for p in problems(w)), problems(w)
 assert open(w.setup.STAMP).read() == w.setup.VERSION
 
@@ -91,7 +93,7 @@ for name in ("BP_Witch", "BP_WitchSimple", "BP_ForestHUD", s.RULES):
 rules = w.store[s.BLUEPRINTS + "/" + s.RULES].made_class
 rules.defaults.set_editor_property("default_pawn_class", w.store[s.BLUEPRINTS + "/BP_Witch"].made_class)
 rules.defaults.set_editor_property("hud_class", w.store[s.BLUEPRINTS + "/BP_ForestHUD"].made_class)
-mine = lambda a: a["label"].startswith(("Home", "Trail", "Journal", "Slips", "Use", "View", "MushroomFirst", "CollisionHome", "CollisionDoor", "CollisionTrail", "CollisionGroundHome")) or a["label"] in ("Fire", "Clock", "Indoors")     # noqa: E731
+mine = lambda a: a["label"].startswith(("Home", "Part", "Trail", "Journal", "Slips", "Use", "View", "MushroomFirst", "CollisionHome", "CollisionDoor", "CollisionTrail", "CollisionGroundHome")) or a["label"] in ("Fire", "Clock", "Indoors")     # noqa: E731
 old = [dict(a, label=a["label"][:-1] if a["label"][:-1] in s.HOME["replaces"] else a["label"]) for a in finished if not mine(a)]
 old += [{"kind": "TargetPoint", "label": "Mushroom%02d" % (k + 1), "where": fake_unreal.Vec(*p)} for k, p in enumerate(s.INFO["edible"])]
 old += [{"kind": "StaticMeshActor", "label": n, "where": fake_unreal.Vec()} for n in s.HOME["replaces"] if n.startswith("Mushroom")]
@@ -180,4 +182,51 @@ w.crash_and_restart()
 w.level.path = "/Game/Somewhere/Town.Town"
 start(w)
 assert w.level.path == "/Game/Somewhere/Town.Town" and any("was left out" in p for p in problems(w))
-print("the setup finds the right nodes, plays with the simple witch if it cannot, and mends an unfinished forest by itself")
+
+# ---- a forest from version 5, which had one Blueprint for the home, fewer numbers, and kept no marks of its files
+w = fresh()
+start(w)
+s, lib = w.setup, w.unreal.BlueprintEditorLibrary
+parts = s.BLUEPRINTS + "/"
+for path in [p for p in w.store if p.startswith((parts + "BP_Witch_", parts + "BP_Home_", parts + "BP_Journal_")) or p.endswith("/MPC_Journal")]:
+    del w.store[path]
+    w.disk.discard(path)
+for name in ("BP_WitchExplorer", "BP_Home"):
+    lib.create_blueprint_asset_with_parent(parts + name, None)
+    w.disk.add(parts + name)
+forest, saved = w.store[s.MATERIALS + "/MPC_Transformation"], w.store[parts + "SG_PlayerProgress"]
+numbers = [p.props["parameter_name"] for p in forest.props["scalar_parameters"]]
+new = set(s.psyche_moves.STATE)
+forest.props["scalar_parameters"] = [p for p in forest.props["scalar_parameters"] if p.props["parameter_name"] not in new]
+kept = forest.props["scalar_parameters"][3]
+for name in [n for n in s.psyche_parts.progress() if n not in s.psyche_home.PROGRESS]:
+    del saved.variables[name]
+gone = {"PartHome", "PartJournal"}
+w.level.saved = ([dict(a) for a in w.level.saved[0] if a["label"] not in gone] + [{"kind": "BP_Home_C", "label": "Home", "where": fake_unreal.Vec()}], w.level.saved[1])
+w.store[parts + s.RULES].made_class.defaults.props["default_pawn_class"] = w.store[parts + "BP_WitchExplorer"].made_class
+os.remove(s.MADE)
+with open(s.STAMP, "w") as f:
+    f.write("5")
+w.crash_and_restart()
+start(w)
+assert not problems(w), problems(w)
+assert player(w)[1] == FULL
+assert [p.props["parameter_name"] for p in forest.props["scalar_parameters"]].count("Act") == 1 and forest.props["scalar_parameters"][3] is kept, "numbers are only added"
+assert sorted(p.props["parameter_name"] for p in forest.props["scalar_parameters"]) == sorted(numbers)
+assert set(saved.variables) == set(s.psyche_parts.progress()), "the saved game knows the new names, too"
+kinds = [a["kind"] for a in w.level.actors]
+assert "BP_Home_C" not in kinds and sum(k.startswith("BP_Home_") for k in kinds) == 1 and parts + "BP_Home" in w.store
+assert os.path.isfile(s.MADE) and "T_InkBark" in open(s.MADE).read()
+
+# ---- a changed file: only what was made from it is made again
+imported = []
+real_import = s.import_file
+s.import_file = lambda path, folder, again=False: (imported.append(path) if again else None, real_import(path, folder, again))[1]
+s.VERSION = "newer"
+marks = json.load(open(s.MADE))
+marks["T_InkRock"] = "older"
+json.dump(marks, open(s.MADE, "w"))
+w.crash_and_restart()
+start(w)
+assert [os.path.basename(p) for p in imported] == ["T_InkRock.png"] and not problems(w), imported
+print("the setup finds the right nodes, plays with the simple witch if it cannot, and mends an unfinished or older forest by itself")

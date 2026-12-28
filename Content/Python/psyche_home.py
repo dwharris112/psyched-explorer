@@ -3,11 +3,17 @@ first mushroom and what is remembered. psyche_blueprint.py draws it as nodes in 
 editor if that did not work. `b` is one of the two.
 
 All numbers live in the Material Parameter Collection MPC_Home, because the materials of the home, the journal and
-the paper slips read the same ones. The names in PROGRESS are kept on disk.
+the paper slips read the same ones. The names in PROGRESS are kept on disk, together with those of the other parts of
+the game (psyche_parts.py).
 """
 import math
 
-PLAY, WAKING, READING, EXAMINING, SITTING, LOOKING = 0.0, 1.0, 2.0, 3.0, 4.0, 5.0
+import psyche_moves as moves
+import psyche_parts as parts
+from psyche_moves import EXAMINING, GUEST, LOOKING, PLAY, READING, SITTING, WAKING
+
+NAME = "Home"
+DATA = ("home.json", "Journal/words.json")
 
 # What is remembered between sessions. New names may be added at the end, nothing has to be deleted for that.
 PROGRESS = ["OpeningPlayed", "JournalOwned", "Entries", "Stage1", "Choice1", "Dimension1", "Shelf1", "CabinStage", "MapSeen"]
@@ -77,7 +83,8 @@ def tick(b, home, words):
 
     b.when(is_(b, b.get("Mode"), PLAY), lambda: playing(b, home, words, dt), lambda: b.when(
         is_(b, b.get("Mode"), READING), lambda: reading(b, home, dt), lambda: b.when(
-            is_(b, b.get("Mode"), WAKING), lambda: waking(b, dt), lambda: busy(b, home, words, dt))))
+            is_(b, b.get("Mode"), WAKING), lambda: waking(b, dt), lambda: b.when(
+                b.lt(b.get("Mode"), GUEST - 0.5), lambda: busy(b, home, words, dt)))))
     settle(b, dt)
     remember(b)
 
@@ -86,7 +93,7 @@ def tick(b, home, words):
 
 
 def begin(b, home):
-    b.load(PROGRESS)
+    b.load(parts.progress())
     x, y, z, yaw = home["start"]
     b.put_player(x, y, z, yaw)
     b.look_along(yaw + 24.0, -9.0)
@@ -151,7 +158,7 @@ def which_hand(b):
 
 
 def where(b, home, dt):
-    """Inside or outside, on wood or on the ground, and which landmarks have been reached."""
+    """Inside or outside, on wood or on the ground."""
     site = home["site"]
     c, s = math.cos(math.radians(site["yaw"])), math.sin(math.radians(site["yaw"]))
     x, y, z = b.place()
@@ -168,21 +175,6 @@ def where(b, home, dt):
     on_bridge = b.both(b.lt(b.absolute(b.add(b.mul(bx, ux), b.mul(by, uy))), long / 2), b.lt(b.absolute(b.sub(b.mul(by, ux), b.mul(bx, uy))), half))
     b.set("OnWood", b.pick(b.either(b.either(in_room, on_porch), on_bridge), 1.0, 0.0))
     b.set("Inside", b.interp(b.get("Inside"), b.pick(in_room, 1.0, 0.0), dt, 7.0))
-    for k, (_, (lx, ly), near) in enumerate(home["landmarks"]):
-        bit = float(2 ** k)
-        ex, ey = b.sub(x, lx), b.sub(y, ly)
-        close = b.lt(b.add(b.mul(ex, ex), b.mul(ey, ey)), near * near)
-
-        def look(bit=bit):
-            seen = b.floor(b.div(b.get("MapSeen"), bit))
-            fresh = b.lt(b.sub(seen, b.mul(b.floor(b.mul(seen, 0.5)), 2.0)), 0.5)
-
-            def draw():
-                b.set("MapSeen", b.add(b.get("MapSeen"), bit))
-                b.set("SaveNow", 1.0)
-                b.when(b.gt(b.get("JournalOwned"), 0.5), lambda: b.sound("S_Pencil", 0.35, 1.0))
-            b.when(fresh, draw)
-        b.when(close, look)
 
 
 def settle(b, dt):
@@ -234,15 +226,15 @@ def remember(b):
     b.when(b.both(b.gt(b.get("Dimension1"), 0.5), b.lt(b.get("Stage1"), 2.5)), complete)
 
     def forget():
-        for name in PROGRESS:
+        for name in parts.progress():
             b.set(name, 0.0)
-        b.save(PROGRESS)
+        b.save(parts.progress())
         b.restart()
     b.when(b.both(b.key("LeftControl"), b.pressed("Delete")), forget)
 
     def write():
         b.set("SaveNow", 0.0)
-        b.save(PROGRESS)
+        b.save(parts.progress())
     b.when(b.gt(b.get("SaveNow"), 0.5), write)
 
 
@@ -328,14 +320,7 @@ def stove(b, words):
 
 
 def sit(b, home, kind):
-    x, y, z, yaw, high, back = home["seats"][kind]
-    enter(b, SITTING)
-    b.set("Hold", 1.0)
-    b.put_player(x, y, z, yaw)
-    b.set("SeatHigh", high)
-    b.set("SeatBack", back)
-    b.set("SitWant", 1.0)
-    b.set("LieWant", 1.0 if kind == "Bed" else 0.0)
+    moves.sit_at(b, *home["seats"][kind], lie=kind == "Bed")
     b.sound("S_Creak", 0.5, 0.9)
 
 

@@ -1,0 +1,14 @@
+{
+ "id": "eternal_afternoon",
+ "number": 1,
+ "name": "The Eternal Afternoon",
+ "species": "Lantern",
+ "been": "Been1",
+ "done": "Dimension1",
+ "bounds": [-7900.0, -5054.8, 7900.0, 5476.0],
+ "landmarks": [],
+ "pages": [
+  {"id": "morrow", "state": "PageMorrow", "pictures": ["blank", "T_PageMorrow"]}
+ ],
+ "notes": []
+}
