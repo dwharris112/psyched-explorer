@@ -33,7 +33,6 @@ namespace psy
 		const Paint kCape = hex(0x40203C), kCapeLine = hex(0x6B2340), kMoon = hex(0xE0C52E);
 		const Paint kGlove = hex(0xCF83C2), kSockA = hex(0xE5487F), kSockB = hex(0x93214F), kBoot = hex(0x43203D), kSole = hex(0x2A1228);
 		const Paint kGlow = hex(0xDCEB2F), kShroom = hex(0xA8CC28), kShroomDot = hex(0xE3EE8E), kStem = hex(0xDEDC84);
-		const Paint kFrame = hex(0xC77B52), kCard = hex(0x2E1630);
 
 		constexpr float kInk = 0.0072f;	// hatch repeats per cm
 
@@ -181,17 +180,6 @@ namespace psy
 			}
 		}
 
-		void box(Mesh& m, const V3& c, const V3& h, const Paint& col)
-		{
-			std::vector<Loop> l(2);
-			for (int e = 0; e < 2; ++e)
-			{
-				const float x = e == 0 ? -h.x : h.x;
-				l[size_t(e)] = {c + V3(x, -h.y, -h.z), c + V3(x, h.y, -h.z), c + V3(x, h.y, h.z), c + V3(x, -h.y, h.z)};
-			}
-			loft(m, l, {col}, true, true);
-		}
-
 		void hand(Mesh& m, bool bFist, float side)
 		{
 			// Fingers point along -Z when the arm hangs.
@@ -213,16 +201,6 @@ namespace psy
 			}
 		}
 
-		void starShape(Mesh& m, float x, const V3& c, float out)
-		{
-			// Eight points, long ones up and down.
-			for (int k = 0; k < 16; ++k)
-			{
-				const float a = kTau * float(k) / 16.f, b = kTau * float(k + 1) / 16.f;
-				const float ra = (k & 1) ? 1.4f : ((k % 4 == 0) ? 5.2f : 3.6f), rb = ((k + 1) & 1) ? 1.4f : (((k + 1) % 4 == 0) ? 5.2f : 3.6f);
-				face(m, c + V3(x, 0.f, 0.f), c + V3(x, std::sin(a) * ra, std::cos(a) * ra), c + V3(x, std::sin(b) * rb, std::cos(b) * rb), kGlow, 1.f, V3(out, 0.f, 0.f));
-			}
-		}
 		void moonShape(Mesh& m, const V3& c, const V3& ey, const V3& ez, float r, const V3& out, const Paint& col, float glow)
 		{
 			// Two arcs that meet at the horns.
@@ -239,33 +217,6 @@ namespace psy
 				pi = i;
 			}
 		}
-		void eyeShape(Mesh& m, float x, const V3& c, float out)
-		{
-			const V3 o(out, 0.f, 0.f);
-			const int n = 8;
-			for (int s = -1; s <= 1; s += 2)
-			{
-				for (int k = 0; k < n; ++k)
-				{
-					const float a = -1.f + 2.f * float(k) / float(n), b = -1.f + 2.f * float(k + 1) / float(n);
-					const float ha = (1.f - a * a), hb = (1.f - b * b);
-					quad(m, c + V3(x, a * 4.2f, float(s) * ha * 2.5f), c + V3(x, b * 4.2f, float(s) * hb * 2.5f), c + V3(x, b * 3.2f, float(s) * hb * 1.7f),
-						c + V3(x, a * 3.2f, float(s) * ha * 1.7f), kGlow, 1.f, o);
-				}
-			}
-			for (int k = 0; k < 6; ++k)
-			{
-				const float a = kTau * float(k) / 6.f, b = kTau * float(k + 1) / 6.f;
-				face(m, c + V3(x, 0.f, 0.f), c + V3(x, std::sin(a) * 1.3f, std::cos(a) * 1.3f), c + V3(x, std::sin(b) * 1.3f, std::cos(b) * 1.3f), kGlow, 1.f, o);
-			}
-			for (int k = -2; k <= 2; ++k)
-			{
-				const float y = float(k) * 1.5f, top = -2.4f + std::fabs(float(k)) * 0.5f;
-				face(m, c + V3(x, y - 0.35f, top), c + V3(x, y + 0.35f, top), c + V3(x, y * 1.25f, top - 3.f + std::fabs(float(k)) * 0.5f), kGlow, 1.f, o);
-				face(m, c + V3(x, y - 0.3f, 3.f - std::fabs(float(k)) * 0.35f), c + V3(x, y + 0.3f, 3.f - std::fabs(float(k)) * 0.35f), c + V3(x, y * 1.4f, 5.4f - std::fabs(float(k)) * 0.5f), kGlow, 1.f, o);
-			}
-		}
-
 		PuppetPart& part(Puppet& P, const char* Name, int Parent, const V3& Pivot, float Outline = 1.f)
 		{
 			PuppetPart q;
@@ -513,7 +464,7 @@ namespace psy
 			weld(q.mesh);
 		}
 		for (int s = -1; s <= 1; s += 2)
-		{	// Arms. Right is +Y: the open hand with the cards. Left holds the mushroom.
+		{	// Arms. Right is +Y and empty. Left holds the mushroom.
 			const float y = float(s);
 			const bool bLeft = s < 0;
 			const int up = int(P.parts.size());
@@ -558,7 +509,7 @@ namespace psy
 			loft(b.mesh, {sq(-9.6f, 26.f, 8.5f, 9.4f, -14.8f, -14.8f), sq(-9.6f, 26.f, 8.5f, 9.4f, -18.f, -18.f)}, {kSole}, true, true);
 			weld(b.mesh);
 		}
-		const int handL = P.find("HandL"), handR = P.find("HandR");
+		const int handL = P.find("HandL");
 		{
 			PuppetPart& q = part(P, "MushWhole", handL, V3(4.6f, 0.f, -7.f), 0.8f);
 			handMushroom(q.mesh, false);
@@ -566,33 +517,6 @@ namespace psy
 			PuppetPart& r = part(P, "MushBitten", handL, V3(4.6f, 0.f, -7.f), 0.8f);
 			handMushroom(r.mesh, true);
 			weld(r.mesh);
-		}
-		for (int k = 0; k < 3; ++k)
-		{
-			PuppetPart& q = part(P, k == 0 ? "CardStar" : (k == 1 ? "CardMoon" : "CardEye"), handR, V3(), 0.8f);
-			box(q.mesh, V3(), V3(0.9f, 6.6f, 9.4f), kFrame);
-			for (int s = -1; s <= 1; s += 2)
-			{
-				const float x = float(s);
-				quad(q.mesh, V3(x * 1.f, -5.4f, -8.2f), V3(x * 1.f, 5.4f, -8.2f), V3(x * 1.f, 5.4f, 8.2f), V3(x * 1.f, -5.4f, 8.2f), kCard, 0.f, V3(x, 0.f, 0.f));
-				if (k == 0) { starShape(q.mesh, x * 1.25f, V3(), x); }
-				if (k == 1) { moonShape(q.mesh, V3(x * 1.25f, 1.f, 0.f), Y, Z, 3.8f, V3(x, 0.f, 0.f), kGlow, 1.f); }
-				if (k == 2) { eyeShape(q.mesh, x * 1.25f, V3(0.f, 0.f, 0.6f), x); }
-			}
-			weld(q.mesh);
-		}
-		{	// A thin painted swirl that circles the cards in the other dimension.
-			PuppetPart& q = part(P, "Swirl", handR, V3(), 0.f);
-			for (int arc = 0; arc < 2; ++arc)
-			{
-				for (int k = 0; k < 14; ++k)
-				{
-					const float a0 = float(arc) * 3.1f + float(k) * 0.13f, a1 = a0 + 0.13f;
-					const float w0 = 1.1f * std::sin(3.14159f * float(k) / 14.f), w1 = 1.1f * std::sin(3.14159f * float(k + 1) / 14.f);
-					const V3 o0(std::cos(a0) * 24.f, std::sin(a0) * 24.f, float(arc) * 10.f - 5.f + float(k) * 0.5f), o1(std::cos(a1) * 24.f, std::sin(a1) * 24.f, float(arc) * 10.f - 4.5f + float(k) * 0.5f);
-					quad(q.mesh, o0 - Z * w0, o1 - Z * w1, o1 + Z * w1, o0 + Z * w0, kGlow, 1.f, o0);
-				}
-			}
 		}
 		(void)hat;
 		return P;
@@ -697,16 +621,16 @@ namespace psy
 			}
 			else if (is("ArmR"))
 			{
-				// Held out to the side, palm open for the cards.
-				l.rot = quatAxis(X, 0.95f + 0.08f * std::sin(t * 1.3f)) * quatAxis(Y, std::sin(ph) * 0.35f * swing - 0.15f);
+				// Hangs loosely and swings against the left one.
+				l.rot = quatAxis(X, 0.26f + 0.03f * std::sin(t * 1.3f)) * quatAxis(Y, std::sin(ph) * 0.6f * swing + 0.04f);
 			}
 			else if (is("ForearmR"))
 			{
-				l.rot = quatAxis(X, 0.42f + 0.06f * std::sin(t * 1.3f + 1.f)) * quatAxis(Y, -0.25f - 0.2f * walk);
+				l.rot = quatAxis(X, -0.08f) * quatAxis(Y, -0.3f - 0.2f * walk - 0.55f * run + 0.03f * std::sin(t * 1.3f + 1.f));
 			}
 			else if (is("HandR"))
 			{
-				l.rot = quatAxis(X, 0.35f + 0.1f * std::sin(t * 1.3f + 2.f));
+				l.rot = quatAxis(X, -0.1f + 0.05f * std::sin(t * 1.3f + 2.f));
 			}
 			else if (is("ArmL"))
 			{
@@ -756,28 +680,6 @@ namespace psy
 				Out[i] = l;
 			}
 
-			// Cards float beside the open hand and always stay upright.
-			if (is("CardStar") || is("CardMoon") || is("CardEye") || is("Swirl"))
-			{
-				const int k = is("CardStar") ? 0 : (is("CardMoon") ? 1 : 2);
-				const V3 h = Out[size_t(part.parent)].pos;
-				const float bob = std::sin(t * 1.6f + float(k) * 2.1f) * 2.2f;
-				Xform c;
-				if (is("Swirl"))
-				{
-					c.pos = h + V3(3.f, 17.f, 19.f);
-					c.rot = quatAxis(X, 0.35f) * quatAxis(Z, t * 1.7f);
-					const float s = In.wonder > 0.05f ? In.wonder : 0.001f;
-					c.scale = V3(s, s, s);
-				}
-				else
-				{
-					const float oy[3] = {30.f, 14.f, -1.f}, oz[3] = {13.f, 26.f, 15.f}, roll[3] = {0.42f, 0.14f, -0.32f};
-					c.pos = h + V3(5.f - 5.f * run, oy[k], oz[k] + bob);
-					c.rot = quatAxis(Z, 0.16f * std::sin(t * 0.9f + float(k)) + In.wonder * 0.35f * std::sin(t * 0.7f + float(k) * 1.7f)) * quatAxis(X, -roll[k] + 0.06f * std::sin(t * 1.1f + float(k)));
-				}
-				Out[i] = c;
-			}
 		}
 		if (!In.airborne) { plantBoots(P, Out); }
 	}

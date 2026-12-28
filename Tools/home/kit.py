@@ -10,6 +10,7 @@ T_HomeArt. Faces become triangles in the channel order that psyche_files reads:
 
 The home is built in its own space, centimetres, floor at zero, the door towards +X.
 """
+import contextlib
 import math
 
 import numpy as np
@@ -50,6 +51,7 @@ class Kit:
         self.model, self.at, self.rot = None, np.zeros(3), np.eye(3)
         self.part, self.ink, self.solid = 0.0, 0.45, True
         self.blocks = []            # simple boxes that stop the player
+        self.unused = {}            # name -> numbers of the faces and of the outlines that keep their place on the light sheet but are not shown
 
     # ---- where things go
 
@@ -71,6 +73,20 @@ class Kit:
         c = rgb(color) if isinstance(color, str) else np.asarray(color, float)
         r = self.rng
         return np.clip(c * (1 + r.normal(0, amount)) * (1 + r.normal(0, amount * 0.35, 3)), 0, 1)
+
+    @contextlib.contextmanager
+    def not_shown(self):
+        """What is made in here is left out of the models. Without it the light sheet, and with it every model of the home, would change."""
+        faces, hulls = self.models[self.model], self.hulls[self.model]
+        a, b = len(faces), len(hulls)
+        yield
+        out = self.unused.setdefault(self.model, (set(), set()))
+        out[0].update(range(a, len(faces)))
+        out[1].update(range(b, len(hulls)))
+
+    def shown(self, name):
+        out = self.unused.get(name, ((), ()))
+        return [k for k in range(len(self.models[name])) if k not in out[0]], [h for k, h in enumerate(self.hulls[name]) if k not in out[1]]
 
     # ---- faces
 

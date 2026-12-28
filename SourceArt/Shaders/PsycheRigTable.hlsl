@@ -36,7 +36,6 @@ int psy_parent(int part)
 	if (part == 20 || part == 21) { return 10; }
 	if (part == 12) { return 11; }
 	if (part == 13) { return 12; }
-	if (part == 22 || part == 23 || part == 24 || part == 25) { return 13; }
 	if (part == 15) { return 14; }
 	if (part == 16) { return 15; }
 	if (part == 18) { return 17; }

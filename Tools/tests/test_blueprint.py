@@ -89,7 +89,7 @@ class Engine:
 def spot(x, y, z): return x, y, z + psyche_logic.FEET
 
 
-MUSHROOMS = [spot(*p) for k, p in enumerate(INFO["edible"]) if k not in HOME["no_mushroom"]] + [spot(*HOME["first"])]
+MUSHROOMS = [spot(*HOME["first"])]
 THINGS = {spot(x, y, HOME["site"]["at"][2]): name for name, (x, y) in HOME["things"].items()}
 CAMERAS = {tuple(p[:3]): name for name, p in HOME["views"].items()}
 TAGS = {"EdibleMushroom": MUSHROOMS, "Interactable": list(THINGS), "CabinDoor": [(0.0, 0.0, 0.0)], **{"View" + name: [place] for place, name in CAMERAS.items()}}

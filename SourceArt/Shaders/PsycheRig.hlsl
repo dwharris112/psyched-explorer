@@ -156,15 +156,15 @@ float4 psy_partTurn(int part, float4 PoseA, float4 PoseB, float4 PoseC)
 	}
 	else if (part == 11)
 	{
-		q = psy_qMul(psy_qAxis(X, 0.95 + 0.08 * sin(t * 1.3)), psy_qAxis(Y, sin(ph) * 0.35 * swing - 0.15));
+		q = psy_qMul(psy_qAxis(X, 0.26 + 0.03 * sin(t * 1.3)), psy_qAxis(Y, sin(ph) * 0.6 * swing + 0.04));
 	}
 	else if (part == 12)
 	{
-		q = psy_qMul(psy_qAxis(X, 0.42 + 0.06 * sin(t * 1.3 + 1.0)), psy_qAxis(Y, -0.25 - 0.2 * walk));
+		q = psy_qMul(psy_qAxis(X, -0.08), psy_qAxis(Y, -0.3 - 0.2 * walk - 0.55 * run + 0.03 * sin(t * 1.3 + 1.0)));
 	}
 	else if (part == 13)
 	{
-		q = psy_qAxis(X, 0.35 + 0.1 * sin(t * 1.3 + 2.0));
+		q = psy_qAxis(X, -0.1 + 0.05 * sin(t * 1.3 + 2.0));
 	}
 	else if (part >= 14 && part <= 19)
 	{
@@ -229,16 +229,6 @@ float3 psy_partSize(int part, float4 PoseA, float4 PoseB, float4 PoseC)
 		float bitten = PoseB.x >= 0.42 || (PoseB.x < 0.0 && PoseB.y > 0.02) ? 1.0 : 0.001;
 		s = float3(bitten, bitten, bitten);
 	}
-	else if (part == 25)
-	{
-		float swirl = PoseB.y > 0.05 ? PoseB.y : 0.001;
-		s = float3(swirl, swirl, swirl);
-	}
-	if (part >= 22)
-	{
-		// The cards wait in a pocket while she rests.
-		s = s * max(0.001, 1.0 - 1.6 * max(max(PoseC.x, PoseC.y), max(PoseC.z, PoseC.w)));
-	}
 	return s;
 }
 
@@ -287,49 +277,15 @@ float psy_plant(float4 PoseA, float4 PoseB, float4 PoseC)
 	return clamp(-low, -14.0 - 10.0 * PoseC.w, 14.0 + 10.0 * PoseC.w) * (1.0 - PoseA.w) * (1.0 - max(PoseC.x, PoseC.y));
 }
 
-float4 psy_cardTurn(int part, float4 PoseA, float4 PoseB)
-{
-	float3 X = float3(1.0, 0.0, 0.0);
-	float3 Z = float3(0.0, 0.0, 1.0);
-	float t = PoseA.x;
-	if (part == 25)
-	{
-		return psy_qMul(psy_qAxis(X, 0.35), psy_qAxis(Z, t * 1.7));
-	}
-	float k = float(part - 22);
-	float roll = part == 22 ? 0.42 : (part == 23 ? 0.14 : -0.32);
-	return psy_qMul(psy_qAxis(Z, 0.16 * sin(t * 0.9 + k) + PoseB.y * 0.35 * sin(t * 0.7 + k * 1.7)), psy_qAxis(X, -roll + 0.06 * sin(t * 1.1 + k)));
-}
-
-float3 psy_cardPlace(int part, float4 PoseA)
-{
-	float run = saturate((PoseA.y - 280.0) / 260.0);
-	float k = float(part - 22);
-	if (part == 25)
-	{
-		return float3(3.0, 17.0, 19.0);
-	}
-	float bob = sin(PoseA.x * 1.6 + k * 2.1) * 2.2;
-	float2 yz = part == 22 ? float2(30.0, 13.0) : (part == 23 ? float2(14.0, 26.0) : float2(-1.0, 15.0));
-	return float3(5.0 - 5.0 * run, yz.x, yz.y + bob);
-}
-
 float3 psy_witchPoint(int part, float3 p, float4 PoseA, float4 PoseB, float4 PoseC)
 {
 	float3 q = p * psy_partSize(part, PoseA, PoseB, PoseC);
-	if (part >= 22)
-	{
-		q = psy_qRot(psy_cardTurn(part, PoseA, PoseB), q) + psy_cardPlace(part, PoseA) + psy_chain(13, float3(0.0, 0.0, 0.0), PoseA, PoseB, PoseC);
-	}
-	else
-	{
-		q = psy_chain(part, q, PoseA, PoseB, PoseC);
-	}
+	q = psy_chain(part, q, PoseA, PoseB, PoseC);
 	q.z += psy_plant(PoseA, PoseB, PoseC);
 	return q;
 }
 
 float3 psy_witchNormal(int part, float3 n, float4 PoseA, float4 PoseB, float4 PoseC)
 {
-	return part >= 22 ? psy_qRot(psy_cardTurn(part, PoseA, PoseB), n) : psy_chainNormal(part, n, PoseA, PoseB, PoseC);
+	return psy_chainNormal(part, n, PoseA, PoseB, PoseC);
 }
