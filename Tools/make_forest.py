@@ -84,8 +84,9 @@ def without_flat(m, t):
     return m[used], back.reshape(-1, 3)
 
 
-def pack(path, items):
-    """items: (name, material, channel matrix, triangles). One text line of JSON, then the packed columns."""
+def pack(path, items, exact=()):
+    """items: (name, material, channel matrix, triangles). One text line of JSON, then the packed columns.
+    exact: columns that need more than the eleven bits of a half float."""
     head, blobs, at = [], [], 0
     for name, material, m, tris in items:
         m, tris = open_up(m, tris)
@@ -100,6 +101,8 @@ def pack(path, items):
                 data, kind = (np.round(col * 16) / 16).astype("<f4"), "f"      # a sixteenth of a centimetre
             elif c < 6:
                 data, kind = np.round(np.clip(col, -1, 1) * 127).astype("i1"), "b"
+            elif c in exact:
+                data, kind = col.astype("<f4"), "f"
             else:
                 data, kind = col.astype("<f2"), "e"
             blob = zlib.compress(shuffled(data), 9)

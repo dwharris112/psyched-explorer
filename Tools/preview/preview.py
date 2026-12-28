@@ -32,6 +32,7 @@ GLSL_HEAD = """#version 330
 #define ddx dFdx
 #define ddy dFdy
 #define Texture2DSample(T, S, uv) texture(T, uv)
+#define Texture2DSampleLevel(T, S, uv, l) textureLod(T, uv, l)
 """
 
 
@@ -109,6 +110,8 @@ class World:
 
 
 class Preview(World):
+    extra_forest, replaced = [], ()        # models that other scripts put in the place of some of the forest
+
     def __init__(self, size=(1600, 900), ss=2):
         super().__init__()
         self.art = json.load(open(os.path.join(ROOT, "SourceArt", "look.json")))
@@ -130,9 +133,9 @@ class Preview(World):
             self.tex[n] = t
         self.make_programs()
         self.forest = []
-        for f in sorted(glob.glob(os.path.join(ROOT, "SourceArt", "Forest", "*.mesh"))):
+        for f in sorted(glob.glob(os.path.join(ROOT, "SourceArt", "Forest", "*.mesh"))) + self.extra_forest:
             for m in psyche_files.read(f):
-                if m.material and m.material != "Sky":
+                if m.material and m.material != "Sky" and m.name not in self.replaced:
                     self.forest.append((m.material, self.vao(m)))
         g = np.array([[-1, -1], [3, -1], [-1, 3]], np.float32)
         self.skyvao = self.ctx.vertex_array(self.p["Sky"], [(self.ctx.buffer(g.tobytes()), "2f", "in_p")])
@@ -144,7 +147,8 @@ uniform float Morph, Breath, Clock, GrassWave, Undulate, LeafLift, Stretch, Pale
 uniform float BreathAmount, GrassAmount, LooseAmount, SporeAmount, HullWidth, HatchTile, InkAmount, ShadowAmount, FaceAmount, PathAmount, ShadowHalf, EatAmount;
 uniform float FogScale, ShadeAmount, RimAmount, Yaw;
 uniform vec3 CameraPos, SunDir, ShadowDir, SunTint, ShadeTint, FogColor, ColorA, ColorB, PathColorA, PathColorB, InkColor, InkColorOther, RimColor, PlayerPos;
-uniform vec4 PoseA, PoseB, GroundInfo, Eaten, Origin;
+uniform float OnWood;
+uniform vec4 PoseA, PoseB, PoseC, GroundInfo, Eaten, Origin;
 uniform sampler2D HatchTex, FaceTex, ShadowTex;
 uniform mat4 VP;
 """
@@ -239,7 +243,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
             feet = (*watched_from, z0)
         glob_.update(self.look(t))
         glob_.update(Clock=clock, FlowPhase=flow, ShadowHalf=self.info["map_half"], Origin=(*origin[:2], 0, 0), CameraPos=cam, ShadowDir=self.info["sun"], InkColor=lin(ink["a"]),
-                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0),
+                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
                      GroundInfo=(*slope, rise, z0 - feet[2]), Eaten=(*eaten[:3], 1.0) if eaten else (0, 0, 0, 0))
         for p in self.p.values():
             self.setu(p, **glob_)
@@ -290,9 +294,13 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
                               BreathAmount=m.get("breath", 0), SporeAmount=m.get("spore", 0) * ch["Spores"], FaceAmount=m.get("face", 0), HatchTile=m.get("hatch_tile", 1), HullWidth=0.0,
                               FogScale=m.get("haze", 1), EatAmount=m.get("eat", 0))
                 vao.render()
+        self.more(glob_, VP, dict(right=r, up=u, ahead=f, tx=tx, ty=ty))
         wd, h = self.size[0] * self.ss, self.size[1] * self.ss
         im = Image.frombytes("RGB", (wd, h), self.fbo.read(components=3)).transpose(Image.FLIP_TOP_BOTTOM)
         return im.resize(self.size, Image.LANCZOS)
+
+    def more(self, values, view, eye):
+        """Room for what other scripts add to the picture."""
 
     def follow(self, t, pos, yaw, pitch=-8, dist=340, face=None, a=None, b=(-1, 0), clock=None, flow=0.0, origin=(0, 0, 0), jump=0.0, **kw):
         """The game's own camera: behind the witch, looking along yaw and pitch (degrees)."""

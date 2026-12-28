@@ -145,8 +145,8 @@ def main():
         bite[i:i + k] += g * y
     save("S_Bite", bite, 0.8)
 
-    k = int(0.22 * SR)
-    save("S_Step", noise(0.22, band(110, 420, -0.3)) * env(k, 0.006, 0.035) + 0.5 * noise(0.22, band(1800, 6000)) * env(k, 0.02, 0.045), 0.5)
+    import make_home_audio
+    make_home_audio.main()
 
 
 if __name__ == "__main__":

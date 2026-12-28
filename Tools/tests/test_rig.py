@@ -18,7 +18,7 @@ parts = (rows.shape[1] - 6) // 3
 ctx = moderngl.create_standalone_context(backend="egl")
 prog = ctx.program(vertex_shader="#version 330\nin vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }",
                    fragment_shader=GLSL_HEAD + "uniform vec4 PoseA, PoseB; out vec4 place;\n" + src("PsycheCommon.hlsl") + src("PsycheRigTable.hlsl") + src("PsycheRig.hlsl")
-                   + "void main(){ place = vec4(psy_witchPoint(int(gl_FragCoord.x), vec3(4.0, -3.0, 7.0), PoseA, PoseB), 1.0); }")
+                   + "void main(){ place = vec4(psy_witchPoint(int(gl_FragCoord.x), vec3(4.0, -3.0, 7.0), PoseA, PoseB, vec4(0.0)), 1.0); }")
 # One pixel per part.
 target = ctx.framebuffer(ctx.texture((parts, 1), 4, dtype="f4"))
 vao, worst = ctx.vertex_array(prog, [(ctx.buffer(np.array([-1, -1, 3, -1, -1, 3], np.float32).tobytes()), "2f", "p")]), 0.0

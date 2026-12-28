@@ -6,11 +6,14 @@ Saved/PsycheSetup.txt who is playing.
 Nothing that belongs to the running game may be kept from one tick to the next: Unreal stops the editor
 when Python still holds the game's level as Play ends. So a Runner lives for one tick only.
 """
+import json
 import math
+import os
 import traceback
 
 import unreal
 
+import psyche_home
 import psyche_logic
 
 GS, MATH = unreal.GameplayStatics, unreal.MathLibrary
@@ -39,7 +42,6 @@ class Runner:
         self.world, self.assets, self.keys, self.loaded = world, assets, {}, {}
         self.refused = {} if refused is None else refused
         self.pawn, self.player = None, None
-        self.mpc = unreal.load_asset(assets["collection"].split(".")[0])
 
     def ready(self):
         self.pawn, self.player = GS.get_player_pawn(self.world, 0), GS.get_player_controller(self.world, 0)
@@ -76,18 +78,19 @@ class Runner:
     def interp(self, now, goal, dt, speed):
         return now + (goal - now) * max(0.0, min(1.0, dt * speed))
 
-    def get(self, name): return unreal.MaterialLibrary.get_scalar_parameter_value(self.world, self.mpc, name)
-    def set(self, name, value): unreal.MaterialLibrary.set_scalar_parameter_value(self.world, self.mpc, name, float(value))
+    def book(self, name): return self.asset(self.assets["collections"][name])
+    def get(self, name): return unreal.MaterialLibrary.get_scalar_parameter_value(self.world, self.book(name), name)
+    def set(self, name, value): unreal.MaterialLibrary.set_scalar_parameter_value(self.world, self.book(name), name, float(value))
 
     def keep(self, name, value):
         self.set(name, value)
         return value
 
     def set4(self, name, x, y, z, w):
-        unreal.MaterialLibrary.set_vector_parameter_value(self.world, self.mpc, name, unreal.LinearColor(x, y, z, w))
+        unreal.MaterialLibrary.set_vector_parameter_value(self.world, self.book(name), name, unreal.LinearColor(x, y, z, w))
 
     def get4(self, name):
-        c = unreal.MaterialLibrary.get_vector_parameter_value(self.world, self.mpc, name)
+        c = unreal.MaterialLibrary.get_vector_parameter_value(self.world, self.book(name), name)
         return c.r, c.g, c.b, c.a
 
     def when(self, choice, then, otherwise=None):
@@ -156,13 +159,81 @@ class Runner:
         down = min(-normal.z, -0.05)
         return spot.z + below, normal.x / down, normal.y / down
 
+    @soft(False)
+    def touches(self, x, y, below):
+        return bool(unreal.SystemLibrary.line_trace_single(self.world, unreal.Vector(x, y, 6000.0 - below), unreal.Vector(x, y, -6000.0 - below),
+                                                           unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, True))
+
+    def nearest(self, tag):
+        """Distance, actor and its place."""
+        here, best = self.pawn.get_actor_location(), (1e9, None, None)
+        for actor in GS.get_all_actors_with_tag(self.world, tag):
+            v = actor.get_actor_location()
+            away = math.sqrt((v.x - here.x) ** 2 + (v.y - here.y) ** 2 + (v.z - here.z) ** 2)
+            if away < best[0]:
+                best = (away, actor, v)
+        return best
+
     @soft((1e9, 0.0, 0.0, 0.0))
     def mushroom(self):
-        here, best = self.pawn.get_actor_location(), (1e9, 0.0, 0.0, 0.0)
-        for actor in GS.get_all_actors_with_tag(self.world, self.assets["tag"]):
-            v = actor.get_actor_location()
-            best = min(best, (math.sqrt((v.x - here.x) ** 2 + (v.y - here.y) ** 2 + (v.z - here.z) ** 2), v.x, v.y, v.z))
-        return best
+        away, _, v = self.nearest(self.assets["tag"])
+        return (away, v.x, v.y, v.z) if v else (1e9, 0.0, 0.0, 0.0)
+
+    # ---- for psyche_home.py
+
+    @soft((1e9, None))
+    def thing(self): return self.nearest("Interactable")[:2]
+    def tagged(self, actor, tag): return bool(actor) and actor.actor_has_tag(tag)
+
+    @soft()
+    def view(self, name, seconds): self.look_through(self.nearest("View" + name)[1], seconds)
+    @soft()
+    def view_player(self, seconds): self.look_through(self.pawn, seconds)
+
+    def look_through(self, actor, seconds):
+        if actor:
+            self.player.set_view_target_with_blend(actor, seconds, unreal.ViewTargetBlendFunction.VT_BLEND_CUBIC, 0.0, False)
+
+    @soft()
+    def set_view_near(self, name, x, y, z):
+        px, py, _ = self.place()
+        dx, dy = px - x, py - y
+        k = psyche_logic.CLOSE_UP / max(1.0, math.hypot(dx, dy))
+        eye = unreal.Vector(x + (dx * 0.62 - dy * 0.78) * k, y + (dy * 0.62 + dx * 0.78) * k, z + 46.0 - psyche_logic.FEET)
+        actor = self.nearest("View" + name)[1]
+        if actor:
+            actor.set_actor_location_and_rotation(eye, MATH.find_look_at_rotation(eye, unreal.Vector(x, y, z + 30.0 - psyche_logic.FEET)), False, True)
+
+    @soft()
+    def put_player(self, x, y, z, yaw):
+        self.pawn.set_actor_location_and_rotation(unreal.Vector(x, y, z), unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), False, True)
+
+    @soft()
+    def look_along(self, yaw, pitch): self.player.set_control_rotation(unreal.Rotator(roll=0.0, pitch=pitch, yaw=yaw))
+
+    @soft()
+    def face(self, x, y):
+        px, py, _ = self.place()
+        self.pawn.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=math.degrees(math.atan2(y - py, x - px))), True)
+
+    @soft()
+    def solid(self, tag, on):
+        actor = self.nearest(tag)[1]
+        if actor:
+            actor.set_actor_enable_collision(on)
+
+    @soft()
+    def fade(self, amount): GS.get_player_camera_manager(self.world, 0).set_manual_camera_fade(amount, unreal.LinearColor(0.0, 0.0, 0.0, 1.0), False)
+
+    @soft()
+    def load(self, names):
+        for name, value in read_progress(self.assets["progress_file"]).items():
+            if name in names:
+                self.set(name, value)
+        self.set("SavesItself", 1.0)
+
+    @soft()
+    def save(self, names): write_progress(self.assets["progress_file"], {n: self.get(n) for n in names})
 
     @soft()
     def sound(self, name, volume, pitch):
@@ -179,18 +250,34 @@ class Runner:
     def camera_place(self):
         v = GS.get_player_camera_manager(self.world, 0).get_camera_location()
         self.set4("CameraPos", v.x, v.y, v.z, 0.0)
-        if self.get("Prompt") > 0.5:
-            unreal.SystemLibrary.print_string(self.world, "E   eat the mushroom", True, False, unreal.LinearColor(0.93, 0.88, 0.66, 1.0), 0.0)
 
     @soft()
-    def raise_camera(self, height):
-        boom = self.pawn.get_component_by_class(unreal.SpringArmComponent)
+    def raise_camera(self, height, closer):
+        boom, turn = self.pawn.get_component_by_class(unreal.SpringArmComponent), self.pawn.get_control_rotation()
         if boom:
-            boom.set_relative_location(unreal.Vector(0.0, 0.0, height), False, False)
+            x, y, z = self.place()
+            cy, sy, cp, sp = (f(math.radians(a)) for a in (turn.yaw, turn.pitch) for f in (math.cos, math.sin))
+            boom.set_world_location(unreal.Vector(x + cy * cp * closer, y + sy * cp * closer, z + height + sp * closer), False, False)
 
     @soft()
     def restart(self): GS.open_level(self.world, self.assets["map"])
     def start_timeline(self): pass
+
+
+def read_progress(path):
+    """What the editor script has kept. A file that cannot be read counts as a new game."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {k: float(v) for k, v in json.load(f).items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def write_progress(path, values):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(values, f, indent=1)
+    os.replace(path + ".new", path)
 
 
 def kind_of(thing):
@@ -198,13 +285,13 @@ def kind_of(thing):
 
 
 class Watch:
-    def __init__(self, assets, info, note, witch_class):
-        self.assets, self.info, self.note, self.witch_class = assets, info, note, witch_class
+    def __init__(self, assets, info, note, witch_class, home, words):
+        self.assets, self.info, self.note, self.witch_class, self.home, self.words = assets, info, note, witch_class, home, words
         self.told, self.refused, self.broken = set(), {}, False
         self.forget()
 
     def forget(self):
-        self.frames, self.mine, self.time, self.helped = 0, None, 0.0, False
+        self.frames, self.mine, self.time, self.helped, self.home_mine, self.kept = 0, None, 0.0, False, None, None
 
     def tell(self, text, ok=True):
         if text not in self.told:
@@ -246,12 +333,38 @@ class Watch:
         if self.mine is None and self.frames > 20:
             self.mine = runner.get("Heartbeat") < 0.5
             self.tell("Play: %s is the player, and %s" % (kind_of(runner.pawn), "the editor script moves her" if self.mine else "her Blueprint runs the game"))
+        if self.home_mine is None and self.frames > 20:
+            self.home_mine = runner.get("HomeBeat") < 0.5
+            self.tell("Play: %s runs the home and the journal" % ("the editor script" if self.home_mine else "BP_Home"))
+            if not self.home_mine and runner.get("SavesItself") < 0.5:
+                self.keep_for_it(runner)
+        if self.home_mine:
+            psyche_home.tick(runner, self.home, self.words)
+        elif self.kept is not None:
+            now = {n: runner.get(n) for n in psyche_home.PROGRESS}
+            if now != self.kept:
+                self.kept = now
+                write_progress(self.assets["progress_file"], now)
         if self.mine:
             psyche_logic.tick(runner, self.info)
+        if self.mine or self.home_mine:
             for name, why in runner.refused.items():
                 self.tell("Play: Unreal refused the step %s:\n%s" % (name, why), False)
         if self.mine is not None:
             self.follow(runner)
+
+    def keep_for_it(self, runner):
+        """BP_Home plays but could not get the nodes for saving. Then its progress is kept from here."""
+        saved = read_progress(self.assets["progress_file"])
+        for name in psyche_home.PROGRESS:
+            if name in saved:
+                runner.set(name, saved[name])
+        if saved.get("OpeningPlayed"):
+            runner.set("ModeTime", psyche_home.WAKE_UP["close"])
+        if saved.get("JournalOwned"):
+            runner.set("Taken", 1.0)
+        self.kept = {n: runner.get(n) for n in psyche_home.PROGRESS}
+        self.tell("Play: the editor script keeps the progress, in Saved/PsycheProgress.json")
 
     def say(self, world, text):
         unreal.SystemLibrary.print_string(world, text, True, True, unreal.LinearColor(1.0, 0.75, 0.2, 1.0), 15.0)
@@ -284,6 +397,9 @@ class Watch:
 
     def follow(self, runner):
         """A few lines in the log that show how far the game got."""
+        for name, text in (("OpeningPlayed", "she got out of bed"), ("JournalOwned", "the journal was picked up"), ("Choice1", "a decision about the first mushroom")):
+            if runner.get(name) > 0.5:
+                self.tell("Play: " + text)
         seconds = runner.get("Seconds")
         if runner.get("Started") > 0.5:
             self.tell("Play: the mushroom was eaten")
