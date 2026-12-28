@@ -113,7 +113,6 @@ def controls(b, dt):
     asked = any_of(b, b.pressed, ("SpaceBar", "Gamepad_FaceButton_Bottom"))
     b.set("JumpWant", b.mul(b.pick(asked, 0.13, b.maximum(b.sub(b.get("JumpWant"), dt), 0.0)), free))
     b.jump(b.gt(b.get("JumpWant"), 0.0))
-    b.when(b.both(may_walk, b.either(b.pressed("R"), b.pressed("Gamepad_Special_Right"))), b.restart)
     closely = b.both(b.both(may_walk, any_of(b, b.key, ("RightMouseButton", "Gamepad_LeftTrigger"))), b.lt(b.absolute(b.get("Mode")), 0.5))
     ease(b, "Closely", yes(b, closely), dt, 5.0)
 

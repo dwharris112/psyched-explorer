@@ -1,4 +1,4 @@
-"""Life at home, written once like psyche_logic.py: waking up, everything that can be used, the
+"""Life at home, written once like psyche_logic.py: the start menu, waking up, everything that can be used, the
 first mushroom and what is remembered. The field journal is in psyche_journal.py. psyche_blueprint.py draws it as nodes in BP_Home. psyche_play.py runs it in the
 editor if that did not work. `b` is one of the two.
 
@@ -11,15 +11,16 @@ import math
 import psyche_journal as journal
 import psyche_moves as moves
 import psyche_parts as parts
-from psyche_moves import EXAMINING, GUEST, LOOKING, PLAY, READING, SITTING, WAKING
+from psyche_moves import EXAMINING, GUEST, LOOKING, MENU, PLAY, READING, SITTING, WAKING
 from psyche_tools import any_of, glide, is_, pose_time, soft
 
 NAME = "Home"
 DATA = ("home.json", "Journal/words.json")
 
 # What is remembered between sessions. New names may be added at the end, nothing has to be deleted for that.
-PROGRESS = ["OpeningPlayed", "JournalOwned", "Entries", "Stage1", "Choice1", "Dimension1", "Shelf1", "CabinStage", "MapSeen"]
+PROGRESS = ["OpeningPlayed", "JournalOwned", "Entries", "Stage1", "Choice1", "Dimension1", "Shelf1", "CabinStage", "MapSeen", "Straight"]
 # Stage1: 0 nothing, 1 written down, 2 eaten, 3 its dimension is complete. Choice1: 1 documented, 2 consumed, 3 left alone.
+# Straight: R was pressed, so the game that opens next goes on without the menu.
 
 STATE = {
     **{n: 0.0 for n in PROGRESS},
@@ -27,6 +28,7 @@ STATE = {
     "Inside": 0.0, "OnWood": 0.0, "HomeTime": 0.0, "DoorOpen": 0.0, "DoorWant": 0.0, "Fire": 1.0, "FireWant": 1.0, "Rock": 0.0, "RockWant": 0.0, "Taken": 0.0,
     "LieDown": 0.0, "SitDown": 0.0, "StretchUp": 0.0, "Crouch": 0.0, "LieWant": 0.0, "SitWant": 0.0, "CrouchWant": 0.0, "SeatHigh": 46.0, "SeatBack": 46.0,
     "Consume": 0.0,
+    "MenuUp": 0.0, "MenuPick": 0.0, "MenuWant": 0.0, "MenuGo": 0.0, "MenuSaved": 0.0, "MenuHand": 0.0, "MenuX": 0.0, "MenuY": 0.0,
     "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "ThoughtWant": 0.0,
 }
 STATE4 = {"MushroomAt": (0, 0, 0, 0), "PoseC": (0, 0, 0, 0)}
@@ -39,13 +41,18 @@ ANY_PAD = ("Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left", "Gamepad_Face
 KINDS = ("Door", "Desk", "Stove", "Chair", "Rocker", "Bed", "Books", "Board", "Shelf", "Window")    # number 1 and so on
 MUSHROOM = float(len(KINDS) + 1)
 WAKE_UP = dict(fade_from=2.4, fade=3.4, sit=(8.0, 10.2), stretch=(11.4, 12.6, 13.7, 14.8), stand=(15.0, 16.3), close=14.6, end=16.6)
+# The start menu. MenuOffset.hlsl has the same places: the middle of the slips, half their width and half their height.
+SLIPS = dict(x=-0.42, y=(-0.142, -0.244), wide=0.205, high=0.047)
+UP, DOWN = ("Up", "W", "MouseScrollUp", "Gamepad_DPad_Up"), ("Down", "S", "MouseScrollDown", "Gamepad_DPad_Down")
+START = ("Enter", "E", "SpaceBar", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left", "Gamepad_Special_Right")
 
 
 def tick(b, home, words):
     """home is SourceArt/home.json, words is SourceArt/Journal/words.json."""
     dt = b.minimum(b.delta(), 0.1)
     b.when(b.lt(b.get("HomeBeat"), 0.5), lambda: begin(b, home))
-    b.set("HomeBeat", b.add(b.get("HomeBeat"), 1.0))
+    # The other parts wait until HomeBeat goes on, so nothing begins while the menu is there.
+    b.when(is_(b, b.get("Mode"), MENU), lambda: b.set("HomeBeat", 1.0), lambda: b.set("HomeBeat", b.add(b.get("HomeBeat"), 1.0)))
     b.set("HomeTime", b.add(b.get("HomeTime"), dt))
     b.set("ModeTime", b.add(b.get("ModeTime"), dt))
     which_hand(b)
@@ -54,7 +61,8 @@ def tick(b, home, words):
     b.when(is_(b, b.get("Mode"), PLAY), lambda: playing(b, home, words, dt), lambda: b.when(
         is_(b, b.get("Mode"), READING), lambda: None, lambda: b.when(
             is_(b, b.get("Mode"), WAKING), lambda: waking(b, dt), lambda: b.when(
-                b.lt(b.get("Mode"), GUEST - 0.5), lambda: busy(b, home, words, dt)))))
+                b.lt(b.get("Mode"), GUEST - 0.5), lambda: busy(b, home, words, dt), lambda: b.when(
+                    is_(b, b.get("Mode"), MENU), lambda: menu(b, home, dt))))))
     settle(b, dt)
     remember(b)
 
@@ -64,14 +72,82 @@ def tick(b, home, words):
 
 def begin(b, home):
     b.load(parts.progress())
+    b.put_player(*home["waits"])
+    b.set("Dark", 1.0)
+    b.set("SeatHigh", home["seats"]["Bed"][4])
+    b.set("SeatBack", home["seats"]["Bed"][5])
+    enter(b, MENU)
+    b.set("Hold", 1.0)
+    b.view("Menu", 0.0)
+
+
+def menu(b, home, dt):
+    """New game or Continue, on paper in front of the cabin, where she stands and waits. New game is first, and the only one if nothing has been saved."""
+    b.set("Hold", 1.0)
+    b.set("Inside", 0.0)
+    b.set("MenuSaved", b.pick(b.either(b.gt(b.get("OpeningPlayed"), 0.5), b.either(b.gt(b.get("JournalOwned"), 0.5), b.gt(b.get("Stage1"), 0.5))), 1.0, 0.0))
+    saved = b.gt(b.get("MenuSaved"), 0.5)
+    glide(b, "MenuUp", b.pick(b.gt(b.get("MenuGo"), 0.5), 0.0, 1.0), dt, 0.55)
+    b.set("MenuPick", b.interp(b.get("MenuPick"), b.get("MenuWant"), dt, 14.0))
+
+    def on(k):
+        s = SLIPS
+        return b.both(b.lt(b.absolute(b.sub(b.get("MenuX"), s["x"])), s["wide"]), b.lt(b.absolute(b.sub(b.get("MenuY"), s["y"][k])), s["high"]))
+
+    def choosing():
+        mx, my = b.mouse()
+        _, sy = b.stick(True)
+        want = b.pick(b.either(any_of(b, UP), b.gt(sy, 0.5)), 0.0, b.pick(b.both(saved, b.either(any_of(b, DOWN), b.lt(sy, -0.5))), 1.0, b.get("MenuWant")))
+        choice(b, want)
+
+        def point():
+            b.set("MenuHand", 1.0)
+            b.set("MenuX", b.clamp(b.add(b.get("MenuX"), b.mul(mx, 0.03)), -0.8, 0.8))
+            b.set("MenuY", b.clamp(b.add(b.get("MenuY"), b.mul(my, 0.03)), -0.42, 0.42))
+            choice(b, b.pick(on(0), 0.0, b.pick(b.both(saved, on(1)), 1.0, b.get("MenuWant"))))
+        b.when(b.gt(b.add(b.absolute(mx), b.absolute(my)), 0.01), point)
+        # A click counts on a slip only, because the first click into Unreal's window belongs to Unreal.
+        click = b.both(b.both(b.pressed("LeftMouseButton"), b.gt(b.get("MenuHand"), 0.5)), b.either(on(0), b.both(saved, on(1))))
+
+        def go():
+            b.set("MenuGo", b.add(b.get("MenuWant"), 1.0))
+            b.set("Dark", b.maximum(b.get("Dark"), 0.0))
+            b.sound("S_PageTurn", 0.7, 1.0)
+        b.when(b.either(click, any_of(b, START)), go)
+
+    def straight():
+        b.set("Straight", 0.0)
+        b.set("SaveNow", 1.0)
+        b.set("Dark", 1.0)
+        b.set("MenuUp", 0.0)
+        wake_up(b, home)
+
+    def leaving():
+        def new_game():
+            wipe(b)
+            wake_up(b, home)
+        b.when(b.gt(b.get("Dark"), 0.999), lambda: b.when(is_(b, b.get("MenuGo"), 1.0), new_game, lambda: wake_up(b, home)))
+    b.when(b.gt(b.get("Straight"), 0.5), straight, lambda: b.when(b.gt(b.get("MenuGo"), 0.5), leaving, choosing))
+
+
+def choice(b, want):
+    b.when(b.gt(b.absolute(b.sub(want, b.get("MenuWant"))), 0.5), lambda: (b.set("MenuWant", want), b.sound("S_Pencil", 0.35, 1.3)))
+
+
+def wipe(b):
+    """Forgets everything that was ever saved."""
+    for name in parts.progress():
+        b.set(name, 0.0)
+    b.save(parts.progress())
+
+
+def wake_up(b, home):
+    """The first morning, or any other one."""
     x, y, z, yaw = home["start"]
     b.put_player(x, y, z, yaw)
     b.look_along(yaw + 24.0, -9.0)
-    b.set("Dark", 1.0)
     b.set("Taken", b.get("JournalOwned"))
-    b.set("ModeTime", 0.0)
-    b.set("SeatHigh", home["seats"]["Bed"][4])
-    b.set("SeatBack", home["seats"]["Bed"][5])
+    b.set("MenuGo", 0.0)
 
     def first_morning():
         b.set("Mode", WAKING)
@@ -79,7 +155,13 @@ def begin(b, home):
         b.set("SitDown", 1.0)
         b.set("Hold", 1.0)
         b.view("WakeA", 0.0)
-    b.when(b.lt(b.get("OpeningPlayed"), 0.5), first_morning)
+
+    def another():
+        b.set("Mode", PLAY)
+        b.set("Hold", 0.0)
+        b.view_player(0.0)
+    b.set("ModeTime", 0.0)
+    b.when(b.lt(b.get("OpeningPlayed"), 0.5), first_morning, another)
 
 
 def waking(b, dt):
@@ -166,8 +248,8 @@ def settle(b, dt):
     def fade():
         opening = b.both(is_(b, b.get("Mode"), WAKING), b.lt(b.get("WakeCut"), 0.5))
         waiting = b.both(opening, b.lt(b.get("ModeTime"), WAKE_UP["fade_from"]))
-        rate = b.pick(waiting, 0.0, b.pick(opening, 1.0 / WAKE_UP["fade"], 0.8))
-        dark = b.keep("Dark", b.sub(b.get("Dark"), b.mul(dt, rate)))
+        rate = b.pick(waiting, 0.0, b.pick(opening, 1.0 / WAKE_UP["fade"], b.pick(is_(b, b.get("Mode"), MENU), b.pick(b.gt(b.get("MenuGo"), 0.5), -2.2, 1.1), 0.8)))
+        dark = b.keep("Dark", b.minimum(b.sub(b.get("Dark"), b.mul(dt, rate)), 1.0))
         b.fade(b.clamp(soft(b, b.clamp(dark, 0.0, 1.0)), 0.0, 1.0))
     b.when(b.gt(b.get("Dark"), -0.3), fade)
     b.set("Pause", b.pick(is_(b, b.get("Mode"), READING), 1.0, 0.0))
@@ -193,11 +275,15 @@ def remember(b):
     b.when(b.both(b.gt(b.get("Dimension1"), 0.5), b.lt(b.get("Stage1"), 2.5)), complete)
 
     def forget():
-        for name in parts.progress():
-            b.set(name, 0.0)
-        b.save(parts.progress())
+        wipe(b)
         b.restart()
     b.when(b.both(b.key("LeftControl"), b.pressed("Delete")), forget)
+
+    def home_again():
+        b.set("Straight", 1.0)
+        b.save(parts.progress())
+        b.restart()
+    b.when(b.both(b.lt(b.get("Hold"), 0.5), any_of(b, ("R", "Gamepad_Special_Right"))), home_again)
 
     def write():
         b.set("SaveNow", 0.0)

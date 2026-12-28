@@ -252,6 +252,8 @@ def lay_the_ground(k, blocks, trunk, ground, floor, before, chimney):
     paint_map(k, floor, before)
     info = looks(floor, chimney)
     stay(info, floor)
+    x, y, yaw = things.WAITS
+    info["waits"] = [*outside(x, y), ground(x, y) + floor + 63.5, YAW + yaw]
     info["models"] = [[RENAMED.get(n, n) + e, "Home" + e] for n in k.models for e in ("", "Ink") if n != "HomeRays" and k.shown(n)[1 if e else 0]]
     info["replaces"] = sorted([d[0][:-1] for d in drawn] + [n for n, _, _ in moved] + gone)
     info["older"] = OLDER

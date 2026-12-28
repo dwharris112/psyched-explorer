@@ -85,6 +85,14 @@ def make_materials(books, look):
         inputs = {"Where": g.uv(1), "Art": g.uv(2), "WordsTex": g.texture("WordsTex", "T_Words"), **g.values("Tag", "Thought")}
         s.finish(slips, g.custom("Slip colour", s.shader("SlipColor.hlsl"), inputs, 5), in_view(g, "Slips of paper", "SlipOffset.hlsl"), g.custom("Slip shape", s.shader("SlipMask.hlsl"), inputs, 5, 1))
 
+    files = ("MenuOffset.hlsl", "MenuMask.hlsl", "MenuColor.hlsl")
+    menu, g = s.new_material("M_PsycheMenu", books, True, s.recipe(make_materials, *files))
+    if g:
+        masked(menu)
+        art = {"Art": g.uv(2), "MenuTex": g.texture("MenuTex", "T_Menu")}
+        place = {"Where": g.uv(1), **g.values("MenuUp", "MenuPick", "MenuSaved", "MenuHand", "MenuX", "MenuY", "Clock")}
+        s.finish(menu, g.custom("Paper of the menu", s.shader("MenuColor.hlsl"), {"Where": g.uv(1), **art, **g.values("MenuPick")}, 5), held_up(g, "The start menu", s.shader("MenuOffset.hlsl"), place), g.custom("Cut out", s.shader("MenuMask.hlsl"), art, 5, 1))
+
     for name, kind in s.HOME["models"]:
         values = s.HOME["looks"].get(name[:-3] if kind == "HomeInk" else name, {})
         numbers = {k: v for k, v in values.items() if not isinstance(v, list)}
@@ -188,7 +196,7 @@ def put_view(name, place):
     tagged(actor, "View" + name)
     lens = actor.get_editor_property("camera_component")
     lens.set_editor_property("constrain_aspect_ratio", False)
-    lens.set_editor_property("field_of_view", 80.0 if name in ("Desk", "Mushroom") else 68.0)
+    lens.set_editor_property("field_of_view", 80.0 if name in ("Desk", "Mushroom", "Menu") else 68.0)
 
 
 def put_what_is_missing(labels):

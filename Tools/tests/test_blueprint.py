@@ -55,7 +55,8 @@ class Engine:
     """Position, keys and clocks. One step is one frame."""
 
     def __init__(self):
-        self.disk = {}      # what a saved game keeps
+        # What a saved game keeps. This one goes on without the start menu, which has its own test: test_menu.py.
+        self.disk = {"PsychedExplorer": {n: float(n == "Straight") for n in psyche_parts.progress()}}
         self.reload()
 
     def reload(self):

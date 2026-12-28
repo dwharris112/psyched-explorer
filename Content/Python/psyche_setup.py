@@ -72,7 +72,7 @@ SOUNDS = {
 }
 for _part in PARTS:
     SOUNDS.update(psyche_parts.of(_part, "SOUNDS", {}))
-PICTURES = ("T_HomeArt", "T_HomeLight", *psyche_journal.pictures().values())      # kept in full colour depth
+PICTURES = ("T_HomeArt", "T_HomeLight", "T_Menu", *psyche_journal.pictures().values())      # kept in full colour depth
 
 report, earlier, thrown_away = [], [], set()
 made_from = {}          # name of an asset -> mark of the files it was made from
@@ -206,10 +206,10 @@ def make_texture(name, path):
         tex.set_editor_property("never_stream", True)
     else:
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-    if name in ("T_ForestMap", "T_HomeLight", *psyche_journal.pictures().values(), "T_Words", "T_QuestWords", "T_QuestShade"):
+    if name in ("T_ForestMap", "T_HomeLight", *psyche_journal.pictures().values(), "T_Menu", "T_Words", "T_QuestWords", "T_QuestShade"):
         tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
         tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
-    if name in ("T_Words", "T_QuestWords", "T_HomeLight") or name.startswith("T_Map_"):
+    if name in ("T_Menu", "T_Words", "T_QuestWords", "T_HomeLight") or name.startswith("T_Map_"):
         tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
     keep(tex)
     remember(name, mark)
@@ -1011,7 +1011,7 @@ def put(cls, label, folder, x=0.0, y=0.0, z=0.0, yaw=0.0):
 def put_model(model):
     solid = model.name.startswith("Collision")
     below = next((depth for name, depth in (("CollisionGroundMiddle", psyche_logic.MIDDLE), ("CollisionGroundOther", psyche_logic.OTHER), ("CollisionTrail", psyche_logic.TRAIL)) if model.name.startswith(name)), 0.0)
-    folder = "Unseen" if solid else "Creatures" if model.name.startswith("Watchers") else "Home" if model.name.startswith(("Home", "Trail", "Journal", "FieldJournal", "Slips")) else "Forest"
+    folder = "Unseen" if solid else "Creatures" if model.name.startswith("Watchers") else "Home" if model.name.startswith(("Home", "Trail", "Journal", "FieldJournal", "Slips", "Menu")) else "Forest"
     actor = put(unreal.StaticMeshActor, model.name, folder, z=-below)
     if model.name == "CollisionDoor":
         actor.set_editor_property("tags", ["CabinDoor"])
@@ -1026,7 +1026,7 @@ def put_model(model):
     else:
         part.set_collision_profile_name("NoCollision")
         # The materials push the vertices far outside the resting shape during the transformation.
-        part.set_editor_property("bounds_scale", 1.0 if model.name in ("FieldJournal", "Slips") else 3.0)
+        part.set_editor_property("bounds_scale", 1.0 if model.name in ("FieldJournal", "Slips", "Menu") else 3.0)
         material = material_for(model)
         if material:
             part.set_material(0, material)

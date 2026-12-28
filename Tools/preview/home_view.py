@@ -21,7 +21,8 @@ import psyche_journal  # noqa: E402
 HOME = os.path.join(ROOT, "SourceArt", "Home")
 STATE = {"DoorOpen": 0.0, "Rock": 0.0, "Taken": 0.0, "Shelf1": 0.0, "Fire": 1.0, "Inside": 0.0, "HomeTime": 7.0}
 # The journal's numbers as its logic starts with them, and what comes from other parts of the game.
-BOOK = {**psyche_journal.STATE, "BookOpen": 1.0, "MapSeen": 1.0, "Stage1": 0.0, "Choice1": 0.0, "Entries": 1.0, "Quest": 0.0, "Prism": 0.0, "Weight": 0.0, "Guest": 0.0, "HillTold": 0.0, "MetMorrow": 0.0, "Dimension1": 0.0, "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "PageBlur": 0.5, "Facing": 0.0}
+BOOK = {**psyche_journal.STATE, "BookOpen": 1.0, "MapSeen": 1.0, "Stage1": 0.0, "Choice1": 0.0, "Entries": 1.0, "Quest": 0.0, "Prism": 0.0, "Weight": 0.0, "Guest": 0.0, "HillTold": 0.0, "MetMorrow": 0.0, "Dimension1": 0.0, "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "PageBlur": 0.5, "Facing": 0.0,
+        "MenuUp": 0.0, "MenuPick": 0.0, "MenuSaved": 0.0, "MenuHand": 0.0, "MenuX": 0.0, "MenuY": 0.0}
 
 
 class Sums:
@@ -80,7 +81,7 @@ VARY = "vec3 RestPos, CamRel, VColor, Normal; %s vec2 UV0, UV1, UV2, UV3; %s flo
 OUT = "void main(){ vec3 c=max(shade(),vec3(0.0)); frag=vec4(mix(1.055*pow(c,vec3(1.0/2.4))-0.055, c*12.92, vec3(lessThanEqual(c,vec3(0.0031308)))), 1.0);}\n"
 
 
-PICTURES = {**psyche_journal.pictures(), "ArtTex": "T_HomeArt", "WordsTex": "T_Words"}
+PICTURES = {**psyche_journal.pictures(), "ArtTex": "T_HomeArt", "WordsTex": "T_Words", "MenuTex": "T_Menu"}
 BOOK_UNIFORMS = "uniform float Clock, %s;\nuniform vec3 SunTint, CameraPos, EyeRight, EyeUp, EyeAhead, PlayerPos;\nuniform sampler2D HatchTex, %s;\nuniform mat4 VP;\n" % (", ".join(BOOK), ", ".join(PICTURES))
 
 
@@ -132,8 +133,9 @@ class HomePreview(Preview):
               + " gl_Position=VP*vec4(CameraPos+EyeRight*e.x+EyeUp*e.y+EyeAhead*e.z,1.0);}")
         inn = GLSL_HEAD + BOOK_UNIFORMS + "in vec3 VColor; in vec2 UV0, Where, Art, Look; in float Along; out vec4 frag;\n"
         self.bp = {"Journal": self.ctx.program(vs % src("JournalOffset.hlsl"), inn + "vec3 shade(){\n" + psyche_journal.shader_text(src("JournalColor.hlsl")) + "}\n" + OUT),
-                   "Slips": self.ctx.program(vs % src("SlipOffset.hlsl"), inn + "float cut(){\n" + src("SlipMask.hlsl") + "}\nvec3 shade(){\nif (cut() < 0.5) discard;\n" + src("SlipColor.hlsl") + "}\n" + OUT)}
-        self.pages = [(m.name, self.plain_vao(m, self.bp["Slips" if m.name == "Slips" else "Journal"])) for m in psyche_files.read(os.path.join(HOME, "Journal.mesh"))]
+                   "Slips": self.ctx.program(vs % src("SlipOffset.hlsl"), inn + "float cut(){\n" + src("SlipMask.hlsl") + "}\nvec3 shade(){\nif (cut() < 0.5) discard;\n" + src("SlipColor.hlsl") + "}\n" + OUT),
+                   "Menu": self.ctx.program(vs % src("MenuOffset.hlsl"), inn + "float cut(){\n" + src("MenuMask.hlsl") + "}\nvec3 shade(){\nif (cut() < 0.5) discard;\n" + src("MenuColor.hlsl") + "}\n" + OUT)}
+        self.pages = [(m.name, self.plain_vao(m, self.bp[m.material])) for f in ("Journal.mesh", "Menu.mesh") for m in psyche_files.read(os.path.join(HOME, f))]
         for m in psyche_files.read(os.path.join(HOME, "Cabin.mesh")):
             self.rooms.append((m.name, m.material, self.plain_vao(m, self.hp[m.material])))
 
