@@ -6,8 +6,8 @@ a search for "Branch" also finds "Break Branch".
 """
 import unreal
 
-import psyche_home
 import psyche_logic
+import psyche_parts
 
 LIB = unreal.BlueprintEditorLibrary
 
@@ -281,7 +281,7 @@ class Drawer:
         actor, away = self._nearest(self.assets["tag"])
         return (away, *self._split(self.call("Actor.K2_GetActorLocation", target=actor)))
 
-    # ---- for psyche_home.py
+    # ---- for the parts in psyche_parts.py
 
     def thing(self):
         """How far the nearest thing is that can be used, and the thing."""
@@ -350,8 +350,8 @@ class Drawer:
         if self.saves is None:
             try:
                 self._cast_to_progress()
-                self._progress_node("get", psyche_home.PROGRESS[0])
-                self._progress_node("set", psyche_home.PROGRESS[0])
+                self._progress_node("get", psyche_parts.progress()[0])
+                self._progress_node("set", psyche_parts.progress()[0])
                 self.saves = True
             except (RuntimeError, StopIteration) as problem:
                 self.saves = False
@@ -494,8 +494,9 @@ def draw(blueprint, assets, info):
     return b.count + update.count, update.skipped + b.skipped
 
 
-def draw_home(blueprint, assets, home, words):
-    """Event Tick -> life at home. A Blueprint of its own, so that the witch walks even if something here should fail."""
+def draw_part(blueprint, assets, part):
+    """Event Tick -> one part of the game, such as life at home. Each is a Blueprint of its own, so that the witch walks
+    even if something here should fail."""
     LIB.remove_unused_nodes(blueprint)
     graph = LIB.find_event_graph(blueprint)
     event = LIB.add_event_override(blueprint, "ReceiveTick", unreal.IntPoint(0, 0))
@@ -503,7 +504,7 @@ def draw_home(blueprint, assets, home, words):
         raise RuntimeError("the tick event could not be made")
     b = Drawer(blueprint, graph, assets, (400, 0), hers=False)
     b.flow = [LIB.find_then_pin(event)]
-    psyche_home.tick(b, home, words)
+    part.tick(b, *psyche_parts.data(part))
     tidy(blueprint)
     compile_it(blueprint)
     return b.count, b.skipped

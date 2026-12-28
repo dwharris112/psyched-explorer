@@ -172,7 +172,7 @@ class BlueprintLibrary:
 
     def create_blueprint_asset_with_parent(self, path, parent):
         self.store[path] = bp = Obj("Blueprint", path.rsplit("/", 1)[1])
-        bp.__dict__.update(parts=[], made_class=type(bp.name + "_C", (Obj,), {"defaults": Obj("Defaults")}))
+        bp.__dict__.update(parts=[], variables={}, made_class=type(bp.name + "_C", (Obj,), {"defaults": Defaults(bp)}))
         bp.made_class.get_path_name = classmethod(lambda c: path + "." + c.__name__)
         return bp
 
@@ -258,9 +258,22 @@ class Obj:
         self.__dict__.update(cls=cls, name=name, props=props, wires={})
 
     def set_editor_property(self, k, v): self.props[k] = v
-    def get_editor_property(self, k): return self.props.setdefault(k, Obj(k))
+    def get_editor_property(self, k): return self.props.setdefault(k, [] if k in ("scalar_parameters", "vector_parameters") else Obj(k))
     def get_name(self): return self.name
     def __getattr__(self, n): return lambda *a, **k: Obj(n)
+
+
+class Defaults(Obj):
+    """The class defaults of a Blueprint. A variable that somebody added has to be there before it can be read."""
+
+    def __init__(self, bp):
+        super().__init__("Defaults")
+        self.__dict__["bp"] = bp
+
+    def get_editor_property(self, k):
+        if k[0].isupper() and k not in self.bp.variables:
+            raise Exception("Failed to find property '%s'" % k)
+        return super().get_editor_property(k)
 
 
 class Vec:
@@ -526,6 +539,7 @@ def install(saved):
             del store[path]
         callbacks.clear()
         setup().thrown_away.clear()
+        setup().made_from.clear()
         level.handed_out = []
         level.leave("/Temp/Untitled_1")
         if setup().map_exists():
@@ -537,6 +551,7 @@ def install(saved):
         del sys.modules[name]
     import psyche_setup
     psyche_setup.REPORT = os.path.join(saved, "PsycheSetup.txt")     # the report and the map go to a temporary folder
+    psyche_setup.MADE = os.path.join(saved, "PsycheMade.json")
     psyche_setup.STAMP = os.path.join(saved, "PsycheForest.txt")
     psyche_setup.MAP_FILE = os.path.join(saved, "Maps", "Forest.umap")
     return types.SimpleNamespace(unreal=u, store=store, customs=customs, notes=notes, placed=placed, models=made, setup=psyche_setup, level=level, disk=disk, tick=tick,

@@ -71,6 +71,7 @@ print("setup ran: %d assets, %d of them models with %d triangles, %d things plac
     len(world.store), len(world.models), sum(m[1] for m in world.models.values()), len(world.placed), len(customs), len(world.unreal.BlueprintEditorLibrary.nodes)))
 
 
+VECTORS = {n for _, _, vectors in psyche_setup.collections() for n in vectors}
 busiest = 0
 for f in psyche_setup.model_files():
     for m in psyche_setup.psyche_files.read(f):
@@ -91,7 +92,7 @@ def kind(node, out):
     if c == "MaterialExpressionTextureCoordinate":
         return "float2"
     if c == "MaterialExpressionCollectionParameter":
-        return "float4" if node.props["parameter_name"] in {**psyche_setup.VECTORS, **psyche_setup.HOME_VECTORS} else "float"
+        return "float4" if node.props["parameter_name"] in VECTORS else "float"
     if c in ("MaterialExpressionScalarParameter", "MaterialExpressionMultiply"):
         return "float"
     if c == "MaterialExpressionCustom":

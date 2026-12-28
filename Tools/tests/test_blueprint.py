@@ -24,6 +24,7 @@ import psyche_blueprint  # noqa: E402
 import psyche_files  # noqa: E402
 import psyche_home  # noqa: E402
 import psyche_logic  # noqa: E402
+import psyche_parts  # noqa: E402
 import psyche_play  # noqa: E402
 from preview import Ground, World  # noqa: E402
 
@@ -56,7 +57,7 @@ class Engine:
         """What opening the map again does: everything is new, apart from the disk."""
         x, y, z = INFO["start"]
         self.at, self.speed, self.yaw, self.facing = [x, y, z + psyche_logic.FEET], [0.0, 0.0], 10.0, 0.0
-        self.scalars, self.vectors = {**setup.SCALARS, **setup.HOME_SCALARS}, {**setup.VECTORS, **setup.HOME_VECTORS}
+        self.scalars, self.vectors = ({n: v for found in setup.collections() for n, v in found[k].items()} for k in (1, 2))
         self.view, self.views, self.dark, self.door, self.close_up = "her", [], None, True, None
         self.keys, self.new_keys, self.mouse, self.push = set(), set(), (0.0, 0.0), [0.0, 0.0]
         self.dt, self.sounds, self.loud, self.mix, self.boom, self.jumps, self.level = 1 / 30, [], {}, 0, 0.0, 0, None
@@ -233,7 +234,7 @@ class Graph:
             return one(dict(e.disk[p("SlotName")]))
         if short == "CreateSaveGameObject":
             assert p("SaveGameClass").endswith(".SG_PlayerProgress_C")
-            return one({n: 0.0 for n in psyche_home.PROGRESS})
+            return one({n: 0.0 for n in psyche_parts.progress()})
         if short == "GetVelocity":
             return one(Vec(*e.speed, 0))
         if short == "GetControlRotation":
@@ -360,12 +361,17 @@ bp = u.BlueprintEditorLibrary
 setup.psyche_home_setup.make_progress()     # the nodes for the saved game need its Blueprint
 bp.nodes.clear()
 count, skipped = psyche_blueprint.draw(types.SimpleNamespace(name="graph"), setup.asset_paths(), INFO)
-hers = list(bp.nodes)
-bp.nodes.clear()
-more, skipped_too = psyche_blueprint.draw_home(types.SimpleNamespace(name="home"), setup.asset_paths(), HOME, WORDS)
-assert not skipped and not skipped_too, skipped + skipped_too
+drawn, more = [list(bp.nodes)], 0
+PARTS = [(part, psyche_parts.data(part)) for part in psyche_parts.modules()]
+for part, _ in PARTS:
+    bp.nodes.clear()
+    n, skipped_too = psyche_blueprint.draw_part(types.SimpleNamespace(name=part.NAME), setup.asset_paths(), part)
+    skipped += skipped_too
+    more += n
+    drawn.append(list(bp.nodes))
+assert not skipped, skipped
 one, two = Engine(), Engine()
-graphs, runner = [Graph(list(bp.nodes), one), Graph(hers, one)], understudy(two)
+graphs, runner = [Graph(nodes, one) for nodes in (*drawn[1:], drawn[0])], understudy(two)
 checks, worst, clock = 0, (0.0, ""), 0.0
 SCALE = {"FogDist": 1000.0, "Clock": 5, "FlowPhase": 5, "Stride": 20.0, "ShownSpeed": 100.0, "Lift": 30.0, "Heartbeat": 1.0, "Seconds": 1.0, "HomeBeat": 1.0}
 
@@ -377,7 +383,8 @@ def frame(held=(), pressed=(), mouse=(0.0, 0.0)):
         e.frame(held, pressed, mouse)
     for g in graphs:
         g.run()
-    psyche_home.tick(runner, HOME, WORDS)
+    for part, data in PARTS:
+        part.tick(runner, *data)
     psyche_logic.tick(runner, INFO)
     for e in (one, two):
         e.move()
@@ -541,7 +548,7 @@ seen = round(now("MapSeen"))
 assert [n for k, (n, _, _) in enumerate(HOME["landmarks"]) if seen >> k & 1] == ["Home", "The fork", "Log bridge", "Fallen tree"], bin(seen)
 
 # ---- leave it, write it down, eat it
-keys = list(psyche_home.PROGRESS)
+keys = psyche_parts.progress()
 frame((), ("E",))
 until("ThoughtUp", lambda v: v == 1.0, 3)
 assert now("Crouch") == 1.0 and one.view == "Mushroom" and now("Thought") == WORDS["thoughts"]["choices"]
@@ -653,7 +660,7 @@ class Play:
     def __init__(self, rules, stubborn=False, level="/Game/MushroomForest/Maps/UEDPIE_0_Forest.Forest"):
         self.pawn, self.rules, self.stubborn, self.level, self.ticks, self.told, self.shown, self.on = rules, rules, stubborn, level, 0, [], [], True
         self.engine = Engine()
-        self.watch = psyche_play.Watch(setup.asset_paths(), INFO, lambda ok, text: self.told.append((ok, text)), lambda: "BP_WitchSimple_C", HOME, WORDS)
+        self.watch = psyche_play.Watch(setup.asset_paths(), INFO, lambda ok, text: self.told.append((ok, text)), lambda: "BP_WitchSimple_C")
 
     def person(self):
         def gone(): self.pawn = None

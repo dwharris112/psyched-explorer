@@ -4,13 +4,12 @@ psyche_setup.py calls it, and its rules hold here too: what exists is left alone
 import unreal
 
 import psyche_blueprint
-import psyche_home
 import psyche_logic
+import psyche_parts
 import psyche_setup as s
 
-THING, MUSHROOM, PROGRESS, LIFE, SPECIES = "BP_InteractiveObject", "BP_MushroomBase", "SG_PlayerProgress", "BP_Home", "BP_MushroomSpecies"
-BLUEPRINTS = (THING, MUSHROOM, PROGRESS, LIFE, SPECIES)
-LABEL = "Home"      # of BP_Home in the map
+THING, MUSHROOM, PROGRESS, SPECIES = "BP_InteractiveObject", "BP_MushroomBase", "SG_PlayerProgress", "BP_MushroomSpecies"
+BLUEPRINTS = (THING, MUSHROOM, PROGRESS, SPECIES)
 
 # ---------------------------------------------------------------- materials
 
@@ -105,33 +104,28 @@ def make_materials(books, look):
 
 
 def make_progress():
-    """What is kept on disk: one number for every name in psyche_home.PROGRESS. New names are added to an old one."""
+    """What is kept on disk: one number for every name that a part wants to remember. New names are added to an old one,
+    so that what somebody has saved stays."""
     lib = unreal.BlueprintEditorLibrary
     bp, new = s.new_blueprint(PROGRESS, unreal.SaveGame)
     if new:
-        for name in psyche_home.PROGRESS:
-            if not lib.add_member_variable(bp, name, lib.get_basic_type_by_name("double")):
-                raise RuntimeError("%s does not take the number %s" % (PROGRESS, name))
+        lib.compile_blueprint(bp)
+    missing = [name for name in psyche_parts.progress() if not has_number(name)]
+    for name in missing:
+        if not lib.add_member_variable(bp, name, lib.get_basic_type_by_name("double")):
+            raise RuntimeError("%s does not take the number %s" % (PROGRESS, name))
+    if missing:
         psyche_blueprint.compile_it(bp)
         s.keep(bp)
-        s.note(True, "made " + PROGRESS)
+        s.note(True, "made " + PROGRESS if new else "%s remembers %s, too" % (PROGRESS, ", ".join(missing)))
 
 
-def make_home():
-    """Life at home as nodes. Without it the editor script does the same while you play in the editor."""
-    bp, new = s.new_blueprint(LIFE, unreal.Actor)
-    if not new:
-        return
+def has_number(name):
     try:
-        unreal.BlueprintEditorLibrary.compile_blueprint(bp)
-        nodes, skipped = psyche_blueprint.draw_home(bp, s.asset_paths(), s.HOME, s.WORDS)
-        s.keep(bp)
-        s.note(True, "made %s with %d nodes" % (LIFE, nodes))
-        for text in skipped:
-            s.note(False, "%s goes without %s" % (LIFE, text))
+        unreal.get_default_object(s.class_of(PROGRESS)).get_editor_property(name)
+        return True
     except Exception:
-        s.note(False, "the nodes of %s could not all be made. Playing in the editor still works, the editor script takes over:\n%s" % (LIFE, s.traceback.format_exc()))
-        s.EAL.delete_asset(s.BLUEPRINTS + "/" + LIFE)
+        return False
 
 
 FIELDS = {"SpecimenNumber": ("int", "number"), "CommonName": ("string", "name"), "ScientificName": ("string", "science"), "Location": ("string", "found"), "Habitat": ("string", "habitat"),
@@ -217,8 +211,6 @@ def put_what_is_missing(labels):
         jobs["CollisionGroundHome" + name] = lambda label, depth=depth: put_floor(label, depth)
     for name, place in s.HOME["sounds"].items():
         jobs[name[2:]] = lambda label, name=name, place=place: s.put_sound(name, *place)
-    if s.exists(LIFE):
-        jobs[LABEL] = lambda label: s.put(s.class_of(LIFE), label, "Home")
     placed = 0
     for label, job in jobs.items():
         if label not in labels:

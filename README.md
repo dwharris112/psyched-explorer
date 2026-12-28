@@ -43,7 +43,7 @@ The game starts black, with birds. She wakes up in bed, sits, stretches and stan
 - **A message says something went wrong:** the list is in `Saved/PsycheSetup.txt` in the project folder.
 - **Everything is grey or see-through:** Unreal is still preparing shaders. The count is at the bottom right.
 - **You fly around and see no witch:** Play is not running, or it runs in another level. Open `Content/MushroomForest/Maps/Forest` and press Play. If the game itself starts without her, the editor script puts her in and writes the reason into `Saved/PsycheSetup.txt`.
-- **After an update:** the setup looks everything over once and mends what is missing. Nothing has to be deleted.
+- **After an update:** the setup looks everything over once, mends what is missing and makes again what has new files. Nothing has to be deleted. A Blueprint with new logic gets a new name, with a new mark at its end. The older one stays, unused, and can be deleted.
 - **There is a folder `Content/Psyche`:** it is left from the first version of the setup. Nothing uses it, so it can be deleted.
 - **It runs slowly:** in the Outliner, open the folder **Forest** and delete some of the `Grass`, `Fern` or `Outline` models.
 
@@ -51,11 +51,13 @@ The game starts black, with birds. She wakes up in bed, sits, stretches and stan
 
 | What | Where |
 |---|---|
-| Walking speed, jump, camera | `BP_WitchExplorer`, in its components |
-| What she does each frame, and the Timeline | Event graph of `BP_WitchExplorer`. It is drawn from `Content/Python/psyche_logic.py`, which is easier to read |
-| Life at home, the journal, the first mushroom, saving | Event graph of `BP_Home`. It is drawn from `Content/Python/psyche_home.py`, which is easier to read |
+| Walking speed, jump, camera | `BP_Witch_...`, in its components. The one that `BP_ForestGameMode` starts the game with is the one in use |
+| What she does each frame, and the Timeline | Event graph of `BP_Witch_...`. It is drawn from `Content/Python/psyche_logic.py`, which is easier to read |
+| Life at home, the journal, the first mushroom, saving | Event graph of `BP_Home_...`. It is drawn from `Content/Python/psyche_home.py`, which is easier to read |
 | A thing that can be used | The actors in **Home/Things** and the cameras in **Home/Cameras** can be moved. A new `BP_InteractiveObject` needs the tags `Interactable` and what it is, such as `Board` |
-| What a mushroom does | `BP_Home` sets **Consume** in `MPC_Home` to the mushroom's number, and `BP_WitchExplorer` answers it with the transformation. A dimension can listen to the same number and set **Dimension1** to 1 when it is complete |
+| Worlds, landmarks and pages from others | One file for each world in `SourceArt/Journal/worlds`, read by `Content/Python/psyche_journal.py` |
+| A new piece of game logic | Write a file like `psyche_journal.py` and put its name into `Content/Python/psyche_parts.py`, which says what belongs in it |
+| What a mushroom does | `BP_Home_...` sets **Consume** in `MPC_Home` to the mushroom's number, and `BP_Witch_...` answers it with the transformation. A dimension can listen to the same number and set **Dimension1** to 1 when it is complete |
 | Mushrooms and what is known about them | `SourceArt/Journal/species.json`. The setup makes a data asset `DA_...` from each, and `Tools/home/pages.py` paints the journal pages |
 | The cabin | `Tools/home/cabin.py`, then `python Tools/make_home.py`, which also works out the light again |
 | Timing of every effect | `curves` in `SourceArt/forest.json`: pairs of second and strength. Then rebuild |
@@ -73,11 +75,11 @@ To rebuild, close Unreal, delete the folder `Content/MushroomForest` and open th
 - **Ground you can trust.** Walking uses the resting ground the whole time. The witch and the camera ride on the ground as it is drawn.
 - **A puppet, not a skeleton.** The witch's poses are worked out in her material, twelve drawings a second. Her shadow is the same model laid on the ground, which is why it can start to do things she does not. The creatures work the same way.
 - **Painted light.** Materials are unlit and do their own three tones, hatching and outlines. The tree shadows are a painted map, which is why they can wander away from their trees.
-- **`MPC_Transformation`** holds the strength of every effect. `BP_WitchExplorer` writes to it each frame. **`MPC_Home`** does the same for the home, the journal and what is saved.
+- **`MPC_Transformation`** holds the strength of every effect. `BP_Witch_...` writes to it each frame. **`MPC_Home`** does the same for the home and the journal, and every further part of the game has one, too.
 - **A house without lamps.** The cabin's light was worked out beforehand by a small path tracer (`Tools/home/bake.cpp`) and lies on a sheet: sun, fire and sky apart, so the fire can flicker and leaves can move in front of the sun.
 - **Walls that know when to go.** Inside, walls only show towards the room, so the camera never has to squeeze into a corner.
 - **A journal, not a menu.** It is a model with leather, cloth marks and a leaf that turns, held in front of the camera by its material. The game's hints are slips of paper made the same way.
-- **An understudy.** If Unreal cannot make the nodes of `BP_WitchExplorer`, the game uses `BP_WitchExplorerSimple`, which has none, and `Content/Python/psyche_play.py` moves her while you play in the editor. It does the same for `BP_Home`. `Saved/PsycheSetup.txt` says so. A packaged game needs the Blueprints.
+- **An understudy.** If Unreal cannot make the nodes of `BP_Witch_...`, the game uses `BP_WitchExplorerSimple`, which has none, and `Content/Python/psyche_play.py` moves her while you play in the editor. It does the same for the other parts of the game, such as `BP_Home_...`. `Saved/PsycheSetup.txt` says so. A packaged game needs the Blueprints.
 
 | Folder | What is in it |
 |---|---|

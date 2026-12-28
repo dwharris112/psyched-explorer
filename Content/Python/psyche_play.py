@@ -13,8 +13,8 @@ import traceback
 
 import unreal
 
-import psyche_home
 import psyche_logic
+import psyche_parts
 
 GS, MATH = unreal.GameplayStatics, unreal.MathLibrary
 
@@ -179,7 +179,7 @@ class Runner:
         away, _, v = self.nearest(self.assets["tag"])
         return (away, v.x, v.y, v.z) if v else (1e9, 0.0, 0.0, 0.0)
 
-    # ---- for psyche_home.py
+    # ---- for the parts in psyche_parts.py
 
     @soft((1e9, None))
     def thing(self): return self.nearest("Interactable")[:2]
@@ -285,13 +285,14 @@ def kind_of(thing):
 
 
 class Watch:
-    def __init__(self, assets, info, note, witch_class, home, words):
-        self.assets, self.info, self.note, self.witch_class, self.home, self.words = assets, info, note, witch_class, home, words
+    def __init__(self, assets, info, note, witch_class):
+        self.assets, self.info, self.note, self.witch_class = assets, info, note, witch_class
+        self.parts = [(part, psyche_parts.data(part)) for part in psyche_parts.modules()]
         self.told, self.refused, self.broken = set(), {}, False
         self.forget()
 
     def forget(self):
-        self.frames, self.mine, self.time, self.helped, self.home_mine, self.kept = 0, None, 0.0, False, None, None
+        self.frames, self.mine, self.time, self.helped, self.parts_mine, self.kept = 0, None, 0.0, False, None, None
 
     def tell(self, text, ok=True):
         if text not in self.told:
@@ -333,21 +334,23 @@ class Watch:
         if self.mine is None and self.frames > 20:
             self.mine = runner.get("Heartbeat") < 0.5
             self.tell("Play: %s is the player, and %s" % (kind_of(runner.pawn), "the editor script moves her" if self.mine else "her Blueprint runs the game"))
-        if self.home_mine is None and self.frames > 20:
-            self.home_mine = runner.get("HomeBeat") < 0.5
-            self.tell("Play: %s runs the home and the journal" % ("the editor script" if self.home_mine else "BP_Home"))
-            if not self.home_mine and runner.get("SavesItself") < 0.5:
+        if self.parts_mine is None and self.frames > 20:
+            self.parts_mine = [part.NAME for part, _ in self.parts if runner.get(psyche_parts.beat(part)) < 0.5]
+            for part, _ in self.parts:
+                self.tell("Play: %s runs the part %s" % ("the editor script" if part.NAME in self.parts_mine else "its Blueprint", part.NAME))
+            if "Home" not in self.parts_mine and runner.get("SavesItself") < 0.5:
                 self.keep_for_it(runner)
-        if self.home_mine:
-            psyche_home.tick(runner, self.home, self.words)
-        elif self.kept is not None:
-            now = {n: runner.get(n) for n in psyche_home.PROGRESS}
+        for part, data in self.parts:
+            if part.NAME in (self.parts_mine or ()):
+                part.tick(runner, *data)
+        if self.kept is not None:
+            now = {n: runner.get(n) for n in psyche_parts.progress()}
             if now != self.kept:
                 self.kept = now
                 write_progress(self.assets["progress_file"], now)
         if self.mine:
             psyche_logic.tick(runner, self.info)
-        if self.mine or self.home_mine:
+        if self.mine or self.parts_mine:
             for name, why in runner.refused.items():
                 self.tell("Play: Unreal refused the step %s:\n%s" % (name, why), False)
         if self.mine is not None:
@@ -356,14 +359,14 @@ class Watch:
     def keep_for_it(self, runner):
         """BP_Home plays but could not get the nodes for saving. Then its progress is kept from here."""
         saved = read_progress(self.assets["progress_file"])
-        for name in psyche_home.PROGRESS:
+        for name in psyche_parts.progress():
             if name in saved:
                 runner.set(name, saved[name])
         if saved.get("OpeningPlayed"):
-            runner.set("ModeTime", psyche_home.WAKE_UP["close"])
+            runner.set("ModeTime", 14.6)     # she gets up at once
         if saved.get("JournalOwned"):
             runner.set("Taken", 1.0)
-        self.kept = {n: runner.get(n) for n in psyche_home.PROGRESS}
+        self.kept = {n: runner.get(n) for n in psyche_parts.progress()}
         self.tell("Play: the editor script keeps the progress, in Saved/PsycheProgress.json")
 
     def say(self, world, text):

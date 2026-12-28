@@ -1,0 +1,21 @@
+{
+ "id": "forest",
+ "number": 0,
+ "name": "The woods around the house",
+ "been": "",
+ "done": "",
+ "bounds": [-7900.0, -5054.8, 7900.0, 5476.0],
+ "landmarks": [
+  {"id": "home", "name": "Home", "at": [-3600.0, -700.0], "near": 900.0, "mark": "home"},
+  {"id": "fork", "name": "The fork", "at": [300, 150], "near": 520.0, "mark": "fork"},
+  {"id": "bridge", "name": "Log bridge", "at": [2330, 2043.1140401821115], "near": 520.0, "mark": "bridge"},
+  {"id": "tree", "name": "Fallen tree", "at": [2590.0, 4262.0], "near": 620.0, "mark": "tree"},
+  {"id": "oak", "name": "The old oak", "at": [5200, -2100], "near": 950.0, "mark": "oak"},
+  {"id": "gate", "name": "The gate", "at": [3190, -1500], "near": 520.0, "mark": "gate"},
+  {"id": "stone", "name": "Split stone", "at": [-1830, 845], "near": 620.0, "mark": "stone"},
+  {"id": "stones", "name": "Stacked stones", "at": [-4100, -3100], "near": 750.0, "mark": "stones"},
+  {"id": "bend", "name": "The bend", "at": [-3300, 1589.5264259545831], "near": 560.0, "mark": "bend"}
+ ],
+ "pages": [],
+ "notes": []
+}
