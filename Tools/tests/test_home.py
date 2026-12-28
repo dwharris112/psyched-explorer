@@ -18,7 +18,8 @@ sys.dont_write_bytecode = True
 import places  # noqa: E402
 import psyche_body  # noqa: E402
 import psyche_files  # noqa: E402
-import psyche_home  # noqa: E402
+import psyche_home
+import psyche_journal  # noqa: E402
 
 HOME = json.load(open(os.path.join(ROOT, "SourceArt", "home.json")))
 SOLID = {m.name: m for m in psyche_files.read(os.path.join(ROOT, "SourceArt", "Home", "Solid.mesh"))}
@@ -121,9 +122,16 @@ print("the way to the first mushroom is free (%.0f cm to the nearest tree) and t
 
 # ---- the journal
 pages = json.load(open(os.path.join(ROOT, "SourceArt", "Journal", "pages.json")))["cells"]
-order = ["first_left", "first_right", "after_left_1", "after_left_2", "after_left_3", "after_right", "map_left", "map_right", "specimens_left", "specimens_right", "species1_left",
-         "species1_right_0", "species1_right_1", "species1_right_2", "elsewhere_left_0", "elsewhere_left_1", "elsewhere_right", "thoughts_left", *("thoughts_right_%d" % k for k in range(4))]
-assert [k for k, _ in sorted(pages.items(), key=lambda e: e[1])] == order, "JournalColor.hlsl counts on this order"
+assert sorted(pages.values()) == list(range(len(pages))) and len(pages) <= 24, "two sheets hold twelve pages each"
+for first, more in (("Lantern_right_0", 3), ("after_left_1", 3), ("thoughts_right_0", 4)):
+    assert [pages[first[:-1] + str(int(first[-1]) + k)] - pages[first] for k in range(more)] == list(range(more)), "the logic counts on from " + first
+assert [psyche_journal.BOOK[int(p)]["section"] for p in psyche_journal.RIBBON] == [0, 1, 2, 3] and [s["section"] for s in psyche_journal.BOOK] == sorted(s["section"] for s in psyche_journal.BOOK)
+for w in psyche_journal.WORLDS:
+    x0, y0, x1, y1 = w["bounds"]
+    assert abs((x1 - x0) / (y1 - y0) - 1.5) < 0.001 and len(w["landmarks"]) <= 24, "a map is three wide and two high, and 24 landmarks are exact in one number"
+    assert all(x0 < p["at"][0] < x1 and y0 < p["at"][1] < y1 for p in w["landmarks"]), w["id"]
+    assert os.path.exists(os.path.join(ROOT, "SourceArt", "Textures", "T_Map_%s.jpg" % w["id"]))
+assert sum(len(w["landmarks"]) for w in psyche_journal.WORLDS) <= psyche_journal.MARKS_ACROSS * psyche_journal.MARKS_DOWN
 words = json.load(open(os.path.join(ROOT, "SourceArt", "Journal", "words.json")))
 assert all(words["prompts"][n + "_pad"] == k + words["pad"] for n, k in words["prompts"].items() if not n.endswith("_pad") and not n.startswith("tab_"))
 assert words["thoughts"]["choices_pad"] == words["thoughts"]["choices"] + 1

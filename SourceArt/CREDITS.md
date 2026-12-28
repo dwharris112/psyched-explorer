@@ -9,7 +9,8 @@ Everything was made by a script in this repository, apart from three handwriting
 | `Audio/*.wav` | `Tools/make_audio.py`, `Tools/make_home_audio.py` and `Tools/make_quest_audio.py`, synthesised |
 | `Home/*`, `home.json`, `Textures/T_HomeLight` | `Tools/make_home.py` with the models in `Tools/home`, light worked out by `Tools/home/bake.cpp` |
 | `Textures/T_InkWood`, `T_HomeArt` | `Tools/home/draw_sheet.py`, drawn stroke by stroke |
-| `Textures/T_JournalA`, `T_JournalB`, `T_JournalMap`, `T_Words`, `Journal/*` | `Tools/home/pages.py` and `Tools/home/words.py`, drawn and written |
+| `Textures/T_JournalA`, `T_JournalB`, `T_Words`, `Journal/*` | `Tools/home/pages.py` and `Tools/home/words.py`, drawn and written |
+| `Textures/T_Map_*`, `T_JournalMarks` | `Tools/home/maps.py`, drawn stroke by stroke over the real places |
 | `Quest/*`, `Textures/T_QuestWords`, `T_QuestShade` | `Tools/quest`. Morrow and his friend write with a stroke font drawn there |
 | `Docs/previews/*` | `Tools/preview`, drawn from the files above |
 

@@ -18,6 +18,10 @@ SHOTS = {
     "morrow-room": lambda b: open_at(b, "morrow", **AFTER),
     "morrow-page": lambda b: open_at(b, "morrow", **{**AFTER, "PageMorrow": 1.0}),
     "afternoon-notes": lambda b: open_at(b, "eternal_afternoon_notes", **AFTER),
+    "front": lambda b: open_at(b, "front"),
+    "specimens": lambda b: open_at(b, "specimens"),
+    "field-notes": lambda b: open_at(b, "notes", **AFTER),
+    "thoughts": lambda b: open_at(b, "thoughts", **AFTER),
     "turning": lambda b: (open_at(b, "morrow", **{**AFTER, "PageMorrow": 1.0}), b.update(PageFrom=b["Page"] - 1, Turn=0.55), open_faces(b)),
 }
 STANDS = {"map-morning": ((-3600, -700, 0), 20.0), "map-afternoon": ((-2500, 5300, 0), 100.0)}

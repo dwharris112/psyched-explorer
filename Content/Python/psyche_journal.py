@@ -120,9 +120,13 @@ def there_is(b, page):
     return known
 
 
-def ribbon_page(b, ribbon):
-    # The first notes are not there on the first morning.
-    return choose(b, ribbon, [b.pick(BOOK[int(p)]["there"](b), p, p + 1.0) if BOOK[int(p)].get("there") else p for p in RIBBON])
+def section_page(b, section):
+    """Where a cloth mark leads. The first notes are not there on the first morning."""
+    page = RIBBON[section]
+    return b.pick(BOOK[int(page)]["there"](b), page, page + 1.0) if BOOK[int(page)].get("there") else page
+
+
+def ribbon_page(b, ribbon): return choose(b, ribbon, [section_page(b, k) for k in range(len(RIBBON))])
 
 
 # ---------------------------------------------------------------- for others
@@ -178,14 +182,16 @@ def worlds(b, dt):
     fx, fy = b.floor(b.div(b.sub(x, CORNER), FIELD)), b.floor(b.div(b.sub(y, CORNER), FIELD))
     inside = b.both(b.both(b.gt(fx, -0.5), b.lt(fx, GRID - 0.5)), b.both(b.gt(fy, -0.5), b.lt(fy, GRID - 0.5)))
     for world in WORLDS:
+        if world["been"]:
+            # Whoever ate the mushroom in a version without an atlas has been there, too.
+            ate = next(s["state"] for s in SPECIES if s["id"] == world["species"])
+            b.when(b.both(b.lt(b.get(world["been"]), 0.5), b.gt(b.get(ate), 1.5)), lambda name=world["been"]: (b.set(name, 1.0), b.set("SaveNow", 1.0)))
+    for world in WORLDS:
         n = float(world["number"])
 
         def here(world=world, n=n):
             if world["been"]:
-                def arrive():
-                    b.set(world["been"], 1.0)
-                    b.set("SaveNow", 1.0)
-                b.when(b.lt(b.get(world["been"]), 0.5), arrive)
+                b.when(b.lt(b.get(world["been"]), 0.5), lambda: (b.set(world["been"], 1.0), b.set("SaveNow", 1.0)))
             for bit, place in enumerate(world["landmarks"]):
                 if "near" in place:
                     dx, dy = b.sub(x, place["at"][0]), b.sub(y, place["at"][1])
@@ -310,7 +316,7 @@ def hands(b):
     mine = here_page(b)
     b.when(b.pressed("M"), lambda: b.when(is_(b, b.get("Page"), mine), shut, lambda: b.set("Jump", mine)))
     for k, key in enumerate(("One", "Two", "Three", "Four")):
-        b.when(b.pressed(key), lambda k=k: b.set("Jump", ribbon_page(b, float(k))))
+        b.when(b.pressed(key), lambda k=k: b.set("Jump", section_page(b, k)))
     b.when(b.pressed("Gamepad_DPad_Down"), lambda: b.set("Jump", ribbon_page(b, b.minimum(b.add(b.get("Marked"), 1.0), 3.0))))
     b.when(b.pressed("Gamepad_DPad_Up"), lambda: b.set("Jump", ribbon_page(b, b.maximum(b.sub(b.get("Marked"), 1.0), 0.0))))
     flat = b.lt(b.get("ZoomWant"), 0.05)
@@ -337,7 +343,7 @@ def leaf(b, way):
     def go():
         page = b.add(b.get("Page"), way)
         for _ in range(3):
-            page = b.pick(there_is(b, page), page, b.add(page, way))
+            page = b.keep("Jump", b.pick(there_is(b, page), page, b.add(page, way)))
         b.set("Jump", b.clamp(page, 0.0, LAST))
     b.when(b.lt(b.absolute(b.get("TurnDir")), 0.5), go)
 

@@ -32,7 +32,11 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 | Use what is in front of you: door, stove, chairs, bed, books, windows, a mushroom | E | X |
 | At a mushroom: document, consume, leave | E, F, Q | X, Y, B |
 | Open and close the field journal, once you have it | J | View |
-| Turn its pages | Mouse wheel, A and D | Bumpers |
+| Open it at the map of where you are | M | D-pad up |
+| Turn its pages | A and D, or the mouse wheel | Bumpers |
+| Go to one of its four parts | Click a cloth mark, or 1 to 4 | D-pad up and down |
+| Open another map | Click its paper mushroom above the atlas | A, with the left stick as pointer |
+| Come closer on a map, and move it | Mouse wheel or a click, then W, A, S, D | Triggers, then the right stick |
 | Go to a part of it | Click a cloth mark, or 1 to 5 | D-pad up and down |
 | Look closer at a page | Click it, click again to go back | A, with the left stick as pointer |
 | Step back from something, close the journal | Q or Escape | B |
@@ -44,7 +48,7 @@ The game starts black, with birds. She wakes up in bed, sits, stretches and stan
 
 **The Eternal Afternoon.** Where the transformation ends, the shadows stop and somebody has been waiting for a rock to move. Painted arrows lead west from the fallen tree to Morrow and his workshop, and what he is building stands on the hill south of it.
 
-**What is remembered:** that she got up and took the journal, the landmarks on its map, what you did with the mushroom, its entries, the shelf at home. It is saved on its own each time something changes, in `Saved/SaveGames/PsychedExplorer.sav`, or in `Saved/PsycheProgress.json` if the editor script had to do it. Setting the project up again never touches either. For trying things out: **Ctrl+End** completes the mushroom's dimension, so that the journal tells the rest, **Ctrl+Page Down** and **Ctrl+Page Up** go one stage of Morrow's story on or back (first arrival, his chair, the hill), and **Ctrl+Delete** forgets everything and starts from the opening.
+**What is remembered:** that she got up and took the journal, the ground you have walked on and the landmarks on each map, the worlds you have been to, the pages that others made for the journal, what you did with the mushroom, its entries, the shelf at home. It is saved on its own each time something changes, in `Saved/SaveGames/PsychedExplorer.sav`, or in `Saved/PsycheProgress.json` if the editor script had to do it. Setting the project up again never touches either. For trying things out: **Ctrl+End** completes the mushroom's dimension, so that the journal tells the rest, **Ctrl+Page Down** and **Ctrl+Page Up** go one stage of Morrow's story on or back (first arrival, his chair, the hill), and **Ctrl+Delete** forgets everything and starts from the opening.
 
 **Escape** stops Play when you play in the Unreal editor, before the game hears of it. There, use **Q** or **J**. In a packaged game Escape closes what is open.
 
@@ -67,7 +71,7 @@ The game starts black, with birds. She wakes up in bed, sits, stretches and stan
 | What she does each frame, and the Timeline | Event graph of `BP_Witch_...`. It is drawn from `Content/Python/psyche_logic.py`, which is easier to read |
 | Life at home, the journal, the first mushroom, saving | Event graph of `BP_Home_...`. It is drawn from `Content/Python/psyche_home.py`, which is easier to read |
 | A thing that can be used | The actors in **Home/Things** and the cameras in **Home/Cameras** can be moved. A new `BP_InteractiveObject` needs the tags `Interactable` and what it is, such as `Board` |
-| Worlds, landmarks and pages from others | One file for each world in `SourceArt/Journal/worlds`, read by `Content/Python/psyche_journal.py` |
+| Worlds, landmarks, notes and pages from others | One file for each world in `SourceArt/Journal/worlds`, read by `Content/Python/psyche_journal.py`. `Tools/home/maps.py` draws the map from the real trees, creek and trails, and `Tools/home/pages.py` the pages |
 | What Morrow says, and what happens then | `SourceArt/Quest/afternoon.story`, a plain text that explains itself at the top. Then `python Tools/quest/story.py --words`. `Content/Python/psyche_quest.py` only carries it out |
 | Where the things of his story are, and what can be done there | `Tools/quest/where.py`, then `python Tools/quest/build.py` and `story.py` |
 | A story in another dimension | A story file, places and models of its own, and a part that reads them, like `psyche_quest.py` |
@@ -94,7 +98,7 @@ To rebuild, close Unreal, delete the folder `Content/MushroomForest` and open th
 - **A house without lamps.** The cabin's light was worked out beforehand by a small path tracer (`Tools/home/bake.cpp`) and lies on a sheet: sun, fire and sky apart, so the fire can flicker and leaves can move in front of the sun.
 - **Walls that know when to go.** Inside, walls only show towards the room, so the camera never has to squeeze into a corner.
 - **A story that is only text.** Every line, question, pause and gesture is a row in `afternoon.story`. The Blueprint knows about twenty kinds of rows and nothing about Morrow.
-- **A journal, not a menu.** It is a model with leather, cloth marks and a leaf that turns, held in front of the camera by its material. The game's hints are slips of paper made the same way.
+- **A journal, not a menu.** It has four parts: the atlas, specimens, field notes and discoveries. A map starts as empty paper and fills in where she walks. A world, its mushroom and its pages turn up once she has been there, and nothing says that something is missing. It is a model with leather, cloth marks and a leaf that turns, held in front of the camera by its material. The game's hints are slips of paper made the same way.
 - **An understudy.** If Unreal cannot make the nodes of `BP_Witch_...`, the game uses `BP_WitchExplorerSimple`, which has none, and `Content/Python/psyche_play.py` moves her while you play in the editor. It does the same for the other parts of the game, such as `BP_Home_...`. `Saved/PsycheSetup.txt` says so. A packaged game needs the Blueprints.
 
 | Folder | What is in it |
