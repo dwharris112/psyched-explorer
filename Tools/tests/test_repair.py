@@ -93,7 +93,8 @@ rules.defaults.set_editor_property("default_pawn_class", w.store[s.BLUEPRINTS + 
 rules.defaults.set_editor_property("hud_class", w.store[s.BLUEPRINTS + "/BP_ForestHUD"].made_class)
 mine = lambda a: a["label"].startswith(("Home", "Trail", "Journal", "Slips", "Use", "View", "MushroomFirst", "CollisionHome", "CollisionDoor", "CollisionTrail", "CollisionGroundHome")) or a["label"] in ("Fire", "Clock", "Indoors")     # noqa: E731
 old = [dict(a, label=a["label"][:-1] if a["label"][:-1] in s.HOME["replaces"] else a["label"]) for a in finished if not mine(a)]
-old += [{"kind": "TargetPoint", "label": "Mushroom%02d" % (k + 1), "where": fake_unreal.Vec(*s.INFO["edible"][k])} for k in s.HOME["no_mushroom"]]
+old += [{"kind": "TargetPoint", "label": "Mushroom%02d" % (k + 1), "where": fake_unreal.Vec(*p)} for k, p in enumerate(s.INFO["edible"])]
+old += [{"kind": "StaticMeshActor", "label": n, "where": fake_unreal.Vec()} for n in s.HOME["replaces"] if n.startswith("Mushroom")]
 old += [{"kind": "StaticMeshActor", "label": "Spore_03", "where": fake_unreal.Vec()}, {"kind": "PointLight", "label": "something of the player's own", "where": fake_unreal.Vec(1, 2, 3)}]
 for a in old:
     if a["kind"] == "PlayerStart":
@@ -129,6 +130,43 @@ assert not s.rules_are_right()
 w.crash_and_restart()
 start(w)
 assert player(w)[1] == FULL and not problems(w)
+
+# ---- a project from version 5: the witch holds cards, and there are more mushrooms than the one at the fallen tree
+w = fresh()
+start(w)
+s, store = w.setup, w.store
+finished = sorted(a["label"] for a in w.level.saved[0])
+for path in [p for p in store if "M_PsycheWanderer" in p or "SM_WitchBare" in p]:
+    del store[path]
+    w.disk.discard(path)
+for folder, kind, names in ((s.MODELS, "StaticMesh", ("SM_Witch", "SM_WitchInk")), (s.MATERIALS, "Material", tuple(s.OLD_LOOKS))):
+    for name in names:
+        store[folder + "/" + name] = fake_unreal.Obj(kind, name)
+        w.disk.add(folder + "/" + name)
+bodies = [store[s.BLUEPRINTS + "/" + n] for n in (s.WITCH, s.SIMPLE_WITCH)]
+for bp in bodies:
+    models = [p for p in bp.parts if isinstance(p, w.unreal.StaticMeshComponent)]
+    for part, (material, name) in zip(models, s.OLD_LOOKS.items()):
+        part.set_editor_property("static_mesh", store[s.MODELS + ("/SM_WitchInk" if name == "WitchInk" else "/SM_Witch")])
+        part.set_editor_property("override_materials", [store[s.MATERIALS + "/" + material]])
+more = [{"kind": "StaticMeshActor", "label": n, "where": fake_unreal.Vec()} for n in s.HOME["older"]]
+more += [{"kind": "TargetPoint", "label": "Mushroom%02d" % k, "where": fake_unreal.Vec()} for k in (2, 9, 16)]
+w.level.saved = (w.level.saved[0] + more, w.level.saved[1])
+with open(s.STAMP, "w") as f:
+    f.write("5")
+saved = os.path.join(os.path.dirname(s.STAMP), "PsycheProgress.json")
+with open(saved, "w") as f:
+    f.write("what the player has done")
+drawn = len(w.unreal.BlueprintEditorLibrary.nodes)
+w.crash_and_restart()
+start(w)
+assert not problems(w), problems(w)
+assert sorted(a["label"] for a in w.level.actors) == finished, set(a["label"] for a in w.level.actors) ^ set(finished)
+assert sum(a["label"].startswith("Mushroom") for a in w.level.actors) == 1
+for bp in bodies:
+    looks = [(p.get_editor_property("static_mesh").get_name(), p.get_editor_property("override_materials")[0].get_name()) for p in bp.parts if isinstance(p, w.unreal.StaticMeshComponent)]
+    assert looks == list(s.LOOKS.values()), looks
+assert len(w.unreal.BlueprintEditorLibrary.nodes) == drawn and open(saved).read() == "what the player has done"
 
 # ---- the editor opened another level: the map is opened first, and never again if that crashed
 os.remove(s.STAMP)

@@ -567,46 +567,6 @@
     -7.0
    ],
    "outline": 0.8
-  },
-  {
-   "name": "CardStar",
-   "parent": 13,
-   "pivot": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "outline": 0.8
-  },
-  {
-   "name": "CardMoon",
-   "parent": 13,
-   "pivot": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "outline": 0.8
-  },
-  {
-   "name": "CardEye",
-   "parent": 13,
-   "pivot": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "outline": 0.8
-  },
-  {
-   "name": "Swirl",
-   "parent": 13,
-   "pivot": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "outline": 0.0
   }
  ],
  "heads": [

@@ -168,6 +168,12 @@ def looks(floor, chimney):
     }
 
 
+# A model that changed after it was given out gets a new name. Projects that have the old one then take the new one.
+RENAMED = {"TrailTree": "TrailTreeb"}
+# What version 5 of the setup put into the map and nothing uses any more.
+OLDER = ["TrailTree", "TrailTreeInk", "TrailYoung", "TrailYoungInk", "MushroomCap_00b", "MushroomEdible_00b", "MushroomStem_00b"]
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     soil = Soil()
@@ -196,13 +202,15 @@ def main():
     items, at = [], 0
     for n in order:
         fs = k.models[n]
-        if fs:
-            v, t = kit.assemble(fs, places[at:at + len(fs)], SHEET)
-            items.append((n, "Home", to_world(v, floor), t))
+        use, hulls = k.shown(n)
+        name = RENAMED.get(n, n)
+        if use:
+            v, t = kit.assemble([fs[i] for i in use], [places[at + i] for i in use], SHEET)
+            items.append((name, "Home", to_world(v, floor), t))
         at += len(fs)
-        if k.hulls[n]:
-            v, t = kit.shell(k.hulls[n])
-            items.append((n + "Ink", "HomeInk", to_world(v, floor), t))
+        if hulls:
+            v, t = kit.shell(hulls)
+            items.append((name + "Ink", "HomeInk", to_world(v, floor), t))
     v, t = kit.assemble(k.models["HomeRays"], None, SHEET)
     items.append(("HomeRays", "HomeRay", to_world(v, floor), t))
     total = make_forest.pack(os.path.join(OUT, "Cabin.mesh"), items, exact=(8, 9, 10, 11))
@@ -222,7 +230,7 @@ def lay_the_ground(k, blocks, trunk, ground, floor, before, chimney):
     for f in sorted(os.listdir(os.path.join(ROOT, "SourceArt", "Forest"))):
         for m in psyche_files.read(os.path.join(ROOT, "SourceArt", "Forest", f)):
             packs[m.name] = m
-    drawn, moved, dirt, gone = clearing.edit(packs, floor, FOREST["edible"])
+    drawn, moved, dirt, gone = clearing.edit(packs, floor)
     total = make_forest.pack(os.path.join(OUT, "Clearing.mesh"), [d[:4] for d in drawn])
     print("clearing: %d pieces of the forest, %d triangles less, %.1f MB" % (len(drawn), sum(d[4] for d in drawn), total / 1e6))
 
@@ -244,9 +252,9 @@ def lay_the_ground(k, blocks, trunk, ground, floor, before, chimney):
     paint_map(k, floor, before)
     info = looks(floor, chimney)
     stay(info, floor)
-    info["models"] = [[n + e, "Home" + e] for n in k.models for e in ("", "Ink") if n != "HomeRays" and (k.hulls[n] if e else k.models[n])]
-    info["replaces"] = sorted([d[0][:-1] for d in drawn] + [n for n, _, _ in moved])
-    info["no_mushroom"] = gone
+    info["models"] = [[RENAMED.get(n, n) + e, "Home" + e] for n in k.models for e in ("", "Ink") if n != "HomeRays" and k.shown(n)[1 if e else 0]]
+    info["replaces"] = sorted([d[0][:-1] for d in drawn] + [n for n, _, _ in moved] + gone)
+    info["older"] = OLDER
     fx, fy = spots.FIRST
     info["first"] = [fx, fy, ground(*trail.home(fx, fy)) + floor]
     json.dump(info, open(os.path.join(ROOT, "SourceArt", "home.json"), "w"), indent=1)

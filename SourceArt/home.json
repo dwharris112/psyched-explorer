@@ -473,11 +473,11 @@
    "Home"
   ],
   [
-   "TrailTree",
+   "TrailTreeb",
    "Home"
   ],
   [
-   "TrailTreeInk",
+   "TrailTreebInk",
    "HomeInk"
   ],
   [
@@ -486,14 +486,6 @@
   ],
   [
    "TrailFirstInk",
-   "HomeInk"
-  ],
-  [
-   "TrailYoung",
-   "Home"
-  ],
-  [
-   "TrailYoungInk",
    "HomeInk"
   ],
   [
@@ -563,9 +555,14 @@
   "Wood_05",
   "Wood_10"
  ],
- "no_mushroom": [
-  0,
-  11
+ "older": [
+  "TrailTree",
+  "TrailTreeInk",
+  "TrailYoung",
+  "TrailYoungInk",
+  "MushroomCap_00b",
+  "MushroomEdible_00b",
+  "MushroomStem_00b"
  ],
  "first": [
   2684.0,

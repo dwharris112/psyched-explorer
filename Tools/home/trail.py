@@ -54,7 +54,7 @@ def fallen_tree(k, ground):
         p = pts[int(i)] + (pts[int(i) + 1] - pts[int(i)]) * (i % 1)
         o = side * math.cos(turnby) + np.array([0, 0, 1]) * math.sin(turnby)
         k.tube([p + o * 20, p + o * (30 + long * 0.45) + d * long * 0.25, p + o * (30 + long * 0.8) + d * long * 0.62], [12, 8, 2], k.vary(bark, 0.05), 6, ink=0.7)
-    # Moss on top, bracket fungi on the shady side.
+    # Moss on top.
     for _ in range(26):
         i = k.rng.uniform(1, n - 2)
         p, r = pts[int(i)], rad[int(i)]
@@ -62,9 +62,10 @@ def fallen_tree(k, ground):
         o = side * math.cos(q) + np.array([0, 0, 1]) * math.sin(q)
         c = p + d * k.rng.uniform(-20, 20) + o * r * 0.93
         k.blob(c, (k.rng.uniform(12, 30), k.rng.uniform(12, 28), k.rng.uniform(5, 10)), k.vary(("#6b783c", "#7c8844", "#5c6a36")[int(k.rng.integers(3))], 0.06), 0.14, detail=1, ink=0.4)
-    for i in range(6):
+    for i in range(6):          # bracket fungi, until the forest had only one mushroom
         p = pts[3 + i] + side * -(rad[3 + i] * 0.9) + (0, 0, k.rng.uniform(-6, 18))
-        k.lathe([(1, 0), (13, 2.5), (12, 5), (1, 7)], 8, ["#d8c39a", "#a8794e", "#8f6240"], p, (0, 0, 1), ink=0.4, squash=0.8)
+        with k.not_shown():
+            k.lathe([(1, 0), (13, 2.5), (12, 5), (1, 7)], 8, ["#d8c39a", "#a8794e", "#8f6240"], p, (0, 0, 1), ink=0.4, squash=0.8)
     # A hollow behind the first mushroom: its colour stands out against the dark.
     f = np.array([*home(*places.FIRST), 0.0])
     i = min(range(n), key=lambda j: np.hypot(*(pts[j] - f)[:2]))
@@ -111,7 +112,8 @@ def first_mushroom(k, ground):
     lantern(k, x, y, ground(x, y), 1.0, (0.05, -0.06))
     k.into("TrailYoung", 0.35)
     for dx, dy, s, l in ((-19, 13, 0.5, (-0.2, 0.1)), (15, 19, 0.36, (0.18, 0.12)), (-8, 24, 0.28, (0, 0.2))):
-        lantern(k, x + dx, y + dy, ground(x + dx, y + dy), s, l)
+        with k.not_shown():     # small ones around it, until there was to be only one
+            lantern(k, x + dx, y + dy, ground(x + dx, y + dy), s, l)
     # Ferns lean in from both sides and leave the way open towards the trail.
     tx, ty = home(*places.TREE)
     back = unit((tx - x, ty - y, 0))

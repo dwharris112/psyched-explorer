@@ -12,7 +12,8 @@ import places
 
 # centre, still up to here, moving again from here
 CALM = [(places.HOME, 640.0, 1350.0), (places.TREE, 520.0, 1050.0), (places.POST, 60.0, 320.0), ((2339.0, 2048.0), 680.0, 1150.0)]
-FURNITURE = ("Grass", "Fern", "RedFern", "MushroomCap", "MushroomStem", "MushroomEdible", "Rock", "Mote", "LooseLeaf", "Outline")     # small things that can be taken away
+MUSHROOMS = ("MushroomCap", "MushroomStem", "MushroomEdible")       # none of them is left. The only one grows at the fallen tree
+FURNITURE = ("Grass", "Fern", "RedFern", "Rock", "Mote", "LooseLeaf", "Outline")     # small things that can be taken away
 GRID, STEP = 101, 230.0
 LEFT = -11500.0
 STONE = (2416.0, 3592.0)          # a boulder that hid the fallen tree from the trail
@@ -119,8 +120,8 @@ def finer(v, t, inside, times):
     return v, t
 
 
-def edit(packs, floor, edible):
-    """packs: name -> model of the forest. Returns (changed drawn pieces, changed collision pieces, trail to walk on, mushrooms to leave out)."""
+def edit(packs, floor):
+    """packs: name -> model of the forest. Returns (changed drawn pieces, changed collision pieces, trail to walk on, models to leave out)."""
     rest = np.array([packs["CollisionGround"].column(k) for k in range(3)]).T
     axis = LEFT + STEP * np.arange(GRID)
     fields = {}
@@ -142,12 +143,12 @@ def edit(packs, floor, edible):
     t = t[~(np.hypot(mid[:, 0] - STONE[0], mid[:, 1] - STONE[1]) < 45)[of]]
     used, back = np.unique(t, return_inverse=True)
     solid.append(("CollisionSolid", p[used], back.reshape(-1, 3)))
-    gone = [k for k, (x, y, _) in enumerate(edible) if min(math.hypot(x - 640, y + 260), math.hypot(x - 3625.9, y - 4026.6)) < 60]
+    gone = [n for n in packs if n.rsplit("_", 1)[0] in MUSHROOMS]
     drawn = []
     trail = []
     for name, model in packs.items():
         kind = name.rsplit("_", 1)[0]
-        if not model.material or kind in ("Hill", "Sky", "Water") or name.startswith(("Witch", "Watchers", "Collision")):
+        if not model.material or name in gone or kind in ("Hill", "Sky", "Water") or name.startswith(("Witch", "Watchers", "Collision")):
             continue
         v, t = matrix(model)
         t = t[:, [0, 2, 1]]         # back to the generator's winding
@@ -175,9 +176,6 @@ def edit(packs, floor, edible):
                 drop = small & in_the_way(mid[:, 0], mid[:, 1], lo[:, 2], floor)
                 if kind in ("Rock", "Outline"):
                     drop |= np.hypot(mid[:, 0] - STONE[0], mid[:, 1] - STONE[1]) < 45
-                if kind in ("MushroomEdible", "MushroomStem", "Outline"):
-                    for k in gone:
-                        drop |= small & (np.hypot(mid[:, 0] - edible[k][0], mid[:, 1] - edible[k][1]) < 26) & (np.abs(mid[:, 2] - edible[k][2]) < 60)
                 hx, hy = home(v[:, 0], v[:, 1])
                 inside = (np.abs(hx) < 300) & (np.abs(hy) < 350) & (v[:, 2] > floor - 8) & (v[:, 2] < floor + 400)
                 np.logical_or.at(drop, of, inside[t].any(1) & small[of])

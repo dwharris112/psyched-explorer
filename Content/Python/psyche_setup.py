@@ -34,7 +34,7 @@ REPORT = os.path.join(PROJECT, "Saved", "PsycheSetup.txt")
 STAMP = os.path.join(PROJECT, "Saved", "PsycheForest.txt")
 MAP_FILE = os.path.join(PROJECT, "Content", *MAP.split("/")[2:]) + ".umap"
 
-VERSION = "5"           # one higher means: look everything over once more on the next start
+VERSION = "6"           # one higher means: look everything over once more on the next start
 # What an earlier version made under another name stays where it is, and nothing uses it any more.
 WITCH, SIMPLE_WITCH, RULES = "BP_WitchExplorer", "BP_WitchExplorerSimple", "BP_ForestGameMode"
 OLD_MODELS = ("Spore_",)    # models of earlier versions that may still stand in the map
@@ -455,7 +455,7 @@ def watcher_offset(g, hull):
 
 def make_figure_materials(mpc, look):
     """The witch, her shadow and the watchers."""
-    for name, title, move, hull, rim in (("Witch", "Explorer", witch_offset, 0.9, 1.0), ("Watchers", "Watchers", watcher_offset, 0.35, 0.7)):
+    for name, title, move, hull, rim in (("Witch", "Wanderer", witch_offset, 0.9, 1.0), ("Watchers", "Watchers", watcher_offset, 0.35, 0.7)):
         paint, g = new_material("M_Psyche" + title, mpc, True)
         if g:
             offset = move(g, 0.0)
@@ -485,7 +485,7 @@ def make_figure_materials(mpc, look):
             }
             finish(ink, g.custom("Figure ink", shader("CharacterOutline.hlsl"), inputs, 5), offset)
 
-    shadow, g = new_material("M_PsycheExplorerShadow", mpc, True)
+    shadow, g = new_material("M_PsycheWandererShadow", mpc, True)
     if g:
         pos = g.simple(unreal.MaterialExpressionPreSkinnedPosition)
         posed = g.custom("Shadow pose", shader("WitchShadowOffset.hlsl", rig=True), {"Pos": pos, "UV1": g.uv(1), **g.values("PoseA", "PoseB", "PoseC", "ShadowDrift", "Clock")})
@@ -705,6 +705,38 @@ def template_of(handle, bp):
     return lib.get_object_for_blueprint(data, bp) or lib.get_associated_object(data)
 
 
+# Part of the witch -> its model and its material. Both get new names when they change, and dress() brings them to a witch that is already there.
+LOOKS = {"Witch": ("SM_WitchBare", "M_PsycheWanderer"), "WitchInk": ("SM_WitchBareInk", "M_PsycheWandererInk"), "WitchShadow": ("SM_WitchBare", "M_PsycheWandererShadow")}
+OLD_LOOKS = {"M_PsycheExplorer": "Witch", "M_PsycheExplorerInk": "WitchInk", "M_PsycheExplorerShadow": "WitchShadow"}
+
+
+def put_on(part, name):
+    model, material = (unreal.load_asset(p) for p in (MODELS + "/" + LOOKS[name][0], MATERIALS + "/" + LOOKS[name][1]))
+    if not model or not material:
+        raise RuntimeError("the model or the material of %s is missing" % name)
+    part.set_editor_property("static_mesh", model)
+    part.set_editor_property("override_materials", [material])
+
+
+def parts_of(bp):
+    system = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    return [template_of(handle, bp) for handle in system.k2_gather_subobject_data_for_blueprint(bp)]
+
+
+def dress(bp, name):
+    """A witch from version 5 still holds cards. Her nodes stay as they are, she only gets the new models."""
+    changed = 0
+    for part in parts_of(bp):
+        if isinstance(part, unreal.StaticMeshComponent):
+            worn = [m.get_name() for m in part.get_editor_property("override_materials") if m]
+            if worn and worn[0] in OLD_LOOKS:
+                put_on(part, OLD_LOOKS[worn[0]])
+                changed += 1
+    if changed:
+        note(unreal.BlueprintEditorLibrary.compile_blueprint(bp), "%s puts her cards away" % name)
+        keep(bp)
+
+
 def build_witch(bp):
     """Camera arm, camera and the three models of the witch on an ordinary Unreal Character."""
     system = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
@@ -721,10 +753,9 @@ def build_witch(bp):
         boom.set_editor_property(key, value)
     _, camera = add_component(bp, unreal.CameraComponent, "Camera", boom_handle)
     camera.set_editor_property("field_of_view", 80.0)
-    for name, model, material in (("Witch", "SM_Witch", "M_PsycheExplorer"), ("WitchInk", "SM_WitchInk", "M_PsycheExplorerInk"), ("WitchShadow", "SM_Witch", "M_PsycheExplorerShadow")):
+    for name in LOOKS:
         _, part = add_component(bp, unreal.StaticMeshComponent, name, root)
-        part.set_editor_property("static_mesh", unreal.load_asset(MODELS + "/" + model))
-        part.set_editor_property("override_materials", [unreal.load_asset(MATERIALS + "/" + material)])
+        put_on(part, name)
         part.set_editor_property("relative_location", unreal.Vector(0, 0, -psyche_logic.FEET))
         part.set_editor_property("cast_shadow", False)
         part.set_editor_property("bounds_scale", 5.0)
@@ -748,7 +779,9 @@ def tune_witch(bp):
 def make_simple_witch():
     """The witch with her camera and her size, but without a single node. Nothing here can go wrong in a graph."""
     bp, new = new_blueprint(SIMPLE_WITCH, unreal.Character)
-    if new:
+    if not new:
+        dress(bp, SIMPLE_WITCH)
+    else:
         build_witch(bp)
         unreal.BlueprintEditorLibrary.compile_blueprint(bp)
         tune_witch(bp)
@@ -761,6 +794,7 @@ def make_witch():
     import psyche_blueprint
     bp, new = new_blueprint(WITCH, unreal.Character)
     if not new:
+        dress(bp, WITCH)
         return
     try:
         build_witch(bp)
@@ -814,12 +848,11 @@ def check_blueprints():
         if exists(name):
             fine = unreal.BlueprintEditorLibrary.compile_blueprint(unreal.load_asset(BLUEPRINTS + "/" + name))
             note(fine, name + (" compiles" if fine else " does not compile"))
-    system = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
     for name in (WITCH, SIMPLE_WITCH):
         if exists(name):
-            bp = unreal.load_asset(BLUEPRINTS + "/" + name)
-            parts = [template_of(handle, bp) for handle in system.k2_gather_subobject_data_for_blueprint(bp)]
-            models = sum(isinstance(p, unreal.StaticMeshComponent) and p.get_editor_property("static_mesh") is not None for p in parts)
+            parts = parts_of(unreal.load_asset(BLUEPRINTS + "/" + name))
+            worn = [p.get_editor_property("static_mesh") for p in parts if isinstance(p, unreal.StaticMeshComponent)]
+            models = sum(m is not None and m.get_name() in [model for model, _ in LOOKS.values()] for m in worn)
             whole = models == 3 and any(isinstance(p, unreal.CameraComponent) for p in parts) and any(isinstance(p, unreal.SpringArmComponent) for p in parts)
             note(whole, name + (" has its camera and its three models" if whole else " has only %d of its three models, or no camera" % models))
 
@@ -963,20 +996,14 @@ def move_start():
                 note(True, "moved the start of the game to the bed")
 
 
-def put_mushrooms():
-    for k, (x, y, z) in enumerate(INFO["edible"]):
-        if k not in HOME["no_mushroom"]:
-            spot = put(unreal.TargetPoint, "Mushroom%02d" % (k + 1), "Mushrooms", x, y, z + psyche_logic.FEET)
-            spot.set_editor_property("tags", [asset_paths()["tag"]])
-
-
 def put_what_is_missing():
     """Fills an empty level, and mends one that an earlier or interrupted setup left behind."""
     labels, kinds = set(), set()
-    no_mushroom = {"Mushroom%02d" % (k + 1) for k in HOME["no_mushroom"]}
+    # The only mushroom stands at the fallen tree. Older versions had sixteen more in the forest.
+    no_mushroom = {"Mushroom%02d" % (k + 1) for k in range(len(INFO["edible"]))}
     for actor in actors().get_all_level_actors():
         label, kind = str(actor.get_actor_label()), actor.get_class().get_name()
-        if (kind == "StaticMeshActor" and (label.startswith(OLD_MODELS) or label in HOME["replaces"])) or (kind == "TargetPoint" and label in no_mushroom):
+        if (kind == "StaticMeshActor" and (label.startswith(OLD_MODELS) or label in HOME["replaces"] or label in HOME["older"])) or (kind == "TargetPoint" and label in no_mushroom):
             actors().destroy_actor(actor)
             note(True, "took the old %s out of the map" % label)
         else:
@@ -989,7 +1016,7 @@ def put_what_is_missing():
                 attempt("Placing " + model.name, put_model, model)
                 placed += 1
     for kind, title, job in (("PostProcessVolume", "The picture settings", lambda: fixed_picture(put(unreal.PostProcessVolume, "Picture", "Unseen"))),
-                             ("PlayerStart", "The place to start", put_start), ("TargetPoint", "The mushrooms to eat", put_mushrooms), ("AmbientSound", "Placing the sounds", put_sounds)):
+                             ("PlayerStart", "The place to start", put_start), ("AmbientSound", "Placing the sounds", put_sounds)):
         if kind not in kinds:
             attempt(title, job)
             placed += 1
@@ -1037,7 +1064,7 @@ def map_exists():
 
 
 def assets_exist():
-    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheExplorerShadow", MATERIALS + "/MPC_Home", MATERIALS + "/M_PsycheJournal", MODELS + "/SM_HomeRoom", MODELS + "/SM_Journal", MODELS + "/SM_Witch", MODELS + "/SM_CollisionSolidb",
+    needed = [MATERIALS + "/MPC_Transformation", MATERIALS + "/MI_Outline", MATERIALS + "/M_PsycheWandererShadow", MATERIALS + "/MPC_Home", MATERIALS + "/M_PsycheJournal", MODELS + "/SM_HomeRoom", MODELS + "/SM_Journal", MODELS + "/SM_WitchBare", MODELS + "/SM_CollisionSolidb",
               BLUEPRINTS + "/" + SIMPLE_WITCH, BLUEPRINTS + "/" + RULES]
     return all(EAL.does_asset_exist(p) for p in needed)
 
