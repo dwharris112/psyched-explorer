@@ -204,6 +204,23 @@ class Drawer:
         color = self.call("KismetMaterialLibrary.GetVectorParameterValue", Collection=self.assets["collections"][name], ParameterName=name)
         return self.call("KismetMathLibrary.BreakColor", out=("R", "G", "B", "A"), InColor=color)
 
+    # ---- tables. A column is one long text in which every row takes the same number of letters.
+
+    def _piece(self, column, row, width):
+        start = self.call("KismetMathLibrary.FFloor", A=self.add(self.mul(row, float(width)), 0.5))
+        return self.call("KismetStringLibrary.GetSubstring", SourceString=column, StartIndex=start, Length=width)
+
+    def digits(self, column, row, width): return self.call("KismetStringLibrary.Conv_StringToDouble", InString=self._piece(column, row, width))
+
+    def word(self, column, row, width):
+        """The name of a number, for get_by and set_by."""
+        return self.call("KismetStringLibrary.Conv_StringToName", InString=self.call("KismetStringLibrary.TrimTrailing", SourceString=self._piece(column, row, width)))
+
+    def get_by(self, name): return self.call("KismetMaterialLibrary.GetScalarParameterValue", Collection=self.assets["collections"]["QuestBeat"], ParameterName=name)
+
+    def set_by(self, name, value):
+        self.call("KismetMaterialLibrary.SetScalarParameterValue", Collection=self.assets["collections"]["QuestBeat"], ParameterName=name, ParameterValue=value)
+
     # ---- order
 
     def when(self, choice, then, otherwise=None):
@@ -319,9 +336,14 @@ class Drawer:
         return self.call("KismetMathLibrary.FindLookAtRotation", Start=vector(x, y, z), Target=vector(tx, ty, tz))
 
     def _look_through(self, actor, seconds):
-        self.call("PlayerController.SetViewTargetWithBlend", target=self._player(), NewViewTarget=actor, BlendTime=float(seconds), BlendFunc="VTBlend_Cubic")
+        self.call("PlayerController.SetViewTargetWithBlend", target=self._player(), NewViewTarget=actor, BlendTime=seconds if isinstance(seconds, Wire) else float(seconds), BlendFunc="VTBlend_Cubic")
 
     def view(self, name, seconds): self._look_through(self._nearest("View" + name)[0], seconds)
+
+    def view_by(self, name, seconds):
+        """Like view, but the name is only known in the game, and has the word View in it."""
+        self._look_through(self._nearest(name)[0], seconds)
+
     def view_player(self, seconds): self._look_through(self.call("GameplayStatics.GetPlayerPawn", PlayerIndex=0), seconds)
 
     def set_view_near(self, name, x, y, z):

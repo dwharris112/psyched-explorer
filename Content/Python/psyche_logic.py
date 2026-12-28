@@ -8,6 +8,7 @@ Everything that has to be remembered from frame to frame lives in the Material P
 MPC_Transformation, together with the numbers the materials read.
 """
 import psyche_body as body
+import psyche_evening
 
 HALF_HEIGHT = 62.0          # of the witch's capsule
 FEET = HALF_HEIGHT + 1.5    # Unreal keeps a walking capsule a little above the floor
@@ -95,6 +96,7 @@ def tick(b, info):
     for name, mix in (("SunTint", fog), ("ShadeTint", fog), ("FogColor", fog), ("SunDir", sun)):
         b.set4(name, *(b.lerp(p, q, mix) for p, q in zip(first[name], last[name])), 0.0)
     b.set("FogDist", b.lerp(first["FogDist"], last["FogDist"], fog))
+    psyche_evening.tint(b)
 
     # ---- the ground as it is drawn: the same sums as the materials
     ox, oy, _, _ = b.get4("Origin")

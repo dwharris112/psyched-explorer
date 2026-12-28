@@ -1,0 +1,565 @@
+"""The first quest: Morrow, his neighbours and the evening that never came. Written once like psyche_home.py; Blueprint nodes
+or the editor script run it.
+
+What is said and done stands in SourceArt/Quest/afternoon.story, not here. Tools/quest/story.py turns it into rows of numbers,
+and this file only knows how to carry out a row. Three stories can be read side by side:
+
+    T   what the player is part of. It waits for her answers
+    S   what happens meanwhile, like Morrow walking up the hill
+    R   what is said in passing
+
+A new dimension brings a story, places (Tools/quest/where.py) and models of its own. Nothing in the player knows about them.
+"""
+import psyche_moves as moves
+import psyche_parts as parts
+from psyche_moves import GUEST, PLAY
+
+NAME = "Quest"
+DATA = ("Quest/quest.json",)
+FOLDERS = ("Quest",)
+SETUP = "psyche_quest_setup"
+REPLACES = ("CollisionGroundOtherb",)       # the ground of the dimension has a hill now
+
+STORY = parts.read(DATA[0])
+OPS, SLOTS, SPOTS = STORY["ops"], STORY["slots"], STORY["spots"]
+THREADS = ("T", "S", "R")
+MOST = 7                                    # answers to one question
+AFTERNOON = 1.0
+
+PROGRESS = list(STORY["saved"])
+STATE = {
+    **{n: 0.0 for n in (*STORY["names"], *STORY["saved"])},
+    "QuestBeat": 0.0, "Woken": 0.0, "Still": 0.0, "Here": -1.0, "WasHere": -1.0, "HereTime": 0.0, "Idle": 0.0, "GearAngle": 0.0, "QuestX": 0.0, "QuestY": 0.0, "Stage": 0.0,
+    # the three stories: the row they are at (below zero: none), how long they wait, and how long they have waited for a number
+    **{t + n: v for t in THREADS for n, v in (("At", -1.0), ("Wait", 0.0), ("For", 0.0))}, "SNext": -1.0,
+    "TStop": 0.0, "Held": 0.0,              # TStop: 1 a line waits for the player, 2 a question does
+    # the row that is being carried out
+    "Now": 0.0, "Row": 0.0, "Go": -1.0, "Rest": 0.0, "WaitedFor": 0.0, "Op": 0.0, "OpA": 0.0, "OpB": 0.0, "OpV": 0.0, "OpW": 0.0,
+    # what the slips of paper show
+    "Line": 0.0, "LineBy": 0.0, "LineRows": 1.0, "LineTime": 9.0, "LineLong": 1.0, "LineUp": 0.0, "LineFor": 0.0, "Sound": 0.0,
+    **{n + str(k + 1): 0.0 for n in ("Opt", "Goal") for k in range(MOST)}, "OptN": 0.0, "OptUp": 0.0, "OptPick": 0.0, "AskLeft": 0.0, "Flick": 0.0, "Hail": 0.0, "HailUp": 0.0,
+    # looking for places where something can be done
+    "SpotAt": 0.0, "SpotBest": -1.0, "SpotAway": 1e9, "SpotNear": -1.0, "SpotKind": 0.0,
+    # numbers on their way somewhere: which row asked for it, and how far it is
+    **{"G%d%s" % (k, n): v for k in range(SLOTS) for n, v in (("Row", -1.0), ("From", 0.0), ("At", 0.0))},
+    "MTalk": 0.0, "FTalk": 0.0, "LookOn": 0.0, "ShownA": 0.0, "ShownB": 0.0, "ShownC": 0.0, "Tilt": 0.0,
+    "MorrowUp": 1.0, "MSit": 1.0, "MMug": 1.0,
+}
+HOME_MARK = STORY["mark_names"].index("m_rock")
+
+
+def mark(name):
+    """x, y, z, yaw, height of the seat, how far it is behind her."""
+    k = STORY["mark_names"].index(name)
+    return [float(STORY["marks"][n][k * 9:k * 9 + 9]) for n in ("x", "y", "z", "yaw", "high", "back")]
+
+
+STATE4 = {"MorrowAt": tuple(mark("m_rock")[:4]), "FriendAt": tuple(mark("friend")[:4]), "TalkTo": (0, 0, 0, 0), **{"%s%s" % (who, n): (0, 0, 0, 0) for who in ("Morrow", "Friend") for n in "ABC"},
+          **{"Drive%d" % k: (0, 0, 0, 0) for k in range(6)}}
+
+DRIVES = ("Idle", "GearAngle", "MLever", "MirrorsUp", "Loose", "Fallen", "ShownA", "ShownB", "ShownC", "CrystalOpen", "Lever", "OddTurn", "Bread", "WeightDown", "Tilt", "BeamUp",
+          "BeamAt", "Prism", "Weight", "Guest", "Quest", "MachineShake", "OddShake", "Invite")      # as in Tools/quest/where.py
+
+SOUNDS = {
+    **{"S_Mumble%d" % k: (None, False, 1.0, 0, 0) for k in range(1, 6)},
+    **{n: (None, False, 1.0, 0, 0) for n in STORY["sounds"] if n not in ("S_Pencil", "S_Creak", "S_Bite")},
+    "S_CallsA": ("OtherAir", True, 0.75, 700, 5200), "S_CallsB": ("OtherAir", True, 0.75, 700, 5200), "S_Workshop": ("OtherAir", True, 0.6, 260, 1500),
+}
+LOUD = {"S_Scrape": 0.6, "S_Gears": 0.7, "S_Rattle": 0.7, "S_Clank": 0.6}
+
+GO_ON = ("E", "SpaceBar", "LeftMouseButton", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left")
+DOWN = ("S", "Down", "MouseScrollDown", "Gamepad_DPad_Down")
+UP = ("W", "Up", "MouseScrollUp", "Gamepad_DPad_Up")
+USE = ("E", "Gamepad_FaceButton_Left")
+DIGITS = ("One", "Two", "Three", "Four", "Five", "Six", "Seven")
+
+
+def any_of(b, names):
+    on = b.pressed(names[0])
+    for n in names[1:]:
+        on = b.either(on, b.pressed(n))
+    return on
+
+
+def is_(b, value, number): return b.lt(b.absolute(b.sub(value, number)), 0.5)
+
+
+def between(b, value, low, high): return b.both(b.gt(value, b.sub(low, 0.01)), b.lt(value, b.add(high, 0.01)))
+
+
+def near_to(b, name, goal, dt, seconds):
+    """Moves a kept number towards 0 or 1 at an even pace."""
+    now, step = b.get(name), b.div(dt, seconds)
+    b.set(name, b.pick(b.gt(goal, now), b.minimum(b.add(now, step), goal), b.maximum(b.sub(now, step), goal)))
+
+
+def soft(b, k): return b.mul(b.mul(k, k), b.sub(3.0, b.mul(k, 2.0)))
+
+
+# ---- the tables of the story. Each column is one long text with rows of the same width.
+
+def cell(b, column, row): return b.digits(STORY["story"][column], row, STORY["widths"][column])
+def name_in(b, row): return b.word(STORY["story"]["name"], row, STORY["widths"]["name"])
+def spot(b, column, row): return b.digits(SPOTS[column], row, STORY["spot_widths"][column])
+def spot_name(b, column, row): return b.word(SPOTS[column], row, STORY["spot_widths"][column])
+def of_mark(b, column, row): return b.digits(STORY["marks"][column], row, 9)
+
+
+def nth(b, name, k):
+    """The name of the k-th of some numbers, counted from 0: Opt1, Opt2 and so on."""
+    return b.word("".join("%s%d" % (name, i + 1) for i in range(MOST)), k, len(name) + 1)
+
+
+# ---------------------------------------------------------------- every frame
+
+
+def tick(b, *_):
+    b.set("QuestBeat", b.add(b.get("QuestBeat"), 1.0))
+    b.when(b.gt(b.get("HomeBeat"), 1.5), lambda: live(b))
+
+
+def live(b):
+    dt = b.keep("QuestTime", b.mul(b.minimum(b.delta(), 0.1), b.sub(1.0, b.get("Pause"))))
+    b.when(b.lt(b.get("Woken"), 0.5), lambda: wake(b))
+    worlds(b, dt)
+    try_out(b)
+    glides(b, dt)
+    waits(b, dt)
+    answers(b)
+    step(b)
+    places(b)
+    paper(b, dt)
+    people(b, dt)
+    things(b, dt)
+
+
+STATE["QuestTime"] = 0.0
+
+
+def wake(b):
+    """Once, after the saved numbers are back."""
+    b.set("Woken", 1.0)
+    # Nobody can come back into the middle of a sunset. The lever waits again.
+    b.when(is_(b, b.get("Quest"), 6.0), lambda: b.set("Quest", 5.0))
+    settle_morrow(b)
+
+
+def worlds(b, dt):
+    """World: where the journal thinks she is. Here: the same, but only once everything has stopped changing."""
+    t = b.get("Seconds")
+    b.set("World", b.pick(b.gt(t, 12.0), AFTERNOON, 0.0))
+    b.set("Here", b.pick(b.gt(t, 19.9), AFTERNOON, b.pick(b.lt(t, 0.1), 0.0, -1.0)))
+
+    def changed():
+        b.set("WasHere", b.get("Here"))
+        b.set("HereTime", 0.0)
+        there = b.gt(b.get("Here"), 0.5)
+        b.solid("QuestSolid", there)
+        b.when(b.gt(b.get("Here"), 0.5), lambda: settle_morrow(b))
+    b.when(b.gt(b.absolute(b.sub(b.get("Here"), b.get("WasHere"))), 0.5), changed)
+    b.set("HereTime", b.add(b.get("HereTime"), dt))
+    near_to(b, "Still", b.pick(b.gt(b.get("Here"), 0.5), 1.0, 0.0), dt, 4.0)
+
+
+def settle_morrow(b):
+    """Where he is when she comes, which follows from how far the story is."""
+    q = b.get("Quest")
+    b.set4("MorrowAt", *mark("m_rock")[:4])
+    for name, value in (("MSit", 1.0), ("MMug", 1.0), ("MGaze", 0.0), ("MorrowUp", 1.0)):
+        b.set(name, value)
+
+    def hill():
+        b.set4("MorrowAt", *mark("m_hill")[:4])
+        b.set("MSit", 0.0)
+        b.set("MMug", 0.0)
+    b.when(b.both(b.gt(q, 2.5), b.lt(q, 7.5)), hill)
+
+
+# ---------------------------------------------------------------- the story
+
+
+def begin(b, row):
+    """Starts what the player is part of."""
+    b.set("TAt", row)
+    b.set("TWait", 0.0)
+    b.set("TStop", 0.0)
+
+
+def waits(b, dt):
+    for t in THREADS:
+        b.set(t + "Wait", b.maximum(b.sub(b.get(t + "Wait"), dt), 0.0))
+    b.set("LineFor", b.maximum(b.sub(b.get("LineFor"), dt), 0.0))
+    b.set("LineTime", b.add(b.get("LineTime"), dt))
+
+
+def step(b):
+    """Carries out one row of whichever story is ready. What the player is part of comes first."""
+    def ready(t): return b.both(b.gt(b.get(t + "At"), -0.5), b.lt(b.get(t + "Wait"), 0.0001))
+    b.set("Now", b.pick(b.both(ready("T"), b.lt(b.get("TStop"), 0.5)), 1.0, b.pick(ready("S"), 2.0, b.pick(ready("R"), 3.0, 0.0))))
+
+    def carry_out():
+        first = b.lt(b.get("Now"), 1.5)
+        second = b.lt(b.get("Now"), 2.5)
+        b.set("Row", b.pick(first, b.get("TAt"), b.pick(second, b.get("SAt"), b.get("RAt"))))
+        b.set("WaitedFor", b.pick(first, b.get("TFor"), b.pick(second, b.get("SFor"), b.get("RFor"))))
+        for name, column in (("Op", "op"), ("OpA", "a"), ("OpB", "b"), ("OpV", "v"), ("OpW", "w")):
+            b.set(name, cell(b, column, b.get("Row")))
+        b.set("Go", b.add(b.get("Row"), 1.0))
+        b.set("Rest", 0.0)
+        for name, job in JOBS.items():
+            b.when(is_(b, b.get("Op"), OPS[name]), lambda job=job: job(b))
+        for k, t in enumerate(THREADS):
+            def back(t=t):
+                b.set(t + "At", b.get("Go"))
+                b.set(t + "Wait", b.get("Rest"))
+                b.set(t + "For", b.get("WaitedFor"))
+            b.when(is_(b, b.get("Now"), k + 1.0), back)
+    b.when(b.gt(b.get("Now"), 0.5), carry_out)
+
+
+def its(b): return name_in(b, b.get("Row"))
+
+
+def do_end(b):
+    b.set("Go", -1.0)
+    b.when(is_(b, b.get("Now"), 1.0), lambda: let_go(b))
+
+    def next_one():
+        b.set("Go", b.get("SNext"))
+        b.set("SNext", -1.0)
+    b.when(is_(b, b.get("Now"), 2.0), next_one)
+
+
+def let_go(b):
+    b.set("LookOn", 0.0)
+
+    def free():
+        b.set("Held", 0.0)
+        b.set("Mode", PLAY)
+        b.set("ModeTime", 0.0)
+        b.set("Hold", 0.0)
+        b.set("LookFree", 0.0)
+        b.set("SitWant", 0.0)
+    b.when(b.gt(b.get("Held"), 0.5), free)
+
+
+def do_hold(b):
+    b.set("Held", 1.0)
+    b.set("Mode", GUEST)
+    b.set("ModeTime", 0.0)
+    b.set("Hold", 1.0)
+    b.set("LookFree", 1.0)
+
+
+def new_line(b):
+    rows = b.floor(b.mul(b.get("OpB"), 0.25))
+    b.set("LineBy", b.sub(b.get("OpB"), b.mul(rows, 4.0)))
+    b.set("LineRows", rows)
+    b.set("Line", b.get("OpA"))
+    b.set("LineTime", 0.0)
+    b.set("LineLong", b.get("OpV"))
+    b.set("Sound", -1.0)
+
+
+def do_say(b):
+    new_line(b)
+    b.set("LineFor", 0.0)
+    b.set("TStop", 1.0)
+
+
+def do_pass(b):
+    def show():
+        new_line(b)
+        b.set("LineFor", b.get("OpW"))
+    b.when(b.lt(b.get("TStop"), 0.5), show)
+
+
+def do_ask(b):
+    b.set("AskLeft", b.get("OpA"))
+    b.set("OptN", 0.0)
+
+
+def do_answer(b):
+    def add():
+        b.set_by(nth(b, "Opt", b.get("OptN")), b.get("OpA"))
+        b.set_by(nth(b, "Goal", b.get("OptN")), b.get("OpB"))
+        b.set("OptN", b.add(b.get("OptN"), 1.0))
+    b.when(between(b, b.get_by(its(b)), b.get("OpV"), b.get("OpW")), add)
+    b.set("AskLeft", b.sub(b.get("AskLeft"), 1.0))
+
+    def ask():
+        b.set("TStop", 2.0)
+        b.set("OptPick", 0.0)
+    b.when(b.lt(b.get("AskLeft"), 0.5), ask)
+
+
+def do_set(b): b.set_by(its(b), b.get("OpV"))
+def do_add(b): b.set_by(its(b), b.add(b.get_by(its(b)), b.get("OpV")))
+def do_if(b): b.when(between(b, b.get_by(its(b)), b.get("OpV"), b.get("OpW")), lambda: b.set("Go", b.get("OpA")))
+def do_go(b): b.set("Go", b.get("OpA"))
+def do_wait(b): b.set("Rest", b.get("OpV"))
+def do_save(b): b.set("SaveNow", 1.0)
+def do_stand(b): b.set("SitWant", 0.0)
+
+
+def do_until(b):
+    def again():
+        b.set("Go", b.get("Row"))
+        b.set("Rest", 0.1)
+        b.set("WaitedFor", b.add(b.get("WaitedFor"), 0.1))
+    b.when(b.both(b.lt(b.get_by(its(b)), b.get("OpV")), b.lt(b.get("WaitedFor"), b.get("OpW"))), again, lambda: b.set("WaitedFor", 0.0))
+
+
+def do_run(b):
+    def now():
+        b.set("SAt", b.get("OpA"))
+        b.set("SWait", 0.0)
+    b.when(b.gt(b.get("SAt"), -0.5), lambda: b.set("SNext", b.get("OpA")), now)
+
+
+def do_chat(b):
+    b.set("RAt", b.get("OpA"))
+    b.set("RWait", 0.0)
+    b.when(is_(b, b.get("Now"), 3.0), lambda: b.set("Go", b.get("OpA")))
+
+
+def do_sound(b):
+    for k, name in enumerate(STORY["sounds"]):
+        b.when(is_(b, b.get("OpA"), float(k)), lambda name=name: b.sound(name, LOUD.get(name, 0.8), 1.0))
+
+
+def do_act(b):
+    for k, name in enumerate(STORY["acts"]):
+        b.when(is_(b, b.get("OpA"), float(k)), lambda name=name: moves.act(b, name))
+
+
+def do_move(b):
+    b.set4("MorrowAt", *(of_mark(b, n, b.get("OpA")) for n in ("x", "y", "z", "yaw")))
+
+
+def do_face(b):
+    """She turns to somebody and looks at them until the scene is over."""
+    x, y, z, _ = b.get4("MorrowAt")
+    him = b.lt(b.get("OpA"), -0.5)
+    row = b.maximum(b.get("OpA"), 0.0)
+    b.set4("TalkTo", b.pick(him, x, of_mark(b, "x", row)), b.pick(him, y, of_mark(b, "y", row)), b.add(b.pick(him, b.sub(z, b.mul(b.get("MSit"), 55.0)), of_mark(b, "z", row)), 170.0), 0.0)
+    tx, ty, _, _ = b.get4("TalkTo")
+    moves.turn_to(b, tx, ty)
+    b.set("LookOn", 1.0)
+
+
+def do_camera(b):
+    b.when(b.gt(b.get("OpA"), 0.5), lambda: b.view_by(its(b), b.get("OpV")), lambda: b.view_player(b.get("OpV")))
+
+
+def do_sit(b):
+    for k, name in enumerate(STORY["mark_names"]):
+        x, y, z, yaw, high, back = mark(name)
+        if high > 0:
+            def down(place=(x, y, z, yaw, high, back)):
+                moves.sit_at(b, *place)
+                do_hold(b)
+            b.when(is_(b, b.get("OpA"), float(k)), down)
+
+
+def do_glide(b):
+    """A number sets out for its goal. If something else is still on its way in that slot, it arrives at once."""
+    for k in range(SLOTS):
+        def start(k=k):
+            g = "G%d" % k
+            old = b.get(g + "Row")
+            another = b.both(b.gt(old, -0.5), b.gt(b.absolute(b.sub(cell(b, "b", b.maximum(old, 0.0)), b.get("OpB"))), 0.5))
+            b.when(another, lambda: b.set_by(name_in(b, b.get(g + "Row")), cell(b, "v", b.get(g + "Row"))))
+            b.set(g + "From", b.get_by(its(b)))
+            b.set(g + "At", 0.0)
+            b.set(g + "Row", b.get("Row"))
+        b.when(is_(b, b.get("OpA"), float(k)), start)
+
+
+JOBS = {"end": do_end, "hold": do_hold, "say": do_say, "pass": do_pass, "ask": do_ask, "answer": do_answer, "set": do_set, "add": do_add, "if": do_if, "go": do_go, "wait": do_wait, "until": do_until,
+        "run": do_run, "chat": do_chat, "glide": do_glide, "sound": do_sound, "move": do_move, "face": do_face, "camera": do_camera, "sit": do_sit, "stand": do_stand, "act": do_act, "save": do_save}
+
+
+def glides(b, dt):
+    for k in range(SLOTS):
+        def on(k=k):
+            g = "G%d" % k
+            row = b.get(g + "Row")
+            at = b.keep(g + "At", b.minimum(b.add(b.get(g + "At"), b.div(dt, b.maximum(cell(b, "w", row), 0.01))), 1.0))
+            b.set_by(name_in(b, row), b.lerp(b.get(g + "From"), cell(b, "v", row), soft(b, at)))
+            b.when(b.gt(b.get(g + "At"), 0.9999), lambda: b.set(g + "Row", -1.0))
+        b.when(b.gt(b.get("G%dRow" % k), -0.5), on)
+
+
+# ---------------------------------------------------------------- the player's part in it
+
+
+def answers(b):
+    def go_on():
+        # The first press finishes the writing, the next one goes on.
+        def press():
+            b.when(b.lt(b.get("LineTime"), b.mul(b.get("LineLong"), 0.9)), lambda: b.set("LineTime", b.get("LineLong")), lambda: b.set("TStop", 0.0))
+        b.when(b.both(b.gt(b.get("LineTime"), 0.12), any_of(b, GO_ON)), press)
+
+    def choose():
+        _, sy = b.stick(True)
+        last = b.sub(b.get("OptN"), 1.0)
+        b.when(b.either(any_of(b, DOWN), b.both(b.lt(sy, -0.6), b.lt(b.get("Flick"), 0.5))), lambda: b.set("OptPick", b.minimum(b.add(b.get("OptPick"), 1.0), last)))
+        b.when(b.either(any_of(b, UP), b.both(b.gt(sy, 0.6), b.lt(b.get("Flick"), 0.5))), lambda: b.set("OptPick", b.maximum(b.sub(b.get("OptPick"), 1.0), 0.0)))
+        b.set("Flick", b.pick(b.gt(b.absolute(sy), 0.6), 1.0, 0.0))
+
+        def chosen():
+            begin(b, b.get_by(nth(b, "Goal", b.get("OptPick"))))
+            b.sound("S_Pencil", 0.35, 1.2)
+        for k, key in enumerate(DIGITS):
+            def pick(k=k):
+                b.set("OptPick", float(k))
+                chosen()
+            b.when(b.both(b.pressed(key), b.both(is_(b, b.get("TStop"), 2.0), b.gt(b.get("OptN"), k + 0.5))), pick)
+        b.when(b.both(is_(b, b.get("TStop"), 2.0), any_of(b, ("Enter", *GO_ON))), chosen)
+    b.when(is_(b, b.get("TStop"), 1.0), go_on, lambda: b.when(b.both(is_(b, b.get("TStop"), 2.0), b.gt(b.get("OptUp"), 0.5)), choose))
+
+
+def places(b):
+    """Goes through the places of the story, two in every frame, and remembers the nearest where something can be done."""
+    x, y, _ = b.place()
+    b.set("QuestX", x)
+    b.set("QuestY", y)
+    for _ in range(2):
+        def one():
+            k = b.get("SpotAt")
+            dx, dy = b.sub(spot(b, "x", k), b.get("QuestX")), b.sub(spot(b, "y", k), b.get("QuestY"))
+            away = b.root(b.add(b.mul(dx, dx), b.mul(dy, dy)))
+
+            def close():
+                def open_():
+                    b.set("SpotBest", b.get("SpotAt"))
+                    b.set("SpotAway", away)
+                fits = b.both(*(between(b, b.get_by(spot_name(b, "name" + n, k)), spot(b, "lo" + n, k), spot(b, "hi" + n, k)) for n in "12"))
+                b.when(b.both(fits, b.lt(away, b.get("SpotAway"))), open_)
+            b.when(b.both(b.lt(away, spot(b, "r", k)), is_(b, spot(b, "here", k), b.get("Here"))), close)
+            b.set("SpotAt", b.add(b.get("SpotAt"), 1.0))
+        b.when(b.lt(b.get("SpotAt"), SPOTS["rows"] - 0.5), one)
+
+    def all_seen():
+        b.set("SpotNear", b.get("SpotBest"))
+        b.set("SpotKind", b.pick(b.gt(b.get("SpotBest"), -0.5), spot(b, "kind", b.maximum(b.get("SpotBest"), 0.0)), -1.0))
+        b.set("SpotBest", -1.0)
+        b.set("SpotAway", 1e9)
+        b.set("SpotAt", 0.0)
+    b.when(b.gt(b.get("SpotAt"), SPOTS["rows"] - 0.5), all_seen)
+
+    free = b.both(is_(b, b.get("Mode"), PLAY), b.both(b.lt(b.get("TAt"), -0.5), b.gt(b.get("SpotNear"), -0.5)))
+
+    def something():
+        near = b.get("SpotNear")
+
+        def by_hand():
+            b.set("Hail", spot(b, "tag", near))
+
+            def use():
+                begin(b, spot(b, "scene", b.get("SpotNear")))
+                b.set("SpotNear", -1.0)
+            # The slip has to be there first. The press that ends a conversation must not begin the next one.
+            b.when(b.both(b.gt(b.get("HailUp"), 0.3), any_of(b, USE)), use)
+
+        def by_itself():
+            # 1: a remark. 2: a scene. 3: a scene, but only once
+            b.when(b.lt(b.absolute(b.sub(b.get("SpotKind"), 2.0)), 0.5), lambda: None, lambda: b.set_by(spot_name(b, "name1", b.get("SpotNear")), 1.0))
+
+            def remark():
+                b.set("RAt", spot(b, "scene", b.get("SpotNear")))
+                b.set("RWait", 0.0)
+            b.when(is_(b, b.get("SpotKind"), 1.0), remark, lambda: begin(b, spot(b, "scene", b.get("SpotNear"))))
+            b.set("SpotNear", -1.0)
+        b.when(is_(b, b.get("SpotKind"), 0.0), by_hand, by_itself)
+    b.when(free, something)
+
+
+# ---------------------------------------------------------------- what can be seen of it
+
+
+def paper(b, dt):
+    said = b.either(is_(b, b.get("TStop"), 1.0), b.gt(b.get("LineFor"), 0.0))
+    reading = b.gt(b.get("Pause"), 0.5)
+    b.set("Speaking", b.pick(b.both(said, b.lt(b.get("LineTime"), b.get("LineLong"))), 1.0, 0.0))
+    near_to(b, "LineUp", b.pick(reading, 0.0, b.pick(said, 1.0, 0.0)), b.delta(), 0.2)
+    near_to(b, "OptUp", b.pick(is_(b, b.get("TStop"), 2.0), 1.0, 0.0), b.delta(), 0.22)
+    hail = b.both(is_(b, b.get("Mode"), PLAY), b.both(b.lt(b.get("TAt"), -0.5), b.both(b.gt(b.get("SpotNear"), -0.5), is_(b, b.get("SpotKind"), 0.0))))
+    near_to(b, "HailUp", b.pick(hail, 1.0, 0.0), b.delta(), 0.22)
+
+    def syllable():
+        k = b.floor(b.mul(b.get("LineTime"), 6.5))
+
+        def speak():
+            b.set("Sound", k)
+            say = b.add(b.mul(b.get("Line"), 0.618), b.mul(b.get("Sound"), 0.387))
+            which = b.floor(b.mul(b.sub(say, b.floor(say)), 5.0))
+            high = b.add(b.pick(is_(b, b.get("LineBy"), 3.0), 0.72, b.pick(is_(b, b.get("LineBy"), 2.0), 1.75, 1.0)), b.mul(b.sin(b.mul(b.get("Sound"), 2.3)), 0.06))
+            loud = b.pick(is_(b, b.get("LineBy"), 2.0), 0.14, 0.42)
+            for n in range(5):
+                b.when(is_(b, which, float(n)), lambda n=n: b.sound("S_Mumble%d" % (n + 1), loud, high))
+        b.when(b.gt(k, b.add(b.get("Sound"), 0.5)), speak)
+    b.when(b.both(b.gt(b.get("Speaking"), 0.5), b.gt(b.get("LineBy"), 0.5)), syllable)
+
+
+STATE["Speaking"] = 0.0
+
+
+def people(b, dt):
+    for who, talk in ((1.0, "MTalk"), (3.0, "FTalk")):
+        b.set(talk, b.interp(b.get(talk), b.pick(b.both(b.gt(b.get("Speaking"), 0.5), is_(b, b.get("LineBy"), who)), 1.0, 0.0), dt, 6.0))
+    arrived = b.clamp(b.mul(b.sub(b.get("Morph"), 0.8), 5.0), 0.0, 1.0)
+    b.set4("MorrowA", b.get("MSit"), b.get("MMug"), b.get("MTalk"), b.get("MGaze"))
+    b.set4("MorrowB", b.get("MStrike"), b.get("MWrite"), b.get("MBook"), b.mul(b.get("MorrowUp"), arrived))
+    b.set4("MorrowC", b.get("Idle"), 0.0, 0.0, 0.0)
+
+    def look():
+        x, y, z, _ = b.get4("TalkTo")
+        moves.look_at(b, x, y, b.sub(z, b.get("Lift")))
+    b.when(b.gt(b.get("LookOn"), 0.5), look)
+
+
+def things(b, dt):
+    b.set("Idle", b.add(b.get("Idle"), dt))
+    angle = b.add(b.get("GearAngle"), b.mul(b.get("GearSpeed"), dt))
+    b.set("GearAngle", b.sub(angle, b.mul(b.floor(b.div(angle, 64.0)), 64.0)))     # after 64 every wheel has come round
+    for k in range(6):
+        b.set4("Drive%d" % k, *(b.get(n) for n in DRIVES[k * 4:k * 4 + 4]))
+
+
+# ---------------------------------------------------------------- for trying it out
+
+# Control and Page Down go one stage on, Control and Page Up one back: what the numbers are then, where she stands and what she looks at.
+STAGES = (
+    ({"Quest": 0, "MetMorrow": 0}, "try_start", "m_rock"),
+    ({"Quest": 0, "MetMorrow": 0}, "try_rock", "m_rock"),
+    ({"Quest": 3, "MetMorrow": 1, "AskSun": 1}, "try_hill", "m_hill"),
+)
+
+
+def try_out(b):
+    held = b.either(b.key("LeftControl"), b.key("RightControl"))
+    way = b.pick(b.pressed("PageDown"), 1.0, b.pick(b.pressed("PageUp"), -1.0, 0.0))
+
+    def jump():
+        b.set("Stage", b.clamp(b.add(b.get("Stage"), way), 1.0, float(len(STAGES))))
+        for name in STORY["saved"]:
+            b.set(name, 0.0)
+        for name in ("SNext", "TAt", "SAt", "RAt", "SpotNear", *("G%dRow" % k for k in range(SLOTS))):
+            b.set(name, -1.0)
+        for name, value in (("TStop", 0.0), ("LineFor", 0.0), ("Held", 0.0), ("LookOn", 0.0), ("SitWant", 0.0), ("LieWant", 0.0), ("Mode", PLAY), ("Hold", 0.0), ("LookFree", 0.0), ("Dark", 0.02), ("OpeningPlayed", 1.0),
+                            ("JournalOwned", 1.0), ("Taken", 1.0), ("Started", 1.0), ("EatClock", -1.0), ("Seconds", 20.0), ("LieDown", 0.0), ("SitDown", 0.0)):
+            b.set(name, value)
+        b.set4("Eaten", *STORY["mushroom"], 1.0)
+        b.view_player(0.0)
+        for k, (numbers, place, look) in enumerate(STAGES):
+            def go(numbers=numbers, place=place, look=look):
+                for name, value in numbers.items():
+                    b.set(name, float(value))
+                x, y, z, yaw, _, _ = mark(place)
+                b.put_player(x, y, z + 4.0, yaw)
+                b.look_along(yaw, -6.0)
+            b.when(is_(b, b.get("Stage"), k + 1.0), go)
+        settle_morrow(b)
+    b.when(b.both(held, b.either(b.pressed("PageDown"), b.pressed("PageUp"))), jump)

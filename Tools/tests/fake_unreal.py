@@ -93,12 +93,16 @@ fn("GameplayStatics.DoesSaveGameExist", {"SlotName": "string", "UserIndex": "int
 fn("GameplayStatics.LoadGameFromSlot", {"SlotName": "string", "UserIndex": "int"}, {"ReturnValue": O}, True)
 fn("GameplayStatics.CreateSaveGameObject", {"SaveGameClass": "class"}, {"ReturnValue": O}, True)
 fn("GameplayStatics.SaveGameToSlot", {"SaveGameObject": O, "SlotName": "string", "UserIndex": "int"}, {"ReturnValue": B}, True)
+fn("KismetStringLibrary.GetSubstring", {"SourceString": "string", "StartIndex": "int", "Length": "int"}, {"ReturnValue": "string"})
+fn("KismetStringLibrary.TrimTrailing", {"SourceString": "string"}, {"ReturnValue": "string"})
+fn("KismetStringLibrary.Conv_StringToName", {"InString": "string"}, {"ReturnValue": S})
+fn("KismetStringLibrary.Conv_StringToDouble", {"InString": "string"}, {"ReturnValue": N})
 fn("self.Boom", {}, {"Boom": O})
 fn("self.Camera", {}, {"Camera": O})
 fn("branch", {"Condition": B}, {}, True)
 KEYS = {"W", "A", "S", "D", "E", "R", "F", "J", "Q", "One", "Two", "Three", "Four", "Five", "End", "Delete", "LeftControl", "Escape", "RightMouseButton", "Gamepad_LeftTrigger", "Gamepad_RightTrigger", "Up", "Down", "Left", "Right", "LeftShift", "SpaceBar", "LeftMouseButton",
         "MouseScrollUp", "MouseScrollDown", "Gamepad_LeftThumbstick", "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Left", "Gamepad_FaceButton_Right", "Gamepad_FaceButton_Top", "Gamepad_Special_Left",
-        "Gamepad_Special_Right", "Gamepad_RightShoulder", "Gamepad_LeftShoulder", "Gamepad_DPad_Up", "Gamepad_DPad_Down"}
+        "Gamepad_Special_Right", "Gamepad_RightShoulder", "Gamepad_LeftShoulder", "Gamepad_DPad_Up", "Gamepad_DPad_Down", "Enter", "PageUp", "PageDown", "RightControl", "Six", "Seven"}
 CAST = {"Object": O}, {"AsSG Player Progress": "progress"}, True
 
 

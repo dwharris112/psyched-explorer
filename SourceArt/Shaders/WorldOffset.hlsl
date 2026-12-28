@@ -7,6 +7,7 @@ float phase = VColor.z;
 float2 fromOrigin = float2(Pos.x - Origin.x, Pos.y - Origin.y);
 float m = psy_localMorph(Morph, length(fromOrigin));
 float3 off = d1 * (4.0 * m * (1.0 - m)) + d2 * (m * (2.0 * m - 1.0));
+off.z += psy_hill(float2(Pos.x, Pos.y)) * (m * (2.0 * m - 1.0));
 
 // Trunks breathe.
 off += Normal * (VAlpha * BreathAmount * Breath * 6.5 * sin(Clock * 2.4 + phase * 6.283 + Pos.z * 0.007));
@@ -20,6 +21,8 @@ off += float3(0.8, 0.6, 0.12) * blow;
 float roll = Pos.x * 0.0058 + Pos.y * 0.0034 - Clock * 2.2;
 float wave = sway * GrassAmount * GrassWave;
 off += float3(0.86 * wave * 26.0 * sin(roll), 0.5 * wave * 26.0 * sin(roll), wave * (16.0 + 15.0 * sin(roll + 0.7)));
+
+off.z -= psy_worn(float2(Pos.x, Pos.y)) * saturate(GrassAmount * 4.0) * m * 170.0;
 
 // The ground swells.
 off.z += Undulate * 38.0 * psy_swell(float2(Pos.x, Pos.y), Clock);

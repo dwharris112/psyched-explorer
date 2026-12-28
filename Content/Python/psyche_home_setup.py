@@ -33,10 +33,14 @@ def mask_of(g):
 
 
 def in_view(g, title, file):
-    """For things that are held in front of the camera: a place as the camera sees it becomes one in the world."""
-    seen = g.custom(title, s.shader(file), {
-        "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Where": g.uv(1),
-        **g.values(*(("BookUp", "BookOpen", "Turn", "Zoom", "ZoomX", "ZoomY", "CursorX", "CursorY", "Marked", "Hover", "Stage1", "Clock") if file.startswith("Journal") else ("TagUp", "ThoughtUp", "Clock")))})
+    """For things that are held in front of the camera."""
+    names = ("BookUp", "BookOpen", "Turn", "Zoom", "ZoomX", "ZoomY", "CursorX", "CursorY", "Marked", "Hover", "Stage1", "Clock") if file.startswith("Journal") else ("TagUp", "ThoughtUp", "Clock")
+    return held_up(g, title, s.shader(file), {"Where": g.uv(1), **g.values(*names)})
+
+
+def held_up(g, title, code, inputs):
+    """A place as the camera sees it becomes one in the world."""
+    seen = g.custom(title, code, {"Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), **inputs})
     turned = g.node(unreal.MaterialExpressionTransform, 3, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_VIEW,
                     transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     g.link(seen, "", turned, "")

@@ -147,6 +147,8 @@ def main():
 
     import make_home_audio
     make_home_audio.main()
+    import make_quest_audio
+    make_quest_audio.main()
 
 
 if __name__ == "__main__":

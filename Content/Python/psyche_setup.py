@@ -51,6 +51,7 @@ MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
 # Defaults are the ordinary forest, so the editor view looks right before Play is pressed.
+SHADE = psyche_parts.read("Quest/places.json")["shade"]      # where the map of the shadows of the dimension's own things lies: its middle, and half its width
 SCALARS = {
     "Morph": 0.0, "Undulate": 0.0, "ShadowDrift": 0.0, "Breath": 0.0, "GrassWave": 0.0, "LeafLift": 0.0, "Stretch": 0.0, "Faces": 0.0, "Spores": 0.0, "Warm": 0.0,
     "Palette": 0.0, "Fog": 0.0, "SkyPink": 0.0, "SkyOrange": 0.0, "SunSize": 0.0, "Watchers": 0.0, "FogDist": 13000.0, **psyche_logic.STATE, **psyche_moves.STATE,
@@ -178,7 +179,7 @@ def import_file(path, folder, again=False):
 def texture_files():
     """Name -> file. The map of shadows and trails has the home on it since version 5, so the one in Home counts."""
     files = {}
-    for folder in (os.path.join(SOURCE, "Textures"), os.path.join(SOURCE, "Journal", "contributions"), os.path.join(SOURCE, "Home")):
+    for folder in filter(os.path.isdir, (os.path.join(SOURCE, "Textures"), os.path.join(SOURCE, "Journal", "contributions"), os.path.join(SOURCE, "Home"))):
         for f in sorted(os.listdir(folder)):
             name, kind = os.path.splitext(f)
             if kind.lower() in (".png", ".jpg") and (name in files or not folder.endswith("Home")):
@@ -204,10 +205,10 @@ def make_texture(name, path):
         tex.set_editor_property("never_stream", True)
     else:
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-    if name in ("T_ForestMap", "T_HomeLight", "T_JournalA", "T_JournalB", "T_JournalMap", "T_Words"):
+    if name in ("T_ForestMap", "T_HomeLight", "T_JournalA", "T_JournalB", "T_JournalMap", "T_Words", "T_QuestWords", "T_QuestShade"):
         tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
         tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
-    if name in ("T_JournalMap", "T_Words", "T_HomeLight"):
+    if name in ("T_JournalMap", "T_Words", "T_QuestWords", "T_HomeLight"):
         tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
     if name == "T_JournalMap":
         tex.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)       # its red layer holds numbers
@@ -466,8 +467,11 @@ def forest_inputs(g, offset):
     }
 
 
+WORLD = ("PsycheCommon.hlsl", "WorldOffset.hlsl")       # what the ground, the trees and the creek move with
+
+
 def make_world_materials(mpc, look):
-    world, g = new_material("M_PsycheWorld", mpc, True)
+    world, g = new_material("M_PsycheWorld", mpc, True, recipe(make_world_materials, *WORLD, "WorldColor.hlsl") + recipe(world_offset))
     if g:
         offset = world_offset(g, False)
         inputs = forest_inputs(g, offset)
@@ -476,11 +480,11 @@ def make_world_materials(mpc, look):
             "CamRel": g.camera_relative(True), "HatchTex": g.texture("HatchTex", "T_InkBark"), "FaceTex": g.texture("FaceTex", "T_BarkFaces"),
             "HatchTile": g.scalar("HatchTile", 1), "InkAmount": g.scalar("InkAmount", 0.8), "ShadowAmount": g.scalar("ShadowAmount", 0),
             "FaceAmount": g.scalar("FaceAmount", 0), "PathAmount": g.scalar("PathAmount", 0), "FogScale": g.scalar("FogScale", 1),
-            **g.values("Origin", "Faces", "SunDir"),
+            "ShadeTex": g.texture("ShadeTex", "T_QuestShade"), "ShadeAt": g.vector("ShadeAt", unreal.LinearColor(*SHADE, 0.0)), **g.values("Origin", "Faces", "SunDir", "Evening"),
         })
         finish(world, g.custom("Forest colour", shader("WorldColor.hlsl"), inputs, 5), offset)
 
-    outline, g = new_material("M_PsycheOutline", mpc, False)
+    outline, g = new_material("M_PsycheOutline", mpc, False, recipe(make_world_materials, *WORLD, "WorldOutline.hlsl") + recipe(world_offset))
     if g:
         offset = world_offset(g, True)
         rest = g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition))
@@ -488,13 +492,13 @@ def make_world_materials(mpc, look):
                   "FogDepth": fog_depth(g, rest), **g.values("Palette", "FogColor", "FogDist")}
         finish(outline, g.custom("Forest ink", shader("WorldOutline.hlsl"), inputs, 5), offset)
 
-    water, g = new_material("M_PsycheWater", mpc, True)
+    water, g = new_material("M_PsycheWater", mpc, True, recipe(make_world_materials, *WORLD, "WaterColor.hlsl") + recipe(world_offset))
     if g:
         offset = world_offset(g, False)
         inputs = {**forest_inputs(g, offset), **g.values("FlowPhase")}
         finish(water, g.custom("Creek colour", shader("WaterColor.hlsl"), inputs, 5), offset)
 
-    sky, g = new_material("M_PsycheSky", mpc, True)
+    sky, g = new_material("M_PsycheSky", mpc, True, recipe(make_world_materials, "PsycheCommon.hlsl", "SkyColor.hlsl"))
     if g:
         inputs = {"RestPos": g.interpolate(g.simple(unreal.MaterialExpressionPreSkinnedPosition)), **g.values("SkyPink", "SkyOrange", "SunSize", "SunDir", "Clock", "Warm", "FogColor")}
         finish(sky, g.custom("Painted sky", shader("SkyColor.hlsl"), inputs, 5))
@@ -1030,9 +1034,9 @@ def put_model(model):
             part.set_material(0, material)
 
 
-def put_sound(name, x=0.0, y=0.0, z=0.0):
+def put_sound(name, x=0.0, y=0.0, z=0.0, label=None):
     group, _, volume, _, far = SOUNDS[name]
-    actor = put(unreal.AmbientSound, name[2:], "Sounds", x, y, z)
+    actor = put(unreal.AmbientSound, label or name[2:], "Sounds", x, y, z)
     part = actor.get_editor_property("audio_component")
     part.set_editor_property("sound", unreal.load_asset(AUDIO + "/" + name))
     part.set_editor_property("volume_multiplier", volume)

@@ -19,7 +19,7 @@ import importlib
 import json
 import os
 
-PARTS = ("psyche_home", "psyche_journal")
+PARTS = ("psyche_home", "psyche_journal", "psyche_quest")
 SOURCE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "SourceArt"))
 
 

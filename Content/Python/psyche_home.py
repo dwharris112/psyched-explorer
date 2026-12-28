@@ -267,7 +267,8 @@ def playing(b, home, words, dt):
     p, near = words["prompts"], b.get("Near")
     owned = b.gt(b.get("JournalOwned"), 0.5)
     say = b.pick(b.both(b.gt(b.get("Hint"), 0.0), owned), float(p["have_journal"]), -1.0)
-    say = b.pick(b.gt(b.get("Seconds"), 19.9), float(p["home"]), say)
+    # In the other dimension it says for a moment how to get home. psyche_quest.py counts how long she has been there.
+    say = b.pick(b.both(b.gt(b.get("Seconds"), 19.9), b.lt(b.absolute(b.sub(b.get("HereTime"), 7.0)), 5.0)), float(p["home"]), say)
     lines = {"Door": b.pick(b.gt(b.get("DoorWant"), 0.5), float(p["door_close"]), float(p["door_open"])), "Desk": b.pick(owned, float(p["window"]), float(p["journal"])), "Stove": float(p["fire"]),
              "Chair": float(p["sit"]), "Rocker": float(p["sit"]), "Bed": float(p["lie"]), "Books": float(p["look"]), "Board": float(p["look"]), "Shelf": float(p["look"]), "Window": float(p["window"])}
     for k, kind in enumerate(KINDS):

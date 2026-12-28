@@ -93,6 +93,16 @@ class Runner:
         c = unreal.MaterialLibrary.get_vector_parameter_value(self.world, self.book(name), name)
         return c.r, c.g, c.b, c.a
 
+    # ---- tables: see psyche_blueprint.py
+    def digits(self, column, row, width): return float(self.word(column, row, width) or 0.0)
+
+    def word(self, column, row, width):
+        start = int(math.floor(row + 0.5 / width)) * width
+        return column[start:start + width].strip()
+
+    def get_by(self, name): return unreal.MaterialLibrary.get_scalar_parameter_value(self.world, self.book("QuestBeat"), name)
+    def set_by(self, name, value): unreal.MaterialLibrary.set_scalar_parameter_value(self.world, self.book("QuestBeat"), name, float(value))
+
     def when(self, choice, then, otherwise=None):
         if choice:
             then()
@@ -221,6 +231,8 @@ class Runner:
 
     @soft()
     def view(self, name, seconds): self.look_through(self.nearest("View" + name)[1], seconds)
+    @soft()
+    def view_by(self, name, seconds): self.look_through(self.nearest(name)[1], seconds)
     @soft()
     def view_player(self, seconds): self.look_through(self.pawn, seconds)
 
