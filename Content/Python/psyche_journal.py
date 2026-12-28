@@ -45,7 +45,7 @@ STATE = {
     "Zoom": 0.0, "ZoomWant": 0.0, "ZoomX": 0.0, "ZoomY": 0.0, "CursorX": 5.0, "CursorY": -6.0,
     "FaceL": 0.0, "FaceR": 1.0, "FaceA": 1.0, "FaceB": 0.0,        # what the open pages and the two sides of the turning leaf show
     "Shown": -1.0, "AtlasUp": 0.0, "Unlocked": 1.0, "Mapped0": 0.0, **{"Notes%d" % w["number"]: 0.0 for w in WORLDS if w["number"]},
-    "ModeBack": 0.0, "HoldBack": 0.0, "LastField": -1.0, "WalkSave": 0.0,
+    "Step": -1.0, "StepX": 0.0, "StepY": 0.0, "ModeBack": 0.0, "HoldBack": 0.0, "LastField": -1.0, "WalkSave": 0.0,
 }
 STATE4 = {}
 
@@ -412,6 +412,27 @@ def faces(b, dt):
                 notes = b.add(b.pick(b.gt(b.get(note["when"][0]), note["when"][1] - 0.5), float(2 ** k), 0.0), notes)
             b.set("Notes%d" % w["number"], notes)
     b.set("Unlocked", unlocked)
+    next_step(b)
+
+
+def next_step(b):
+    """What to do next in the world she is in: the first step in its file whose numbers fit. The map shows it."""
+    number, x, y = -1.0, 0.0, 0.0
+    steps = [(w, step) for w in WORLDS for step in w.get("steps", ())]
+    for k, (w, step) in reversed(list(enumerate(steps))):
+        fits = is_(b, b.get("World"), float(w["number"]))
+        for name, low, high in step["when"]:
+            fits = b.both(fits, b.both(b.gt(b.get(name), low - 0.5), b.lt(b.get(name), high + 0.5)))
+        u, v = on_paper(w, step["at"])
+        number, x, y = (b.keep(name, b.pick(fits, new, old)) for name, new, old in (("Step", float(k), number), ("StepX", u, x), ("StepY", v, y)))
+
+
+def on_paper(world, at):
+    """Where a place, or a landmark by its name, is on its map, 0 to 1 from the top left."""
+    if isinstance(at, str):
+        at = next(p["at"] for p in world["landmarks"] if p["id"] == at)
+    x0, y0, x1, y1 = world["bounds"]
+    return round((at[0] - x0) / (x1 - x0), 5), round((at[1] - y0) / (y1 - y0), 5)
 
 
 def pointer(b, dt):
@@ -514,10 +535,10 @@ def shader_text(body):
 
 def shader_values():
     """The numbers that JournalColor.hlsl reads."""
-    return ["FaceL", "FaceR", "FaceA", "FaceB", "Turn", "Zoom", "Marked", "Hover", "Shown", "World", "Mapped0", *("Seen%d" % w["number"] for w in WORLDS if w["number"]), *("Notes%d" % w["number"] for w in WORLDS if w["number"]),
+    return ["FaceL", "FaceR", "FaceA", "FaceB", "Turn", "Zoom", "Marked", "Hover", "Shown", "World", "Step", "StepX", "StepY", "Mapped0", *("Seen%d" % w["number"] for w in WORLDS if w["number"]), *("Notes%d" % w["number"] for w in WORLDS if w["number"]),
             *(walk(w["number"], r) for w in WORLDS for r in range(GRID))]
 
 
 def pictures():
     """Name in the shader -> texture."""
-    return {"PagesA": "T_JournalA", "PagesB": "T_JournalB", "MarksTex": "T_JournalMarks", **{"Map%d" % w["number"]: "T_Map_" + w["id"] for w in WORLDS}, **{"Page%d" % k: name for k, name in enumerate(CONTRIBUTIONS)}}
+    return {"PagesA": "T_JournalA", "PagesB": "T_JournalB", "MarksTex": "T_JournalMarks", "StepsTex": "T_JournalSteps", **{"Map%d" % w["number"]: "T_Map_" + w["id"] for w in WORLDS}, **{"Page%d" % k: name for k, name in enumerate(CONTRIBUTIONS)}}

@@ -16,6 +16,17 @@
   {"id": "way_in", "name": "Where it grows", "text": "where I came in", "at": [2684, 4188], "when": ["Been1", 1], "mark": "mushroom"},
   {"id": "house", "name": "The house", "text": "the house.\nstill the house", "at": [-3600, -700], "near": 900, "mark": "home"}
  ],
+ "steps": [
+  {"when": [["MetMorrow", 0, 0]], "text": "Somebody is hammering.\nGo and see who it is.", "at": "workshop"},
+  {"when": [["HillTold", 0, 0]], "text": "Follow Morrow\nup to his machine.", "at": "machine"},
+  {"when": [["Quest", 3, 3], ["Prism", 0, 1]], "text": "Turn the mirrors in the crystal\nfields. Bring the crystal back.", "at": "crystals"},
+  {"when": [["Quest", 3, 3], ["Weight", 0, 1]], "text": "Balance the old invention.\nBring its weight back.", "at": "invention"},
+  {"when": [["Quest", 3, 3], ["Guest", 0, 2]], "text": "Sit on the bench by the water.\nKeep still. They are shy.", "at": [-2330, 2330]},
+  {"when": [["Quest", 3, 4]], "text": "Put the crystal and the weight\ninto the machine.", "at": "machine"},
+  {"when": [["Quest", 5, 5]], "text": "Pull the big lever.", "at": "machine"},
+  {"when": [["Quest", 6, 8]], "text": "Stay for the evening.\nTalk to Morrow.", "at": "machine"},
+  {"when": [["Quest", 9, 9]], "text": "Home is where I came in.\nNo hurry.", "at": "way_in"}
+ ],
  "pages": [
   {"id": "morrow", "state": "PageMorrow", "pictures": ["blank", "T_PageMorrow"]}
  ],

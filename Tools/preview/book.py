@@ -18,6 +18,7 @@ SHOTS = {
     "morrow-room": lambda b: open_at(b, "morrow", **AFTER),
     "morrow-page": lambda b: open_at(b, "morrow", **{**AFTER, "PageMorrow": 1.0}),
     "afternoon-notes": lambda b: open_at(b, "eternal_afternoon_notes", **AFTER),
+    "step-crystals": lambda b: (walked(b, 1, [places.FIRST, (300, 3900), (-2200, 3800), (-2800, 6150)]), open_at(b, "eternal_afternoon", **{**AFTER, "Seen1": 71.0, "Quest": 3.0, "HillTold": 1.0, "MetMorrow": 1.0})),
     "front": lambda b: open_at(b, "front"),
     "specimens": lambda b: open_at(b, "specimens"),
     "field-notes": lambda b: open_at(b, "notes", **AFTER),

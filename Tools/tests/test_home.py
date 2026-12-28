@@ -19,7 +19,8 @@ import places  # noqa: E402
 import psyche_body  # noqa: E402
 import psyche_files  # noqa: E402
 import psyche_home
-import psyche_journal  # noqa: E402
+import psyche_journal
+import psyche_parts  # noqa: E402
 
 HOME = json.load(open(os.path.join(ROOT, "SourceArt", "home.json")))
 SOLID = {m.name: m for m in psyche_files.read(os.path.join(ROOT, "SourceArt", "Home", "Solid.mesh"))}
@@ -131,6 +132,10 @@ for w in psyche_journal.WORLDS:
     assert abs((x1 - x0) / (y1 - y0) - 1.5) < 0.001 and len(w["landmarks"]) <= 24, "a map is three wide and two high, and 24 landmarks are exact in one number"
     assert all(x0 < p["at"][0] < x1 and y0 < p["at"][1] < y1 for p in w["landmarks"]), w["id"]
     assert os.path.exists(os.path.join(ROOT, "SourceArt", "Textures", "T_Map_%s.jpg" % w["id"]))
+    for step in w["steps"]:
+        assert step["text"].count("\n") < 2 and all(any(name in getattr(p, "STATE", {}) for p in psyche_parts.modules()) for name, low, high in step["when"]), step
+        assert all(0.0 < v < 1.0 for v in psyche_journal.on_paper(w, step["at"])), step
+assert sum(len(w["steps"]) for w in psyche_journal.WORLDS) <= 16, "the sheet with the slips is full"
 assert sum(len(w["landmarks"]) for w in psyche_journal.WORLDS) <= psyche_journal.MARKS_ACROSS * psyche_journal.MARKS_DOWN
 words = json.load(open(os.path.join(ROOT, "SourceArt", "Journal", "words.json")))
 assert all(words["prompts"][n + "_pad"] == k + words["pad"] for n, k in words["prompts"].items() if not n.endswith("_pad") and not n.startswith("tab_"))

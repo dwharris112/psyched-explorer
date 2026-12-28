@@ -503,7 +503,7 @@ def make_world_materials(mpc, look):
     return world, outline, water
 
 
-POSES = ["Pose" + c for c in "ABCDEFG"]        # what PsycheRig.hlsl poses her from
+POSES = ["Pose" + c for c in "ABCDEFGH"]        # what PsycheRig.hlsl poses her from
 
 
 def witch_offset(g, hull):

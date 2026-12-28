@@ -7,8 +7,9 @@
 // PoseC: lying on her back, sitting, stretching, crouching, each 0..1
 // PoseD: leaning ahead, leaning to the right, where she looks: to the right, down
 // PoseE: how much the ground rises ahead and to the right, landing 0..1, falling -1 (rising) .. 1
-// PoseF: gesture (its number in psyche_moves.py), how much of it 0..1, its time in seconds, free
-// PoseG: small steps on the spot: their circle and 0..1, how much higher or lower all of her is drawn, free
+// PoseF: gesture (its number in psyche_moves.py), how much of it 0..1, its time in seconds, where she really moves, seen from where she faces
+// PoseG: small steps on the spot: their circle and 0..1, how much higher or lower all of her is drawn, where she wants to turn to
+// PoseH: what her hand goes to: ahead, to the right, above the ground, and which hand: 1 right, -1 left, 0 there is nothing
 //
 // Forward is +x, right is +y. A turn around y by a positive angle bows forward, around x by a positive one leans left.
 // psy_pivot and psy_parent come from PsycheRigTable.hlsl.
@@ -149,7 +150,7 @@ void psy_arm(int first, float side, float3 at, float3 bend, float4 hand, float a
 }
 
 // Works out the turn of every part. Has to run once before anything below is asked.
-void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 PoseE, float4 PoseF, float4 PoseG)
+void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 PoseE, float4 PoseF, float4 PoseG, float4 PoseH)
 {
 	float3 X = float3(1.0, 0.0, 0.0);
 	float3 Y = float3(0.0, 1.0, 0.0);
@@ -261,6 +262,13 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 		bodyAdd.y = 0.14 - 0.12 * a;
 		headAdd.y = 0.12;
 	}
+	else if (act == 18)
+	{
+		// Touching something. Without a place it is in front of her.
+		handR = float3(23.0, 6.0, 14.0);
+		useR = 1.0;
+		bodyAdd.y = 0.07;
+	}
 	else if (act == 7)
 	{
 		// Reading in her journal.
@@ -365,12 +373,36 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 		useR = 1.0;
 		headAdd = float3(-0.12, -0.08, -0.12);
 	}
+	// The place of the thing itself, for those gestures that have one.
+	float nearer = PoseH.w < 0.0 ? -1.0 : 1.0;
+	float goes = act == 5 || act == 6 || act == 18 ? abs(PoseH.w) : 0.0;
+	float aside = clamp(PoseH.y / 36.0, -1.0, 1.0);
+	float deep = saturate((46.0 - PoseH.z) / 44.0);
+	float tall = saturate((PoseH.z - 74.0) / 30.0);
+	if (act == 7)
+	{
+		// The journal comes from the thing it lay on, or from the bag at her hip, and only then she opens it.
+		float taken = smoothstep(0.12, 0.62, s);
+		handR = lerp(float3(-1.0, 17.0, -5.0), handR, taken);
+		goes = abs(PoseH.w) * (1.0 - smoothstep(0.25, 0.65, s));
+		psy_bookAt.y += 6.0 * (1.0 - taken);
+	}
+	bodyAdd += float3(0.26 * aside, 0.1 * deep - 0.08 * tall, -0.09 * aside) * goes;
+	dip = act == 18 ? 0.75 * deep * goes : lerp(dip, dip * (0.35 + 0.65 * deep), goes);
 	useL *= g;
 	useR *= g;
 	bodyAdd = bodyAdd * g;
 	headAdd = headAdd * g;
 	dip *= g;
 	low = max(low, saturate(dip) * 0.85 * free_);
+	// Sitting down and getting up, a hand feels for the seat, and she glances back at it.
+	float settles = 4.0 * sit * (1.0 - sit) * (1.0 - up);
+	bodyAdd += float3(0.14, 0.2, -0.04) * settles;
+	headAdd += float3(0.4, 0.12, 0.0) * settles;
+	// The way her feet go: straight ahead, or to a side for a moment while the rest of her still turns.
+	float wayAhead = cos(PoseF.w);
+	float waySide = sin(PoseF.w);
+	float lead = PoseG.w * free_ * (1.0 - 0.6 * air);
 
 	// ---- hips
 	float side_ = (smoothstep(-0.35, 0.35, sin(t * 0.37)) * 2.0 - 1.0) * idle * free_ * (act == 2 ? 1.0 + g : 1.0);		// which leg she rests on
@@ -381,7 +413,7 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 	psy_hipsAt.z -= 23.0 * low + 13.0 * land;
 	psy_hipsAt.x -= 5.0 * low;
 	float bow = 0.04 * go + 0.1 * jog + 0.1 * run + PoseD.x + 0.22 * low + 0.12 * land - 0.1 * PoseE.x * go;
-	float4 stand = psy_qEuler(-0.1 * cos(ph) * go * (1.0 - air), bow, 0.05 * sin(ph) * go - PoseD.y - 0.045 * side_);
+	float4 stand = psy_qEuler(-0.1 * cos(ph) * go * (1.0 - air) + 0.1 * lead + 0.16 * waySide * go * (1.0 - air), bow, 0.05 * sin(ph) * go - PoseD.y - 0.045 * side_);
 	stand = psy_qMix(stand, still, sit);
 	psy_hipsAt = lerp(psy_hipsAt, float3(-PoseB.w, 0.0, PoseB.z + 5.0) + float3(-30.0, 38.0, 5.0) * lie, max(PoseC.x, PoseC.y));
 	// On her back along the bed: up becomes sideways, forward becomes up.
@@ -396,8 +428,8 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 		float3 at = float3(k == 0 ? 1.5 : -2.5, side * 8.5, 18.0);
 		float tip = 0.0;
 		// The first and the last step lift the foot instead of dragging it.
-		at = lerp(at, float3(way.x, side * lerp(7.0, 5.0, jog), way.y + 5.0 * go * (1.0 - go)), go);
-		tip = way.z * go;
+		at = lerp(at, float3(way.x * wayAhead + side * 2.0 * abs(waySide), side * (lerp(7.0, 5.0, jog) + 2.5 * abs(waySide)) + way.x * waySide, way.y + 5.0 * go * (1.0 - go)), go);
+		tip = way.z * go * max(0.25, wayAhead);
 		float little = PoseG.y * max(0.0, sin(PoseG.x + (k == 0 ? 0.0 : 3.14159)));
 		at.z += 6.0 * little;
 		tip += 0.2 * little;
@@ -406,7 +438,8 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 		// Both feet follow the ground, which may rise to any side.
 		float planted = 1.0 - air;
 		at.z += (PoseE.x * at.x + PoseE.y * at.y) * planted;
-		float splay = side * 0.2 * (1.0 - go) * free_;
+		// Her toes turn first, the boot in the air more than the one she stands on.
+		float splay = side * 0.2 * (1.0 - go) * free_ + (0.3 * waySide * go + 0.32 * lead * saturate((way.y - 18.0) * 0.12 * go + little)) * (1.0 - air) * free_;
 		float3 flown = k == 0 ? lerp(float3(11.0, -7.0, 36.0), float3(6.0, -8.5, 22.0), drop) : lerp(float3(-9.0, 7.0, 25.0), float3(-5.0, 8.5, 24.0), drop);
 		at = lerp(at, flown + float3(0.0, 0.0, 0.0), air);
 		tip = lerp(tip, k == 0 ? lerp(0.35, -0.05, drop) : lerp(0.95, 0.4, drop), air);
@@ -423,9 +456,9 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 
 	// ---- body, head, hat and ears
 	float bodyBow = 0.03 * breath * idle + 0.06 * run - 0.2 * up + 0.12 * sit * (1.0 - up) + 0.28 * low + 0.2 * land - 0.1 * air * (1.0 - drop) + 0.12 * air * drop;
-	psy_turn[1] = psy_qEuler(0.16 * cos(ph) * go * (1.0 - air) + (bodyAdd.x + 0.22 * PoseD.z) * (1.0 - lie), lerp(bodyBow + bodyAdd.y, 0.02 * breath, lie), (0.06 * side_ - 0.03 * sin(ph) * go + bodyAdd.z) * (1.0 - lie));
+	psy_turn[1] = psy_qEuler(0.16 * cos(ph) * go * (1.0 - air) + (bodyAdd.x + 0.22 * PoseD.z + 0.2 * lead) * (1.0 - lie), lerp(bodyBow + bodyAdd.y, 0.02 * breath, lie), (0.06 * side_ - 0.03 * sin(ph) * go + bodyAdd.z) * (1.0 - lie));
 	float level = -0.75 * (bow + 0.06 * run + 0.2 * land) * (1.0 - sit);		// she keeps her eyes on the way
-	float4 look = psy_qEuler(0.78 * PoseD.z + headAdd.x + 0.03 * sin(t * 0.8) * idle, level + PoseD.w - 0.03 + 0.1 * raise + 0.05 * chew - 0.1 * PoseB.y * idle + headAdd.y + 0.1 * sit * (1.0 - up) - 0.3 * up + 0.1 * low,
+	float4 look = psy_qEuler(0.78 * clamp(PoseD.z + 0.45 * lead, -1.35, 1.35) + headAdd.x + 0.03 * sin(t * 0.8) * idle, level + PoseD.w - 0.03 + 0.1 * raise + 0.05 * chew - 0.1 * PoseB.y * idle + headAdd.y + 0.1 * sit * (1.0 - up) - 0.3 * up + 0.1 * low,
 		headAdd.z + 0.05 * sin(t * 0.9) * idle + 0.04 * sin(ph + 0.6) * go - 0.35 * PoseD.y);
 	psy_turn[2] = psy_qMix(look, psy_qEuler(0.16 + 0.03 * breath, -0.12, 0.0), lie);
 	psy_turn[3] = psy_qMul(psy_qAxis(X, 0.03 * sin(ph - 0.7) * go + 0.02 * sin(t * 1.3)), psy_qAxis(Y, -0.12 + 0.1 * air * (1.0 - 2.0 * drop) - 0.05 * run - 0.5 * PoseD.x + 0.035 * sin(ph * 2.0) * go + 0.16 * land + hatAdd * g + 0.62 * lie));
@@ -464,7 +497,32 @@ void psy_ready(float4 PoseA, float4 PoseB, float4 PoseC, float4 PoseD, float4 Po
 		psy_turn[first + 1] = psy_qMix(psy_qMix(psy_qMix(psy_qMix(b, lap2, sit * (1.0 - raise)), bed2, lie), psy_qAxis(Y, -0.45), low * (1.0 - raise)), psy_qAxis(Y, -0.18), up);
 		psy_turn[first + 2] = psy_qMix(c, still, max(max(sit, lie), max(up, low)));
 	}
-	psy_arm(8, -1.0, handL, bendL, palmL, useL * (1.0 - raise));
+	// The place, from the ground into the space of her body.
+	float3 place = psy_qRot(psy_qBack(psy_turn[0]), PoseH.xyz - float3(0.0, 0.0, psy_high) - psy_hipsAt);
+	place = psy_qRot(psy_qBack(psy_turn[1]), place);
+	if (act == 6)
+	{
+		// Both hands move the lever where it is.
+		float3 middle = lerp((handL + handR) * 0.5, float3(place.x, place.y, place.z + 4.0 * sin(s * 2.6)), goes);
+		handL = middle + float3(0.0, -5.0, 0.0);
+		handR = middle + float3(0.0, 5.0, 0.0);
+	}
+	else if (nearer < 0.0 && goes > 0.0 && act != 7)
+	{
+		handL = lerp(handL, place, goes);
+		useL = g;
+		useR = 0.0;
+	}
+	else
+	{
+		// Across her own chest the elbow would have to turn over.
+		handR = lerp(handR, float3(place.x, act == 7 ? max(place.y, 2.0) : place.y, place.z), goes);
+	}
+	handR = lerp(handR, float3(-7.0, 17.5, -7.0), settles);
+	useR = max(useR, 0.8 * settles);
+	// The mushroom is picked where it grows, and then goes to her mouth.
+	float picks = PoseB.x < 0.0 ? 0.0 : smoothstep(0.0, 0.05, PoseB.x) * (1.0 - smoothstep(0.08, 0.24, PoseB.x)) * abs(PoseH.w);
+	psy_arm(8, -1.0, lerp(handL, place, picks), bendL, palmL, max(useL * (1.0 - raise), 0.85 * picks));
 	psy_arm(11, 1.0, handR, bendR, palmR, useR);
 
 	// ---- what she holds

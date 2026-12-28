@@ -27,6 +27,7 @@ from ink import BROWN, GRAPHITE, INK, Paper, noise, oval, smooth  # noqa: E402
 
 TEXTURES, WORLDS = os.path.join(ROOT, "SourceArt", "Textures"), os.path.join(ROOT, "SourceArt", "Journal", "worlds")
 W, H = 3072, 2048
+STEP = (512, 128)
 MARK, ACROSS, DOWN = (320, 256), 6, 8       # one drawing, and how many are on the sheet
 VALLEY = 8200.0
 CREAM, PURPLE = (0.925, 0.875, 0.765), (0.735, 0.655, 0.80)
@@ -433,18 +434,35 @@ def draw_marks(all_worlds):
     return sheet
 
 
+def draw_steps(all_worlds):
+    """What to do next, a slip for each step of each world, in the order of the files."""
+    sheet, n = Image.new("RGB", (STEP[0] * 2, STEP[1] * 8), (255, 255, 255)), 0
+    for world in all_worlds:
+        for step in world.get("steps", ()):
+            assert n < 16, "the sheet is full"
+            lines = step["text"].count("\n") + 1
+            p = Paper(*STEP, 90 + n, (1.0, 1.0, 1.0), plain=True)
+            p.write(STEP[0] / 2, 18 if lines == 2 else 40, step["text"], 36, "body", INK, anchor="ma", leading=1.05)
+            assert lines < 3, step["text"]
+            sheet.paste(p.image(), (n % 2 * STEP[0], n // 2 * STEP[1]))
+            n += 1
+    return sheet
+
+
 SOLIDS = None
 
 
 def main():
     global SOLIDS
     every = worlds()
-    chosen = sys.argv[1:] or [w["id"] for w in every] + ["marks"]
-    if set(chosen) - {"marks"}:
+    chosen = sys.argv[1:] or [w["id"] for w in every] + ["marks", "steps"]
+    if set(chosen) - {"marks", "steps"}:
         SOLIDS = solids()
     for world in every:
         if world["id"] in chosen:
             draw_map(world).save(os.path.join(TEXTURES, "T_Map_%s.jpg" % world["id"]), quality=88, optimize=True)
+    if "steps" in chosen:
+        draw_steps(every).save(os.path.join(TEXTURES, "T_JournalSteps.png"), optimize=True)
     if "marks" in chosen:
         draw_marks(every).save(os.path.join(TEXTURES, "T_JournalMarks.png"), optimize=True)
 

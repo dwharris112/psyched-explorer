@@ -150,7 +150,7 @@ uniform float Evening, ShyAt, BreathAmount, GrassAmount, LooseAmount, SporeAmoun
 uniform float FogScale, ShadeAmount, RimAmount, Yaw;
 uniform vec3 CameraPos, SunDir, ShadowDir, SunTint, ShadeTint, FogColor, ColorA, ColorB, PathColorA, PathColorB, InkColor, InkColorOther, RimColor, PlayerPos;
 uniform float OnWood;
-uniform vec4 PoseA, PoseB, PoseC, PoseD, PoseE, PoseF, PoseG, GroundInfo, Eaten, Origin;
+uniform vec4 PoseA, PoseB, PoseC, PoseD, PoseE, PoseF, PoseG, PoseH, GroundInfo, Eaten, Origin;
 uniform sampler2D HatchTex, FaceTex, ShadowTex, ShadeTex;
 uniform vec3 ShadeAt;
 uniform mat4 VP;
@@ -217,7 +217,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
                 p[k].value = tuple(float(x) for x in v) if isinstance(v, (list, tuple, np.ndarray)) else (v if isinstance(v, int) else float(v))
 
     def render(self, t, cam, look_at, clock=None, flow=0.0, fov=80, witch=None, origin=(0, 0, 0), eaten=None, only=None, bg=None, watched_from=None):
-        """t: seconds into the transformation. witch: dict(pos, yaw, a, b, c ... g), a to g as PoseA to PoseG."""
+        """t: seconds into the transformation. witch: dict(pos, yaw, a, b, c ... h), a to h as PoseA to PoseH."""
         clock = 3.0 + t if clock is None else clock
         cam, look_at = np.array(cam, float), np.array(look_at, float)
         f = look_at - cam
@@ -247,7 +247,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
         glob_.update(self.look(t))
         glob_.update(psyche_evening.looks(self.evening, ch["Palette"], {n: glob_[n] for n in ("SunTint", "ShadeTint", "FogColor", "SunDir", "SunSize")}))
         glob_.update(Clock=clock, FlowPhase=flow, ShadowHalf=self.info["map_half"], Origin=(*origin[:2], 0, 0), CameraPos=cam, ShadowDir=self.info["sun"], InkColor=lin(ink["a"]),
-                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, ShadeTex=3, ShadeAt=self.shade_at, Evening=self.evening, ShyAt=self.shy, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
+                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, ShadeTex=3, ShadeAt=self.shade_at, Evening=self.evening, ShyAt=self.shy, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), PoseH=w.get("h", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
                      GroundInfo=(*slope, rise, z0 - feet[2]), Eaten=(*eaten[:3], 1.0) if eaten else (0, 0, 0, 0))
         for p in self.p.values():
             self.setu(p, **glob_)

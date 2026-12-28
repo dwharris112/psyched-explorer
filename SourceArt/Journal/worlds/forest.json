@@ -17,6 +17,11 @@
   {"id": "bend", "name": "The bend", "text": "good for thinking", "at": [-3300, 1590], "near": 560, "mark": "bend"},
   {"id": "lantern", "name": "Meadow Lantern", "text": "the green one", "at": [2684, 4188], "when": ["Stage1", 1], "mark": "mushroom", "beside": [1500, -350]}
  ],
+ "steps": [
+  {"when": [["Stage1", 0, 0]], "text": "Walk to the big fallen tree.\nSee what grows there.", "at": "tree"},
+  {"when": [["Stage1", 1, 1]], "text": "I drew the green one.\nI could also taste it.", "at": "lantern"},
+  {"when": [["Stage1", 2, 9], ["Dimension1", 0, 0]], "text": "Back to the other place:\nthe green one knows the way.", "at": "lantern"}
+ ],
  "pages": [],
  "notes": []
 }

@@ -250,10 +250,10 @@ def playing(b, home, words, dt):
         when_near("Stove", lambda: stove(b, words))
         for kind in ("Chair", "Rocker", "Bed"):
             when_near(kind, lambda kind=kind: sit(b, home, kind))
-        when_near("Books", lambda: look_at(b, "Books", words["thoughts"]["books"]))
+        when_near("Books", lambda: (touch(b, "Books"), look_at(b, "Books", words["thoughts"]["books"])))
         when_near("Board", lambda: look_at(b, "Board", words["thoughts"]["board"]))
         # What stands there speaks for itself: the part it came with says what is written on it.
-        when_near("Shelf", lambda: b.when(b.gt(b.get("Shelf1"), 0.5), lambda: look_at(b, "Shelf", None), lambda: look_at(b, "Shelf", words["thoughts"]["shelf"])))
+        when_near("Shelf", lambda: (touch(b, "Shelf"), b.when(b.gt(b.get("Shelf1"), 0.5), lambda: look_at(b, "Shelf", None), lambda: look_at(b, "Shelf", words["thoughts"]["shelf"]))))
         when_near("Window", lambda: look_at(b, "Window", words["thoughts"]["window"]))
         b.when(is_(b, b.get("Near"), MUSHROOM), lambda: examine(b))
     free = b.lt(b.get("Hold"), 0.5)
@@ -267,8 +267,20 @@ def slip(b, words, say, dt):
     glide(b, "TagUp", b.pick(b.gt(say, -0.5), 1.0, 0.0), dt, 0.22)
 
 
+HIGH = {"Door": 62.0, "Desk": 52.0, "Stove": 44.0, "Books": 70.0, "Shelf": 78.0}       # where her hand goes, above the floor
+
+
+PLACES = parts.read("home.json")["things"]
+
+
+def touch(b, kind):
+    x, y = PLACES[kind]
+    moves.act(b, "touch", at=(x, y, HIGH[kind]))
+
+
 def door(b):
     b.set("DoorWant", b.sub(1.0, b.get("DoorWant")))
+    touch(b, "Door")
     b.when(b.gt(b.get("DoorWant"), 0.5), lambda: b.sound("S_DoorOpen", 0.7, 1.0), lambda: b.sound("S_DoorClose", 0.7, 1.0))
     b.solid("CabinDoor", b.lt(b.get("DoorWant"), 0.5))
 
@@ -285,6 +297,7 @@ def look_at(b, view, thought):
 def stove(b, words):
     b.set("FireWant", b.pick(b.gt(b.get("FireWant"), 0.7), 0.4, 1.0))
     b.sound("S_Creak", 0.5, 1.2)
+    touch(b, "Stove")
     look_at(b, "Stove", words["thoughts"]["stove"])
 
 
@@ -319,6 +332,7 @@ def examine(b):
     b.set("CrouchWant", 1.0)
     mx, my, mz, _ = b.get4("MushroomAt")
     moves.turn_to(b, mx, my)
+    moves.act(b, "touch", at=(mx, my, 14.0))
     b.set_view_near("Mushroom", mx, my, mz)
     b.view("Mushroom", 1.2)
 
@@ -380,3 +394,6 @@ def take_journal(b):
     b.set("Page", journal.index("front"))
     b.view("Desk", 1.5)
     journal.open_book(b)
+    x, y = PLACES["Desk"]
+    b.set4("Thing", x, y, HIGH["Desk"], 1.0)
+    b.set("ActAt", 1.0)
