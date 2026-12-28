@@ -43,9 +43,18 @@ STATE = {
     # numbers on their way somewhere: which row asked for it, and how far it is
     **{"G%d%s" % (k, n): v for k in range(SLOTS) for n, v in (("Row", -1.0), ("From", 0.0), ("At", 0.0))},
     "MTalk": 0.0, "FTalk": 0.0, "LookOn": 0.0, "ShownA": 0.0, "ShownB": 0.0, "ShownC": 0.0, "Tilt": 0.0,
-    "MorrowUp": 1.0, "MSit": 1.0, "MMug": 1.0,
+    "MorrowUp": 1.0, "MSit": 1.0, "MMug": 1.0, "MorrowIs": 0.0,
+    # worked out in every frame from what has been done
+    **{n: 0.0 for n in ("Found", "Whole", "AskGuests", "FarPrism", "FarWeight", "OnLeft", "OnRight", "Balance", "BeamAt", "Company")},
+    # the creatures. ShyAt: how near she may come before they go. The friend by the water comes nearer step by step
+    "ShyAt": 950.0, "FriendStep": 0.0, "FriendUp": 0.0, "FriendWant": 0.0, "FriendCalm": 0.0, "FriendSit": 0.0,
 }
-HOME_MARK = STORY["mark_names"].index("m_rock")
+
+
+def number_of(name): return float(STORY["mark_names"].index(name))
+
+
+HOME_MARK = number_of("m_rock")
 
 
 def mark(name):
@@ -55,10 +64,10 @@ def mark(name):
 
 
 STATE4 = {"MorrowAt": tuple(mark("m_rock")[:4]), "FriendAt": tuple(mark("friend")[:4]), "TalkTo": (0, 0, 0, 0), **{"%s%s" % (who, n): (0, 0, 0, 0) for who in ("Morrow", "Friend") for n in "ABC"},
-          **{"Drive%d" % k: (0, 0, 0, 0) for k in range(6)}}
+          **{"Drive%d" % k: (0, 0, 0, 0) for k in range(8)}}
 
 DRIVES = ("Idle", "GearAngle", "MLever", "MirrorsUp", "Loose", "Fallen", "ShownA", "ShownB", "ShownC", "CrystalOpen", "Lever", "OddTurn", "Bread", "WeightDown", "Tilt", "BeamUp",
-          "BeamAt", "Prism", "Weight", "Guest", "Quest", "MachineShake", "OddShake", "Invite")      # as in Tools/quest/where.py
+          "BeamAt", "Prism", "Weight", "Guest", "Quest", "MachineShake", "OddShake", "Invite", "StoneA", "StoneB", "StoneC", "CarryStone", "Gather", "Keepsake", "Evening", "Always")      # as in Tools/quest/where.py
 
 SOUNDS = {
     **{"S_Mumble%d" % k: (None, False, 1.0, 0, 0) for k in range(1, 6)},
@@ -128,6 +137,8 @@ def live(b):
     answers(b)
     step(b)
     places(b)
+    sums(b, dt)
+    friend(b, dt)
     paper(b, dt)
     people(b, dt)
     things(b, dt)
@@ -162,14 +173,22 @@ def worlds(b, dt):
 
 
 def settle_morrow(b):
-    """Where he is when she comes, which follows from how far the story is."""
+    """Where he is when she comes, and how his things stand. Both follow from how far the story is."""
     q = b.get("Quest")
+    b.set("MorrowIs", HOME_MARK)
+    done = b.pick(b.gt(b.get("Weight"), 1.5), 1.0, 0.0)
+    for name in ("WeightDown", "OddTurn", "Lever"):
+        b.set(name, done)
+    b.set("CrystalOpen", b.pick(b.gt(b.get("Prism"), 1.5), 1.0, 0.0))
+    for name in ("CarryStone", "StoneA", "StoneB", "StoneC", "FriendStep", "FriendUp", "FriendCalm", "FriendLeaves", "Bread", "Invite", "Sitting"):
+        b.set(name, 0.0)
     b.set4("MorrowAt", *mark("m_rock")[:4])
     for name, value in (("MSit", 1.0), ("MMug", 1.0), ("MGaze", 0.0), ("MorrowUp", 1.0)):
         b.set(name, value)
 
     def hill():
         b.set4("MorrowAt", *mark("m_hill")[:4])
+        b.set("MorrowIs", number_of("m_hill"))
         b.set("MSit", 0.0)
         b.set("MMug", 0.0)
     b.when(b.both(b.gt(q, 2.5), b.lt(q, 7.5)), hill)
@@ -335,6 +354,7 @@ def do_act(b):
 
 def do_move(b):
     b.set4("MorrowAt", *(of_mark(b, n, b.get("OpA")) for n in ("x", "y", "z", "yaw")))
+    b.set("MorrowIs", b.get("OpA"))
 
 
 def do_face(b):
@@ -421,11 +441,11 @@ def answers(b):
 
 
 def places(b):
-    """Goes through the places of the story, two in every frame, and remembers the nearest where something can be done."""
+    """Goes through the places of the story, four in every frame, and remembers the nearest where something can be done."""
     x, y, _ = b.place()
     b.set("QuestX", x)
     b.set("QuestY", y)
-    for _ in range(2):
+    for _ in range(4):
         def one():
             k = b.get("SpotAt")
             dx, dy = b.sub(spot(b, "x", k), b.get("QuestX")), b.sub(spot(b, "y", k), b.get("QuestY"))
@@ -464,16 +484,117 @@ def places(b):
             b.when(b.both(b.gt(b.get("HailUp"), 0.3), any_of(b, USE)), use)
 
         def by_itself():
-            # 1: a remark. 2: a scene. 3: a scene, but only once
-            b.when(b.lt(b.absolute(b.sub(b.get("SpotKind"), 2.0)), 0.5), lambda: None, lambda: b.set_by(spot_name(b, "name1", b.get("SpotNear")), 1.0))
-
+            # 1: a remark, only once. 2: a scene. 4: something that happens beside her
             def remark():
+                b.set_by(spot_name(b, "name1", b.get("SpotNear")), 1.0)
                 b.set("RAt", spot(b, "scene", b.get("SpotNear")))
                 b.set("RWait", 0.0)
-            b.when(is_(b, b.get("SpotKind"), 1.0), remark, lambda: begin(b, spot(b, "scene", b.get("SpotNear"))))
+
+            def aside():
+                def start():
+                    b.set("SAt", spot(b, "scene", b.get("SpotNear")))
+                    b.set("SWait", 0.0)
+                b.when(b.lt(b.get("SAt"), -0.5), start)
+            b.when(is_(b, b.get("SpotKind"), 1.0), remark, lambda: b.when(is_(b, b.get("SpotKind"), 4.0), aside, lambda: begin(b, spot(b, "scene", b.get("SpotNear")))))
             b.set("SpotNear", -1.0)
         b.when(is_(b, b.get("SpotKind"), 0.0), by_hand, by_itself)
     b.when(free, something)
+
+
+# ---------------------------------------------------------------- what follows from what has been done
+
+
+def sums(b, dt):
+    def yes(test): return b.pick(test, 1.0, 0.0)
+    def got(name, much): return b.gt(b.get(name), much - 0.5)
+    prism, weight = got("Prism", 2.0), got("Weight", 2.0)
+    b.set("Found", b.add(b.add(yes(prism), yes(weight)), yes(got("Guest", 3.0))))
+    b.set("Whole", yes(b.both(got("Prism", 3.0), got("Weight", 3.0))))
+    b.set("AskGuests", yes(b.both(b.both(prism, weight), b.lt(b.get("Guest"), 0.5))))
+    b.set("FarPrism", yes(b.gt(b.absolute(b.sub(b.get("MorrowIs"), number_of("m_prism"))), 0.5)))
+    b.set("FarWeight", yes(b.gt(b.absolute(b.sub(b.get("MorrowIs"), number_of("m_weight"))), 0.5)))
+
+    # the ray goes on for as long as every mirror looks where it should
+    ok = []
+    for n, turns in zip("ABC", STORY["turns"]):
+        m = b.get("Mirror" + n)
+        ok.append(is_(b, b.sub(m, b.mul(b.floor(b.div(m, 8.0)), 8.0)), float(turns)))
+        b.set("Shown" + n, b.interp(b.get("Shown" + n), m, dt, 5.0))
+    first, second = yes(ok[0]), yes(b.both(ok[0], ok[1]))
+    b.set("BeamAt", b.add(b.add(1.0, first), b.add(second, yes(b.both(b.both(ok[0], ok[1]), ok[2])))))
+
+    # the scales: the stones count for one, two and three
+    for side, where in (("OnLeft", 1.0), ("OnRight", 2.0)):
+        b.set(side, b.add(b.add(yes(is_(b, b.get("StoneA"), where)), b.mul(yes(is_(b, b.get("StoneB"), where)), 2.0)), b.mul(yes(is_(b, b.get("StoneC"), where)), 3.0)))
+    apart = b.sub(b.get("OnRight"), b.get("OnLeft"))
+    b.set("Balance", b.add(b.absolute(apart), b.sub(6.0, b.add(b.get("OnLeft"), b.get("OnRight")))))
+    b.set("Tilt", b.interp(b.get("Tilt"), b.clamp(b.mul(apart, 0.4), -1.0, 1.0), dt, 2.6))
+
+    # Everybody keeps a distance. How much depends on how she comes, and gets less with every step of the story.
+    b.set("Company", b.pick(got("Quest", 5.0), 1.0, b.mul(b.add(b.add(b.get("HillTold"), yes(got("MetMorrow", 1.0))), b.get("Found")), 0.18)))
+    pace = b.get("ShownSpeed")
+    calm = b.pick(b.gt(b.get("SitDown"), 0.5), 300.0, b.pick(b.lt(pace, 20.0), 520.0, b.pick(b.lt(pace, 240.0), 760.0, 1250.0)))
+    trust = b.pick(got("Quest", 7.0), 0.3, b.pick(got("Guest", 3.0), 0.55, 1.0))
+    b.set("ShyAt", b.interp(b.get("ShyAt"), b.mul(calm, trust), dt, b.pick(b.gt(pace, 240.0), 3.0, 0.35)))
+
+
+FRIEND = ("f_far", "f_tree", "f_near", "friend")        # where it stands, one after the other. The last is the bench
+
+
+def friend(b, dt):
+    """The one by the water. Running drives it away. It comes nearer when she is slow, more so when she stands still, looks
+    somewhere else or sits. It never comes while she looks at it, and it only sits down beside her when she sits."""
+    b.set("FriendWant", 0.0)
+    b.set("FriendNear", 0.0)
+
+    def waits_for_her():
+        fx, fy, _, _ = b.get4("FriendAt")
+        x, y, _, _ = b.get4("PlayerPos")
+        cx, cy, _, _ = b.get4("CameraPos")
+        dx, dy = b.sub(fx, x), b.sub(fy, y)
+        away = b.root(b.add(b.mul(dx, dx), b.mul(dy, dy)))
+        ax, ay = b.sub(x, cx), b.sub(y, cy)
+        straight = b.div(b.add(b.mul(ax, dx), b.mul(ay, dy)), b.maximum(b.mul(away, b.root(b.add(b.mul(ax, ax), b.mul(ay, ay)))), 1.0))
+        seen = b.gt(straight, 0.86)
+        pace, sits = b.get("ShownSpeed"), b.gt(b.get("Sitting"), 0.5)
+        near = b.lt(away, 1500.0)
+        scared = b.either(b.both(b.gt(pace, 240.0), b.lt(away, 950.0)), b.both(b.gt(pace, 30.0), b.lt(away, 170.0)))
+
+        def gone():
+            def told(name, k):
+                def tell():
+                    b.set("FriendTold", k + 1.0)
+                    b.set("RAt", float(STORY["scenes"][name]))
+                    b.set("RWait", 0.0)
+                return tell
+            up = b.gt(b.get("FriendUp"), 0.5)
+            b.when(b.both(up, b.both(b.gt(b.get("FriendCalm"), -1.0), b.lt(b.get("RAt"), -0.5))), lambda: b.when(is_(b, b.get("FriendTold"), 0.0), told("friend_gone", 0.0), lambda: b.when(is_(b, b.get("FriendTold"), 1.0), told("friend_gone_2", 1.0))))
+            b.set("FriendCalm", -3.5)
+            b.set("FriendStep", 0.0)
+
+        def settles():
+            rate = b.pick(sits, 1.5, b.pick(b.lt(pace, 20.0), b.pick(seen, 0.35, 1.0), b.pick(b.lt(pace, 240.0), b.pick(seen, 0.12, 0.3), 0.0)))
+            b.set("FriendCalm", b.add(b.get("FriendCalm"), b.mul(b.pick(near, rate, 0.2), dt)))
+        b.when(scared, gone, settles)
+        last = b.pick(sits, 3.0, 2.0)
+        ready = b.both(b.gt(b.get("FriendCalm"), 2.2), b.lt(b.get("FriendStep"), b.sub(last, 0.5)))
+
+        def comes():
+            """It is down and nobody looks: up again, one place nearer."""
+            b.set("FriendStep", b.add(b.get("FriendStep"), 1.0))
+            b.set("FriendCalm", 0.0)
+        b.when(b.both(ready, b.lt(b.get("FriendUp"), 0.02)), comes)
+        b.set("FriendWant", b.pick(b.both(b.gt(b.get("FriendCalm"), 0.0), b.lt(b.get("FriendCalm"), 2.2001)), 1.0, b.pick(b.both(b.gt(b.get("FriendCalm"), 0.0), b.gt(b.get("FriendStep"), b.sub(last, 0.5))), 1.0, 0.0)))
+
+        def down():
+            for k, name in enumerate(FRIEND):
+                b.when(is_(b, b.get("FriendStep"), float(k)), lambda name=name: b.set4("FriendAt", *mark(name)[:4]))
+            b.set("FriendSit", b.pick(b.gt(b.get("FriendStep"), 2.5), 1.0, 0.0))
+        b.when(b.lt(b.get("FriendUp"), 0.02), down)
+        b.when(b.both(b.gt(b.get("FriendStep"), 2.5), b.gt(b.get("FriendUp"), 0.97)), lambda: b.set("FriendNear", 1.0))
+        b.when(b.gt(b.get("FriendLeaves"), 0.5), lambda: b.set("FriendWant", 0.0))
+    b.when(b.either(is_(b, b.get("Guest"), 1.0), b.gt(b.get("Sitting"), 0.5)), waits_for_her)
+    near_to(b, "FriendUp", b.get("FriendWant"), dt, 0.9)
 
 
 # ---------------------------------------------------------------- what can be seen of it
@@ -513,6 +634,9 @@ def people(b, dt):
     b.set4("MorrowA", b.get("MSit"), b.get("MMug"), b.get("MTalk"), b.get("MGaze"))
     b.set4("MorrowB", b.get("MStrike"), b.get("MWrite"), b.get("MBook"), b.mul(b.get("MorrowUp"), arrived))
     b.set4("MorrowC", b.get("Idle"), 0.0, 0.0, 0.0)
+    b.set4("FriendA", b.get("FriendSit"), 0.0, b.get("FTalk"), 0.0)
+    b.set4("FriendB", 0.0, 0.0, 0.0, b.mul(b.get("FriendUp"), arrived))
+    b.set4("FriendC", b.get("Idle"), 0.0, 0.0, 0.0)
 
     def look():
         x, y, z, _ = b.get4("TalkTo")
@@ -524,17 +648,21 @@ def things(b, dt):
     b.set("Idle", b.add(b.get("Idle"), dt))
     angle = b.add(b.get("GearAngle"), b.mul(b.get("GearSpeed"), dt))
     b.set("GearAngle", b.sub(angle, b.mul(b.floor(b.div(angle, 64.0)), 64.0)))     # after 64 every wheel has come round
-    for k in range(6):
+    for k in range(8):
         b.set4("Drive%d" % k, *(b.get(n) for n in DRIVES[k * 4:k * 4 + 4]))
 
 
 # ---------------------------------------------------------------- for trying it out
 
-# Control and Page Down go one stage on, Control and Page Up one back: what the numbers are then, where she stands and what she looks at.
+# Control and Page Down go one stage on, Control and Page Up one back: what the numbers are then, and where she stands.
 STAGES = (
-    ({"Quest": 0, "MetMorrow": 0}, "try_start", "m_rock"),
-    ({"Quest": 0, "MetMorrow": 0}, "try_rock", "m_rock"),
-    ({"Quest": 3, "MetMorrow": 1, "AskSun": 1}, "try_hill", "m_hill"),
+    ({"Quest": 0, "MetMorrow": 0}, "try_start"),
+    ({"Quest": 0, "MetMorrow": 0}, "try_rock"),
+    ({"Quest": 3, "MetMorrow": 1, "AskSun": 1}, "try_hill"),
+    ({"Quest": 3, "MetMorrow": 1, "AskSun": 1, "HillTold": 1}, "try_crystals"),
+    ({"Quest": 3, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 2}, "try_odd"),
+    ({"Quest": 3, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 2, "Weight": 2, "Guest": 1}, "try_bench"),
+    ({"Quest": 4, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 2, "Weight": 2, "Guest": 3}, "try_hill"),
 )
 
 
@@ -553,8 +681,8 @@ def try_out(b):
             b.set(name, value)
         b.set4("Eaten", *STORY["mushroom"], 1.0)
         b.view_player(0.0)
-        for k, (numbers, place, look) in enumerate(STAGES):
-            def go(numbers=numbers, place=place, look=look):
+        for k, (numbers, place) in enumerate(STAGES):
+            def go(numbers=numbers, place=place):
                 for name, value in numbers.items():
                     b.set(name, float(value))
                 x, y, z, yaw, _, _ = mark(place)

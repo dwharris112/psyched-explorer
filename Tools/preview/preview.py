@@ -110,7 +110,7 @@ class World:
 
 
 class Preview(World):
-    shade_at, evening = (-2300.0, 5000.0, 5000.0), 0.0
+    shade_at, evening, shy = (-2300.0, 5000.0, 5000.0), 0.0, 950.0
     extra_forest, replaced = [], ()        # models that other scripts put in the place of some of the forest
 
     def __init__(self, size=(1600, 900), ss=2):
@@ -145,7 +145,7 @@ class Preview(World):
         common = src("PsycheCommon.hlsl") + src("PsycheRigTable.hlsl") + src("PsycheRig.hlsl")
         uni = """
 uniform float Morph, Breath, Clock, GrassWave, Undulate, LeafLift, Stretch, Palette, Warm, Faces, ShadowDrift, FogDist, FlowPhase, SkyPink, SkyOrange, SunSize, Watchers, Lift;
-uniform float Evening, BreathAmount, GrassAmount, LooseAmount, SporeAmount, HullWidth, HatchTile, InkAmount, ShadowAmount, FaceAmount, PathAmount, ShadowHalf, EatAmount;
+uniform float Evening, ShyAt, BreathAmount, GrassAmount, LooseAmount, SporeAmount, HullWidth, HatchTile, InkAmount, ShadowAmount, FaceAmount, PathAmount, ShadowHalf, EatAmount;
 uniform float FogScale, ShadeAmount, RimAmount, Yaw;
 uniform vec3 CameraPos, SunDir, ShadowDir, SunTint, ShadeTint, FogColor, ColorA, ColorB, PathColorA, PathColorB, InkColor, InkColorOther, RimColor, PlayerPos;
 uniform float OnWood;
@@ -245,7 +245,7 @@ void main(){ vec3 c=max(shade(Basis*vec3(q,1.0)),vec3(0.0)); frag=mix(1.055*pow(
             feet = (*watched_from, z0)
         glob_.update(self.look(t))
         glob_.update(Clock=clock, FlowPhase=flow, ShadowHalf=self.info["map_half"], Origin=(*origin[:2], 0, 0), CameraPos=cam, ShadowDir=self.info["sun"], InkColor=lin(ink["a"]),
-                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, ShadeTex=3, ShadeAt=self.shade_at, Evening=self.evening, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
+                     InkColorOther=lin(ink["b"]), RimColor=lin(ink["rim"]), HatchTex=0, FaceTex=1, ShadowTex=2, ShadeTex=3, ShadeAt=self.shade_at, Evening=self.evening, ShyAt=self.shy, Lift=lift, PlayerPos=feet, Yaw=w["yaw"], PoseA=w["a"], PoseB=(*w["b"], 0, 0)[:4], PoseC=w.get("c", (0, 0, 0, 0)), PoseD=w.get("d", (0, 0, 0, 0)), PoseE=w.get("e", (0, 0, 0, 0)), PoseF=w.get("f", (0, 0, 0, 0)), PoseG=w.get("g", (0, 0, 0, 0)), OnWood=w.get("wood", 0.0),
                      GroundInfo=(*slope, rise, z0 - feet[2]), Eaten=(*eaten[:3], 1.0) if eaten else (0, 0, 0, 0))
         for p in self.p.values():
             self.setu(p, **glob_)

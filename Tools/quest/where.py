@@ -92,6 +92,11 @@ MIRRORS = {"A": ahead(CRYSTALS, 40.0, 330.0), "B": ahead(CRYSTALS, 175.0, 330.0)
 CRYSTAL = ahead(CRYSTALS, 95.0, 300.0)
 
 
+TURNS = (2, 3, 2)               # how often each mirror has to be turned until it looks where it should
+INVENTION_YAW = 210.0           # the front of the contraption
+STONES = {"A": (215.0, -190.0), "B": (260.0, 90.0), "C": (190.0, 250.0)}        # where the stones lie: in front of it, and to its left
+
+
 def yaw_to(a, b): return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
 
 
@@ -108,13 +113,17 @@ def stands(at, yaw):
 m_hill = ahead(MACHINE, WATCH - 62.0, 235.0)
 MARKS = {
     # for Morrow
-    "m_rock": stands(CHAIR, CHAIR_YAW), "m_hill": stands(m_hill, yaw_to(m_hill, ahead(TOP, WATCH + 180, 400))), "m_prism": stands(ahead(CRYSTALS, 5.0, 60.0), 20.0),
-    "m_weight": stands(ahead(INVENTION, 200.0, 330.0), 40.0), "m_machine": stands(ahead(MACHINE, WATCH - 62.0, 150.0), WATCH + 118.0), "m_seat": stands(SEAT_M, WATCH),
+    "m_rock": stands(CHAIR, CHAIR_YAW), "m_hill": stands(m_hill, yaw_to(m_hill, ahead(TOP, WATCH + 180, 400))), "m_prism": stands(ahead(CRYSTALS, -14.0, 262.0), 62.0),
+    "m_weight": stands(ahead(INVENTION, INVENTION_YAW, 130.0, -318.0), INVENTION_YAW + 40.0), "m_machine": stands(ahead(MACHINE, WATCH - 62.0, 150.0), WATCH + 118.0), "m_seat": stands(SEAT_M, WATCH),
     # for the witch
     "bench_friend": on_foot(ahead(BENCH, -90.0, 46.0, -62.0), -90.0), "bench_hill": on_foot(ahead(SEAT_W, WATCH, 40.0), WATCH), "bench_rock": on_foot(ahead(CHAIR, CHAIR_YAW, 40.0, 130.0), CHAIR_YAW),
     "porch_step": on_foot((-3100.0, -835.0), -15.0),
     # where the test keys put her
     "try_start": on_foot((2450.0, 4180.0), 178.0)[:4] + (0.0, 0.0), "try_rock": on_foot(ahead(ROCK, CHAIR_YAW, 420.0, 90.0), CHAIR_YAW + 192.0)[:4] + (0.0, 0.0),
+    "try_crystals": on_foot(ahead(CRYSTALS, 35.0, 900.0), 215.0)[:4] + (0.0, 0.0), "try_odd": on_foot(ahead(INVENTION, INVENTION_YAW, 900.0), INVENTION_YAW - 180.0)[:4] + (0.0, 0.0),
+    "try_bench": on_foot(ahead(BENCH, 80.0, 900.0), -100.0)[:4] + (0.0, 0.0),
+    # where a friend stands before it dares to sit down
+    "f_far": stands(ahead(BENCH, 160.0, 620.0), -40.0), "f_tree": stands(ahead(BENCH, 140.0, 360.0), -50.0), "f_near": stands(ahead(BENCH, 75.0, 170.0, 60.0), -90.0),
     "try_hill": on_foot(ahead(TOP, 230.0, 700.0), 50.0)[:4] + (0.0, 0.0),
     # to look at
     "crystal": stands(CRYSTAL, 0.0), "friend": stands(ahead(BENCH, -90.0, 0.0, 62.0), -90.0), "machine": stands(MACHINE, WATCH),
@@ -122,9 +131,9 @@ MARKS = {
 MARKS_IN_ORDER = list(MARKS)
 MOVERS = ["Morrow"]
 
-# The numbers that move or show things. The material gets them in this order, four to a vector (Drive0 and so on).
+# The numbers that move or show things. The material gets them in this order, four to a vector (Drive0 and so on). There is room for 31.
 DRIVES = ["Idle", "GearAngle", "MLever", "MirrorsUp", "Loose", "Fallen", "ShownA", "ShownB", "ShownC", "CrystalOpen", "Lever", "OddTurn", "Bread", "WeightDown", "Tilt", "BeamUp",
-          "BeamAt", "Prism", "Weight", "Guest", "Quest", "MachineShake", "OddShake", "Invite"]
+          "BeamAt", "Prism", "Weight", "Guest", "Quest", "MachineShake", "OddShake", "Invite", "StoneA", "StoneB", "StoneC", "CarryStone", "Gather", "Keepsake", "Evening"]
 
 SOUNDS = ["S_Scrape", "S_Chime", "S_Take", "S_Stone", "S_Lever", "S_Gears", "S_Clank", "S_Boing", "S_Rattle", "S_Break", "S_Whack", "S_Paper", "S_Pencil", "S_Creak", "S_Bite"]
 ACTS = ["pick_up", "operate", "hand_over", "take_back"]
@@ -132,7 +141,7 @@ ACTS = ["pick_up", "operate", "hand_over", "take_back"]
 SAVED = ["Quest", "MetMorrow", "AskWhere", "AskWho", "AskOld", "AskThings", "AskLeave", "AskSun", "HillTold", "Prism", "Weight", "Guest", "Said", "Fails", "Keepsake",
          "BackTold", "BackFix", "BackTalk", "BackSaw", "BackMore", "BackSaid", "FriendBack", "MirrorA", "MirrorB", "MirrorC", "FriendTold"]
 # Numbers that glide at the same time need a slot each. Those in one row never move together.
-SLOTS = [("Evening",), ("Gather", "InviteTaken", "Bread"), ("MorrowUp",), ("MGaze",), ("MSit", "FriendLeaves", "WeightDown"), ("MachineShake", "OddShake"), ("GearSpeed", "OddTurn"),
+SLOTS = [("Evening",), ("Gather", "Bread"), ("MorrowUp",), ("MGaze",), ("MSit", "WeightDown"), ("MachineShake", "OddShake"), ("GearSpeed", "OddTurn"),
          ("MirrorsUp", "Fallen", "MBook", "CrystalOpen"), ("BeamUp", "Lever", "MWrite"), ("MLever", "Loose", "MStrike", "OldFriend")]
 
 
@@ -148,6 +157,9 @@ AMBIENT = [("S_Workshop", ahead(CHAIR, CHAIR_YAW + 180, 330), 90), ("S_CallsA", 
 # if: up to two numbers that have to lie between two values. once: only the first time.
 # here: 1 in the dimension, 0 in the forest.
 
+PRISM_PLACE, WEIGHT_PLACE = ahead(MACHINE, WATCH, 178.0, 40.0), ahead(MACHINE, WATCH, -6.0, -185.0)
+ODD = {n: ahead(INVENTION, INVENTION_YAW, *p) for n, p in {**STONES, "left": (92.0, -170.0), "right": (92.0, 170.0), "lever": (172.0, -60.0)}.items()}
+
 SPOTS = [
     {"at": MUSHROOM, "near": 700, "scene": "arrive", "once": True, "if": [("Quest", 0, 0)]},
     {"at": (1250, 4420), "near": 420, "scene": "first_chair", "once": True, "if": [("Quest", 0, 0)]},
@@ -155,7 +167,29 @@ SPOTS = [
     {"at": "m_rock", "near": 250, "say": "Say hello", "scene": "meet", "if": [("Quest", 0, 0)]},
     {"at": "m_rock", "near": 250, "say": "Talk", "scene": "again_early", "if": [("Quest", 1, 2)]},
     {"at": "m_hill", "near": 260, "say": "Talk", "scene": "hill", "if": [("HillTold", 0, 0), ("Quest", 3, 3)]},
-    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "hill_again", "if": [("HillTold", 1, 1), ("Quest", 3, 3)]},
+    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "guests_ask", "if": [("AskGuests", 1, 1)]},
+    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "hill_again", "if": [("HillTold", 1, 1), ("Found", 0, 0)]},
+    {"at": "m_hill", "near": 420, "scene": "ready_hint", "once": True, "if": [("Quest", 4, 4)]},
+    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "whole_again", "if": [("Quest", 5, 5)]},
+    # the prism
+    {"at": CRYSTALS, "near": 640, "scene": "prism_find", "auto": True, "if": [("Prism", 0, 0), ("Quest", 3, 3)]},
+    {"at": CRYSTALS, "near": 640, "scene": "come_prism", "aside": True, "if": [("Prism", 1, 1), ("FarPrism", 1, 1)]},
+    *({"at": MIRRORS[n], "near": 135, "say": "Turn the mirror", "scene": "turn_" + n.lower(), "if": [("Prism", 1, 1)]} for n in "ABC"),
+    # the counterweight
+    {"at": INVENTION, "near": 640, "scene": "weight_find", "auto": True, "if": [("Weight", 0, 0), ("Quest", 3, 3)]},
+    {"at": INVENTION, "near": 640, "scene": "come_weight", "aside": True, "if": [("Weight", 1, 1), ("FarWeight", 1, 1)]},
+    *({"at": ODD[n], "near": 95, "say": "Pick up the %s stone" % size, "scene": "stone_" + n.lower(), "if": [("Stone" + n, 0, 0), ("CarryStone", 0, 0)]} for n, size in (("A", "small"), ("B", "middle"), ("C", "big"))),
+    {"at": ODD["left"], "near": 115, "say": "Put it in the pan", "scene": "put_left", "if": [("CarryStone", 1, 3)]},
+    {"at": ODD["right"], "near": 115, "say": "Put it in the pan", "scene": "put_right", "if": [("CarryStone", 1, 3)]},
+    {"at": ODD["left"], "near": 115, "say": "Take a stone out", "scene": "clear_left", "if": [("CarryStone", 0, 0), ("OnLeft", 1, 9)]},
+    {"at": ODD["right"], "near": 115, "say": "Take a stone out", "scene": "clear_right", "if": [("CarryStone", 0, 0), ("OnRight", 1, 9)]},
+    {"at": ODD["lever"], "near": 100, "say": "Pull the lever", "scene": "lever", "if": [("Weight", 1, 1), ("CarryStone", 0, 0)]},
+    # the audience
+    {"at": BENCH, "near": 1000, "scene": "friend_first", "once": True, "if": [("Guest", 1, 1)]},
+    {"at": "bench_friend", "near": 125, "say": "Sit down", "scene": "friend_sit", "if": [("Guest", 1, 1)]},
+    # the machine
+    {"at": PRISM_PLACE, "near": 130, "say": "Put in the prism", "scene": "put_prism", "if": [("Prism", 2, 2), ("Quest", 4, 4)]},
+    {"at": WEIGHT_PLACE, "near": 130, "say": "Hang up the counterweight", "scene": "put_weight", "if": [("Weight", 2, 2), ("Quest", 4, 4)]},
 ]
 
 if __name__ == "__main__":

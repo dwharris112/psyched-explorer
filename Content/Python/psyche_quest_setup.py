@@ -5,11 +5,12 @@ import json
 
 import unreal
 
+import psyche_home_setup
 import psyche_quest as quest
 import psyche_setup as s
 
 INFO = json.loads(s.read("Quest", "places.json"))
-DRIVES = tuple("Drive%d" % k for k in range(6))
+DRIVES = tuple("Drive%d" % k for k in range(8))
 MAN = tuple(who + n for who in ("Morrow", "Friend") for n in ("A", "B", "C", "At"))
 THING = ("PsycheCommon.hlsl", "PsycheRigTable.hlsl", "PsycheRig.hlsl", "QuestRig.hlsl")
 
@@ -25,8 +26,8 @@ def thing_offset(g, hull):
     return g.custom("Hinges and wheels", shader("QuestOffset.hlsl"), {
         "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal), "UV1": g.uv(1), "UV2": g.uv(2), "UV3": g.uv(3),
         "Line": g.custom("Line", "return UV4.x;", {"UV4": g.uv(4)}, 1, 1), "HullWidth": g.scalar("HullWidth", hull),
-        **{n: g.scalar(n, v) for n, v in (("ShowAt", -1), ("ShowFrom", 0), ("ShowTo", 0), ("ShakeAt", -1), ("Floats", 0), ("Everywhere", 0), ("Falls", 0), ("FallLate", 0))},
-        **{n: g.vector(n, none) for n in ("Middle", "FallAt", "FallTurn", "FallMove")}, **g.values(*DRIVES, "Clock", "Morph", "Undulate", "Origin", "CameraPos")})
+        **{n: g.scalar(n, v) for n, v in (("ShowAt", -1), ("ShowFrom", 0), ("ShowTo", 0), ("ShakeAt", -1), ("Floats", 0), ("Everywhere", 0), ("Falls", 0), ("FallLate", 0), ("Drifts", 0), ("Carried", 0))},
+        **{n: g.vector(n, none) for n in ("Middle", "FallAt", "FallTurn", "FallMove")}, **g.values(*DRIVES, "Clock", "Morph", "Undulate", "Origin", "CameraPos", "PlayerPos", "Facing", "Lift")})
 
 
 def man_offset(g, hull):
@@ -35,10 +36,17 @@ def man_offset(g, hull):
         "Who": g.scalar("Who", 0), **g.values(*MAN, "Clock", "Undulate", "CameraPos", "PlayerPos", "SunDir")})
 
 
+def kin_offset(g, hull):
+    return g.custom("Shy ones", s.shader("QuestKinOffset.hlsl", rig=True), {
+        "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal), "UV1": g.uv(1), "UV2": g.uv(2), "UV3": g.uv(3),
+        "HullWidth": g.scalar("HullWidth", hull * 0.35), "Crowd": g.scalar("Crowd", 0), "Many": g.scalar("Many", 1),
+        **g.values("Clock", "Morph", "Undulate", "Watchers", "Origin", "PlayerPos", "CameraPos", "SunDir", "Company", "ShyAt", "Gather", "Evening")})
+
+
 def make_materials(books, look):
-    files = (*THING, "QuestOffset.hlsl", "QuestManOffset.hlsl")
+    files = (*THING, "QuestOffset.hlsl", "QuestManOffset.hlsl", "QuestKinOffset.hlsl")
     parents = {}
-    for kind, move, hull in (("Quest", thing_offset, 0), ("QuestInk", thing_offset, 1), ("QuestMan", man_offset, 0), ("QuestManInk", man_offset, 1)):
+    for kind, move, hull in (("Quest", thing_offset, 0), ("QuestInk", thing_offset, 1), ("QuestMan", man_offset, 0), ("QuestManInk", man_offset, 1), ("QuestKin", kin_offset, 0), ("QuestKinInk", kin_offset, 1)):
         paint = not hull
         material, g = s.new_material("M_Psyche" + kind, books, paint, s.recipe(make_materials, *files, "QuestColor.hlsl" if paint else "QuestInkColor.hlsl") + s.recipe(move))
         parents[kind] = material
@@ -51,6 +59,12 @@ def make_materials(books, look):
         else:
             inputs["InkColor"] = g.vector("InkColor", s.linear(look["ink"]["b"]))
         s.finish(material, g.custom("Quest colour" if paint else "Quest ink", shader("QuestColor.hlsl" if paint else "QuestInkColor.hlsl"), inputs, 5), move(g, hull))
+
+    rays, g = s.new_material("M_PsycheQuestLight", books, True, s.recipe(make_materials, *files, "QuestLightColor.hlsl") + s.recipe(thing_offset))
+    parents["QuestLight"] = rays
+    if g:
+        rays.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+        s.finish(rays, g.custom("Rays", shader("QuestLightColor.hlsl"), {"CamRel": g.camera_relative(True), "VColor": g.tint(), **g.values("Idle")}, 5), thing_offset(g, 0))
 
     files = ("PsycheCommon.hlsl", "QuestSlipOffset.hlsl", "QuestSlipColor.hlsl", "QuestSlipMask.hlsl")
     slips, g = s.new_material("M_PsycheQuestSlips", books, True, s.recipe(make_materials, *files))
@@ -101,5 +115,9 @@ def put_what_is_missing(labels):
         label = "%s%d" % (name[2:], k + 1)
         if label not in labels:
             s.put_sound(name, x, y, z, label)
+            placed += 1
+    for name, place in INFO["views"].items():
+        if "View" + name not in labels:
+            psyche_home_setup.put_view(name, place)
             placed += 1
     return placed

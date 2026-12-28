@@ -6,6 +6,7 @@ The stand-in engine only knows what the nodes need: a clock, keys, a walking cap
 meshes. It shows that the graph is wired correctly, not that Unreal draws or plays it.
 """
 import gc
+import json
 import math
 import os
 import sys
@@ -31,6 +32,8 @@ import psyche_play  # noqa: E402
 from preview import Ground, World  # noqa: E402
 
 INFO, HOME, WORDS = setup.INFO, setup.HOME, setup.WORDS
+with open(os.path.join(setup.PROJECT, "SourceArt", "Quest", "places.json"), encoding="utf-8") as f:
+    QUEST_VIEWS = json.load(f)["views"]
 SOLID = {m.name: Ground(m) for m in psyche_files.read(os.path.join(HERE, "..", "..", "SourceArt", "Home", "Solid.mesh")) if m.name not in ("CollisionHome", "CollisionDoor")}
 
 
@@ -132,7 +135,7 @@ def spot(x, y, z): return x, y, z + psyche_logic.FEET
 
 MUSHROOMS = [spot(*HOME["first"])]
 THINGS = {spot(x, y, HOME["site"]["at"][2]): name for name, (x, y) in HOME["things"].items()}
-CAMERAS = {tuple(p[:3]): name for name, p in HOME["views"].items()}
+CAMERAS = {tuple(p[:3]): name for name, p in {**HOME["views"], **QUEST_VIEWS}.items()}
 TAGS = {"Curious": list(psyche_body.THINGS.values()), "CuriousThere": [tuple(w["at"]) for w in INFO["watchers"]], "EdibleMushroom": MUSHROOMS, "Interactable": list(THINGS), "CabinDoor": [(0.0, 0.0, 0.0)], "QuestSolid": [(0.0, 0.0, 1.0)], **{"View" + name: [place] for place, name in CAMERAS.items()}}
 
 

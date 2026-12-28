@@ -203,27 +203,36 @@ end
 == hill_again
 hold
 face morrow
-if Quest 4 4 -> ready_hint
 M: West is the crystals. East is the contraption. And the neighbors are more or less everywhere, if you hold still.
 end
 == ready_hint
-M: That's all of it. Put them in. I'll hold the instructions the right way up.
+M~ That's all of it. Put them in. I'll hold the instructions the right way up.
 end
 
+# He never walks while somebody looks. He goes down in one place and comes up in another.
 # ================================================================ 3a. The prism
 
 == prism_find
-if Prism 0 0 -> prism_first
-end
-== prism_first
 hold
+set MorrowUp 0
+move Morrow m_prism
+set MSit 0
+set MMug 0
+glide MorrowUp 1 over 1
 face morrow
+wait 1
 set Prism 1
 save
 M: You found it. I took the stairs.
 M: There's a prism in the big one. It only lets go if you give it what it wants.
 W: What does it want?
 M: Light. Same as anybody. Turn the mirrors until it gets some.
+end
+== come_prism
+glide MorrowUp 0 over 0.9
+wait 1
+move Morrow m_prism
+glide MorrowUp 1 over 1
 end
 
 == turn_a
@@ -288,8 +297,6 @@ end
 
 == prism_free
 hold
-set Prism 2
-save
 face crystal
 sound S_Chime
 glide CrystalOpen 1 over 2.2
@@ -298,8 +305,10 @@ wait 3.4
 camera her 1.4
 M: There she goes. She's been in there since before there was a there.
 act pick_up
+wait 0.7
 sound S_Take
-set CrystalOpen 2
+set Prism 2
+save
 W: It's heavy.
 M: It's mostly yesterday.
 go one_found
@@ -307,11 +316,14 @@ go one_found
 # ================================================================ 3b. The counterweight
 
 == weight_find
-if Weight 0 0 -> weight_first
-end
-== weight_first
 hold
+set MorrowUp 0
+move Morrow m_weight
+set MSit 0
+set MMug 0
+glide MorrowUp 1 over 1
 face morrow
+wait 1
 set Weight 1
 save
 W: What does this one do?
@@ -322,24 +334,24 @@ wait 1
 M: I didn't need it raised. I needed something to do on a Tuesday.
 M: The counterweight is up on top. It comes down if both sides feel appreciated. The stones are all different. So are the sides.
 end
+== come_weight
+glide MorrowUp 0 over 0.9
+wait 1
+move Morrow m_weight
+glide MorrowUp 1 over 1
+end
 
 == stone_a
-if CarryStone 0 0 -> take_a
-end
-== take_a
 set CarryStone 1
+set StoneA 3
 go took
 == stone_b
-if CarryStone 0 0 -> take_b
-end
-== take_b
 set CarryStone 2
+set StoneB 3
 go took
 == stone_c
-if CarryStone 0 0 -> take_c
-end
-== take_c
 set CarryStone 3
+set StoneC 3
 go took
 == took
 act pick_up
@@ -383,12 +395,28 @@ if Puts 3 3 -> weight_talk_2
 if Puts 5 5 -> weight_talk_3
 if Puts 8 8 -> weight_help
 end
-== clear_stones
-set StoneA 0
-set StoneB 0
-set StoneC 0
-sound S_Stone
+== clear_left
+if StoneA 1 1 -> down_a
+if StoneB 1 1 -> down_b
+if StoneC 1 1 -> down_c
 end
+== clear_right
+if StoneA 2 2 -> down_a
+if StoneB 2 2 -> down_b
+if StoneC 2 2 -> down_c
+end
+== down_a
+set StoneA 3
+set CarryStone 1
+go took
+== down_b
+set StoneB 3
+set CarryStone 2
+go took
+== down_c
+set StoneC 3
+set CarryStone 3
+go took
 
 == weight_talk_1
 chat wt1
@@ -427,6 +455,8 @@ end
 
 == lever
 hold
+act operate
+wait 0.3
 sound S_Lever
 glide Lever 1 over 0.4
 wait 0.8
@@ -467,11 +497,11 @@ glide WeightDown 1 over 4.6
 wait 4.8
 sound S_Clank
 wait 0.6
+act pick_up
+wait 0.7
+sound S_Take
 set Weight 2
 save
-act pick_up
-sound S_Take
-set WeightDown 2
 M: Look at that. It does something.
 W: You sound disappointed.
 M: Well. Now it's finished.
@@ -501,27 +531,12 @@ M: One of them sits by the water, south of my chair. Don't run at them. I ran at
 end
 
 == friend_first
-chat ff
-end
-== ff
 N~ There. By the water. If I run it will be gone.
 end
 == friend_gone
-if FriendTold 0 0 -> friend_gone_1
-if FriendTold 1 1 -> friend_gone_2
-end
-== friend_gone_1
-set FriendTold 1
-chat fg1
-end
-== fg1
 N~ Gone. Chasing only makes them go.
 end
 == friend_gone_2
-set FriendTold 2
-chat fg2
-end
-== fg2
 N~ Maybe if I sit down. And look at the water instead.
 end
 
@@ -532,7 +547,7 @@ sound S_Creak
 wait 2
 set Sitting 1
 N~ Two can sit here.
-until FriendNear 0.97 9
+until FriendNear 0.97 60
 wait 1.6
 F: ...
 W: Hello.
@@ -565,8 +580,9 @@ set Invite 1
 wait 1
 N: "Hill. Whenever. Bring a chair. M."
 wait 2.4
-glide InviteTaken 1 over 2.4
-wait 2.8
+sound S_Paper
+set Invite 0
+wait 1.4
 F: I thought he was angry.
 W: He thought you were busy.
 wait 2
@@ -575,35 +591,36 @@ wait 1.6
 F: I'll bring a chair.
 set Guest 3
 save
-glide FriendLeaves 1 over 2
-wait 1.2
+set FriendLeaves 1
+wait 1.6
 stand
 set Sitting 0
 go one_found
 
 == one_found
 if Found 3 3 -> all_found
-if Prism 0 1 -> hint_prism
-if Weight 0 1 -> hint_weight
-if Guest 0 0 -> hint_guest
+if Found 2 2 -> two_found
+run after_one
 end
-== hint_prism
-if Weight 0 1 -> hint_both
+== after_one
+wait 3
+if Prism 2 3 -> hint_east
+M~ Crystals next. West of my chair. You can't miss them. I've tried.
 end
-== hint_both
+== hint_east
+M~ The other thing is east of the hill. It's the big pointless one.
 end
-== hint_weight
+== two_found
+run hint_hill
 end
-== hint_guest
-run hg
-end
-== hg
+== hint_hill
+wait 2
 M~ That's the easy ones. Come up the hill when you have a minute.
 wait 3
-glide MorrowUp 0 over 1.1
-wait 1.2
+glide MorrowUp 0 over 1
+wait 1.1
 move Morrow m_hill
-glide MorrowUp 1 over 1.1
+glide MorrowUp 1 over 1
 end
 == all_found
 set Quest 4
@@ -612,10 +629,6 @@ run to_hill_again
 end
 == to_hill_again
 N~ That's everything. Up the hill, then.
-glide MorrowUp 0 over 1.1
-wait 1.2
-move Morrow m_hill
-glide MorrowUp 1 over 1.1
 end
 
 # ================================================================ 4. The first sunset
@@ -623,6 +636,7 @@ end
 == put_prism
 hold
 act operate
+wait 0.6
 sound S_Clank
 set Prism 3
 save
@@ -632,6 +646,7 @@ go machine_check
 == put_weight
 hold
 act operate
+wait 0.6
 sound S_Clank
 set Weight 3
 save
@@ -643,7 +658,12 @@ end
 == machine_whole
 set Quest 5
 save
-M: That's all of it. You do the lever. I've been looking forward to it too long. I'd only rush it.
+M: That's all of it. I want to look at it for a minute before we find out.
+end
+== whole_again
+hold
+face morrow
+M: Let me have this. Nothing's gone wrong yet.
 end
 
 == machine_start

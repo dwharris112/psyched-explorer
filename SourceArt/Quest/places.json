@@ -24,7 +24,14 @@
   "Quest",
   "MachineShake",
   "OddShake",
-  "Invite"
+  "Invite",
+  "StoneA",
+  "StoneB",
+  "StoneC",
+  "CarryStone",
+  "Gather",
+  "Keepsake",
+  "Evening"
  ],
  "looks": {
   "QuestMast": {
@@ -195,11 +202,187 @@
    "ShowAt": "Weight",
    "ShowFrom": 3,
    "ShowTo": 9
+  },
+  "QuestRayA": {
+   "ShowAt": "BeamAt",
+   "ShowFrom": 1,
+   "ShowTo": 9
+  },
+  "QuestRayB": {
+   "ShowAt": "BeamAt",
+   "ShowFrom": 2,
+   "ShowTo": 9
+  },
+  "QuestGlowB": {
+   "ShowAt": "BeamAt",
+   "ShowFrom": 2,
+   "ShowTo": 9
+  },
+  "QuestRayC": {
+   "ShowAt": "BeamAt",
+   "ShowFrom": 3,
+   "ShowTo": 9
+  },
+  "QuestGlowC": {
+   "ShowAt": "BeamAt",
+   "ShowFrom": 3,
+   "ShowTo": 9
+  },
+  "QuestPrismKept": {
+   "ShowAt": "Prism",
+   "ShowFrom": 0,
+   "ShowTo": 1,
+   "Floats": 0.12
+  },
+  "QuestPrismLit": {
+   "ShowAt": "BeamAt",
+   "ShowFrom": 4,
+   "ShowTo": 9
+  },
+  "QuestOdd": {
+   "ShakeAt": "OddShake"
+  },
+  "QuestBread": {
+   "ShowAt": "Bread",
+   "ShowFrom": 0.02,
+   "ShowTo": 0.99
+  },
+  "QuestCounter": {
+   "ShowAt": "Weight",
+   "ShowFrom": 0,
+   "ShowTo": 1,
+   "ShakeAt": "OddShake"
+  },
+  "QuestStoneA": {
+   "ShowAt": "StoneA",
+   "ShowFrom": 0,
+   "ShowTo": 0.4
+  },
+  "QuestStoneAL": {
+   "ShowAt": "StoneA",
+   "ShowFrom": 0.6,
+   "ShowTo": 1.4
+  },
+  "QuestStoneAR": {
+   "ShowAt": "StoneA",
+   "ShowFrom": 1.6,
+   "ShowTo": 2.4
+  },
+  "QuestStoneAHeld": {
+   "ShowAt": "CarryStone",
+   "ShowFrom": 0.6,
+   "ShowTo": 1.4,
+   "Carried": 1
+  },
+  "QuestStoneB": {
+   "ShowAt": "StoneB",
+   "ShowFrom": 0,
+   "ShowTo": 0.4
+  },
+  "QuestStoneBL": {
+   "ShowAt": "StoneB",
+   "ShowFrom": 0.6,
+   "ShowTo": 1.4
+  },
+  "QuestStoneBR": {
+   "ShowAt": "StoneB",
+   "ShowFrom": 1.6,
+   "ShowTo": 2.4
+  },
+  "QuestStoneBHeld": {
+   "ShowAt": "CarryStone",
+   "ShowFrom": 1.6,
+   "ShowTo": 2.4,
+   "Carried": 1
+  },
+  "QuestStoneC": {
+   "ShowAt": "StoneC",
+   "ShowFrom": 0,
+   "ShowTo": 0.4
+  },
+  "QuestStoneCL": {
+   "ShowAt": "StoneC",
+   "ShowFrom": 0.6,
+   "ShowTo": 1.4
+  },
+  "QuestStoneCR": {
+   "ShowAt": "StoneC",
+   "ShowFrom": 1.6,
+   "ShowTo": 2.4
+  },
+  "QuestStoneCHeld": {
+   "ShowAt": "CarryStone",
+   "ShowFrom": 2.6,
+   "ShowTo": 3.4,
+   "Carried": 1
+  },
+  "QuestInvite": {
+   "ShowAt": "Invite",
+   "ShowFrom": 0.9,
+   "ShowTo": 1.1
+  },
+  "QuestFloat1": {
+   "Floats": 0.8,
+   "FogScale": 0.7
+  },
+  "QuestFloat2": {
+   "Floats": 1.05,
+   "FogScale": 0.7
+  },
+  "QuestFloat3": {
+   "Floats": 1.3,
+   "FogScale": 0.7
+  },
+  "QuestFloat4": {
+   "Floats": 0.8,
+   "FogScale": 0.7
+  },
+  "QuestFloat5": {
+   "Floats": 1.05,
+   "FogScale": 0.7
+  },
+  "QuestFloat6": {
+   "Floats": 1.3,
+   "FogScale": 0.7
+  },
+  "QuestFloat7": {
+   "Floats": 0.8,
+   "FogScale": 0.7
+  },
+  "QuestFloat8": {
+   "Floats": 1.05,
+   "FogScale": 0.7
+  },
+  "QuestArch": {
+   "FogScale": 0.9
+  },
+  "QuestStairs": {
+   "FogScale": 0.9
+  },
+  "QuestSunkWheel": {
+   "FogScale": 0.9
+  },
+  "QuestBath": {
+   "FogScale": 0.9
+  },
+  "QuestArch2": {
+   "FogScale": 0.9
+  },
+  "QuestMotes": {
+   "Drifts": 1
+  },
+  "QuestKinNear": {
+   "Crowd": 0,
+   "Many": 10
+  },
+  "QuestKinHill": {
+   "Crowd": 1,
+   "Many": 38
   }
  },
  "models": [
   [
-   "QuestShed_9dd9",
+   "QuestShed_edda",
    "Quest",
    [
     -2681.39990234375,
@@ -208,7 +391,7 @@
    ]
   ],
   [
-   "QuestShedInk_37cc",
+   "QuestShedInk_108b",
    "QuestInk",
    [
     -2681.39990234375,
@@ -217,7 +400,7 @@
    ]
   ],
   [
-   "QuestChair_c8b9",
+   "QuestChair_21e3",
    "Quest",
    [
     -2342.699951171875,
@@ -235,7 +418,7 @@
    ]
   ],
   [
-   "QuestRock_33be",
+   "QuestRock_1e43",
    "Quest",
    [
     -2154.60009765625,
@@ -253,7 +436,7 @@
    ]
   ],
   [
-   "QuestYard_816f",
+   "QuestYard_3eb7",
    "Quest",
    [
     -2244.5,
@@ -262,7 +445,7 @@
    ]
   ],
   [
-   "QuestYardInk_cf28",
+   "QuestYardInk_51c2",
    "QuestInk",
    [
     -2244.5,
@@ -271,7 +454,7 @@
    ]
   ],
   [
-   "QuestHeap_6e9a",
+   "QuestHeap_2b0a",
    "Quest",
    [
     -2299.800048828125,
@@ -280,7 +463,7 @@
    ]
   ],
   [
-   "QuestHeapInk_61ce",
+   "QuestHeapInk_229e",
    "QuestInk",
    [
     -2299.800048828125,
@@ -289,7 +472,7 @@
    ]
   ],
   [
-   "QuestScrap_5dc5",
+   "QuestScrap_6038",
    "Quest",
    [
     -2249.5,
@@ -307,7 +490,7 @@
    ]
   ],
   [
-   "QuestMast_16e1",
+   "QuestMast_60da",
    "Quest",
    [
     -2827.300048828125,
@@ -316,7 +499,7 @@
    ]
   ],
   [
-   "QuestMastInk_d36d",
+   "QuestMastInk_7fd8",
    "QuestInk",
    [
     -2827.300048828125,
@@ -325,7 +508,7 @@
    ]
   ],
   [
-   "QuestWay_848c",
+   "QuestWay_2cc9",
    "Quest",
    [
     444.0,
@@ -343,7 +526,7 @@
    ]
   ],
   [
-   "QuestMachineBase_019f",
+   "QuestMachineBase_4338",
    "Quest",
    [
     -3078.699951171875,
@@ -352,7 +535,7 @@
    ]
   ],
   [
-   "QuestMachineBaseInk_7d5d",
+   "QuestMachineBaseInk_ad84",
    "QuestInk",
    [
     -3078.699951171875,
@@ -361,7 +544,7 @@
    ]
   ],
   [
-   "QuestMachineTower_f85a",
+   "QuestMachineTower_6d77",
    "Quest",
    [
     -3089.89990234375,
@@ -370,7 +553,7 @@
    ]
   ],
   [
-   "QuestMachineTowerInk_d621",
+   "QuestMachineTowerInk_e405",
    "QuestInk",
    [
     -3089.89990234375,
@@ -379,7 +562,7 @@
    ]
   ],
   [
-   "QuestMachineWheel_57f0",
+   "QuestMachineWheel_4fbe",
    "Quest",
    [
     -3152.300048828125,
@@ -388,7 +571,7 @@
    ]
   ],
   [
-   "QuestMachineWheelInk_be06",
+   "QuestMachineWheelInk_d3e5",
    "QuestInk",
    [
     -3152.300048828125,
@@ -397,7 +580,7 @@
    ]
   ],
   [
-   "QuestMachineGears_956f",
+   "QuestMachineGears_7468",
    "Quest",
    [
     -3112.300048828125,
@@ -406,7 +589,7 @@
    ]
   ],
   [
-   "QuestMachineGearsInk_9c14",
+   "QuestMachineGearsInk_e35a",
    "QuestInk",
    [
     -3112.300048828125,
@@ -415,7 +598,7 @@
    ]
   ],
   [
-   "QuestMachineMirrors_3b0b",
+   "QuestMachineMirrors_257a",
    "Quest",
    [
     -3022.199951171875,
@@ -424,7 +607,7 @@
    ]
   ],
   [
-   "QuestMachineMirrorsInk_b576",
+   "QuestMachineMirrorsInk_dae2",
    "QuestInk",
    [
     -3022.199951171875,
@@ -433,7 +616,7 @@
    ]
   ],
   [
-   "QuestMachineScope_8d2a",
+   "QuestMachineScope_e931",
    "Quest",
    [
     -3058.0,
@@ -451,7 +634,7 @@
    ]
   ],
   [
-   "QuestMachineLoose_0fab",
+   "QuestMachineLoose_ae38",
    "Quest",
    [
     -3092.0,
@@ -460,7 +643,7 @@
    ]
   ],
   [
-   "QuestMachineLooseInk_e0bf",
+   "QuestMachineLooseInk_ccf3",
    "QuestInk",
    [
     -3092.0,
@@ -469,7 +652,7 @@
    ]
   ],
   [
-   "QuestMachinePrism_f24c",
+   "QuestMachinePrism_484e",
    "Quest",
    [
     -3019.199951171875,
@@ -478,7 +661,7 @@
    ]
   ],
   [
-   "QuestMachinePrismInk_77da",
+   "QuestMachinePrismInk_c02b",
    "QuestInk",
    [
     -3019.199951171875,
@@ -505,7 +688,7 @@
    ]
   ],
   [
-   "QuestHill_677f",
+   "QuestHill_7157",
    "Quest",
    [
     -2952.39990234375,
@@ -520,6 +703,798 @@
     -2952.39990234375,
     6074.10009765625,
     429.6000061035156
+   ]
+  ],
+  [
+   "QuestMirrors_3566",
+   "Quest",
+   [
+    -4485.60009765625,
+    3219.699951171875,
+    1.0
+   ]
+  ],
+  [
+   "QuestMirrorsInk_7750",
+   "QuestInk",
+   [
+    -4485.60009765625,
+    3219.699951171875,
+    1.0
+   ]
+  ],
+  [
+   "QuestRayA_1f23",
+   "QuestLight",
+   [
+    -4288.89990234375,
+    3782.89990234375,
+    46.70000076293945
+   ]
+  ],
+  [
+   "QuestRayB_2fca",
+   "QuestLight",
+   [
+    -5052.39990234375,
+    3287.699951171875,
+    48.29999923706055
+   ]
+  ],
+  [
+   "QuestGlowB_96db",
+   "QuestLight",
+   [
+    -4585.7998046875,
+    3144.300048828125,
+    47.400001525878906
+   ]
+  ],
+  [
+   "QuestRayC_8431",
+   "QuestLight",
+   [
+    -4048.39990234375,
+    3008.699951171875,
+    68.0999984741211
+   ]
+  ],
+  [
+   "QuestGlowC_b853",
+   "QuestLight",
+   [
+    -4413.39990234375,
+    3240.10009765625,
+    69.4000015258789
+   ]
+  ],
+  [
+   "QuestRaySun_463a",
+   "QuestLight",
+   [
+    -3289.800048828125,
+    4288.0,
+    551.5999755859375
+   ]
+  ],
+  [
+   "QuestBigCrystal_c322",
+   "Quest",
+   [
+    -4478.2998046875,
+    3568.60009765625,
+    50.29999923706055
+   ]
+  ],
+  [
+   "QuestBigCrystalInk_cc50",
+   "QuestInk",
+   [
+    -4478.2998046875,
+    3568.60009765625,
+    50.29999923706055
+   ]
+  ],
+  [
+   "QuestPrismKept_c3b5",
+   "Quest",
+   [
+    -4474.2998046875,
+    3579.0,
+    49.20000076293945
+   ]
+  ],
+  [
+   "QuestPrismKeptInk_e5cf",
+   "QuestInk",
+   [
+    -4474.2998046875,
+    3579.0,
+    49.20000076293945
+   ]
+  ],
+  [
+   "QuestPrismLit_7326",
+   "QuestLight",
+   [
+    -4472.2998046875,
+    3579.199951171875,
+    64.4000015258789
+   ]
+  ],
+  [
+   "QuestCrystals_cbe3",
+   "Quest",
+   [
+    -4533.10009765625,
+    3283.699951171875,
+    35.5
+   ]
+  ],
+  [
+   "QuestCrystalsInk_d530",
+   "QuestInk",
+   [
+    -4533.10009765625,
+    3283.699951171875,
+    35.5
+   ]
+  ],
+  [
+   "QuestOdd_048c",
+   "Quest",
+   [
+    -708.7000122070312,
+    7345.60009765625,
+    212.5
+   ]
+  ],
+  [
+   "QuestOddInk_d457",
+   "QuestInk",
+   [
+    -708.7000122070312,
+    7345.60009765625,
+    212.5
+   ]
+  ],
+  [
+   "QuestBread_e277",
+   "Quest",
+   [
+    -781.4000244140625,
+    7248.2998046875,
+    11.600000381469727
+   ]
+  ],
+  [
+   "QuestBreadInk_7d4c",
+   "QuestInk",
+   [
+    -781.4000244140625,
+    7248.2998046875,
+    11.600000381469727
+   ]
+  ],
+  [
+   "QuestCounter_b6b5",
+   "Quest",
+   [
+    -725.5,
+    7350.0,
+    314.29998779296875
+   ]
+  ],
+  [
+   "QuestCounterInk_55b9",
+   "QuestInk",
+   [
+    -725.5,
+    7350.0,
+    314.29998779296875
+   ]
+  ],
+  [
+   "QuestStoneA_83ca",
+   "Quest",
+   [
+    -1041.5,
+    7387.2001953125,
+    65.5
+   ]
+  ],
+  [
+   "QuestStoneAInk_43db",
+   "QuestInk",
+   [
+    -1041.199951171875,
+    7387.2001953125,
+    65.5
+   ]
+  ],
+  [
+   "QuestStoneAL_275b",
+   "Quest",
+   [
+    -858.5999755859375,
+    7486.0,
+    54.400001525878906
+   ]
+  ],
+  [
+   "QuestStoneALInk_09af",
+   "QuestInk",
+   [
+    -858.5999755859375,
+    7486.0,
+    54.400001525878906
+   ]
+  ],
+  [
+   "QuestStoneAR_0ac5",
+   "Quest",
+   [
+    -688.0,
+    7190.7001953125,
+    53.900001525878906
+   ]
+  ],
+  [
+   "QuestStoneARInk_a677",
+   "QuestInk",
+   [
+    -688.0,
+    7190.7001953125,
+    53.900001525878906
+   ]
+  ],
+  [
+   "QuestStoneAHeld_13e8",
+   "Quest",
+   [
+    0.20000000298023224,
+    -1.2999999523162842,
+    13.0
+   ]
+  ],
+  [
+   "QuestStoneAHeldInk_bead",
+   "QuestInk",
+   [
+    0.0,
+    -1.2999999523162842,
+    13.0
+   ]
+  ],
+  [
+   "QuestStoneB_cac9",
+   "Quest",
+   [
+    -940.7000122070312,
+    7122.7001953125,
+    -23.899999618530273
+   ]
+  ],
+  [
+   "QuestStoneBInk_93ae",
+   "QuestInk",
+   [
+    -940.7000122070312,
+    7123.0,
+    -23.899999618530273
+   ]
+  ],
+  [
+   "QuestStoneBL_29df",
+   "Quest",
+   [
+    -873.2000122070312,
+    7454.2001953125,
+    58.20000076293945
+   ]
+  ],
+  [
+   "QuestStoneBLInk_2e7e",
+   "QuestInk",
+   [
+    -872.5999755859375,
+    7454.2001953125,
+    58.20000076293945
+   ]
+  ],
+  [
+   "QuestStoneBR_878a",
+   "Quest",
+   [
+    -702.2999877929688,
+    7158.7001953125,
+    56.79999923706055
+   ]
+  ],
+  [
+   "QuestStoneBRInk_e0e8",
+   "QuestInk",
+   [
+    -702.2000122070312,
+    7158.7001953125,
+    56.79999923706055
+   ]
+  ],
+  [
+   "QuestStoneBHeld_4996",
+   "Quest",
+   [
+    0.699999988079071,
+    0.20000000298023224,
+    15.0
+   ]
+  ],
+  [
+   "QuestStoneBHeldInk_4dcc",
+   "QuestInk",
+   [
+    0.10000000149011612,
+    0.20000000298023224,
+    15.0
+   ]
+  ],
+  [
+   "QuestStoneC_452e",
+   "Quest",
+   [
+    -799.0,
+    7018.39990234375,
+    16.899999618530273
+   ]
+  ],
+  [
+   "QuestStoneCInk_90cf",
+   "QuestInk",
+   [
+    -799.0,
+    7019.60009765625,
+    16.899999618530273
+   ]
+  ],
+  [
+   "QuestStoneCL_f78d",
+   "Quest",
+   [
+    -852.5999755859375,
+    7454.5,
+    61.099998474121094
+   ]
+  ],
+  [
+   "QuestStoneCLInk_445e",
+   "QuestInk",
+   [
+    -852.2000122070312,
+    7454.5,
+    61.099998474121094
+   ]
+  ],
+  [
+   "QuestStoneCR_f90e",
+   "Quest",
+   [
+    -682.9000244140625,
+    7160.2998046875,
+    62.400001525878906
+   ]
+  ],
+  [
+   "QuestStoneCRInk_5985",
+   "QuestInk",
+   [
+    -681.7000122070312,
+    7160.2998046875,
+    62.400001525878906
+   ]
+  ],
+  [
+   "QuestStoneCHeld_c1b0",
+   "Quest",
+   [
+    -0.20000000298023224,
+    1.2999999523162842,
+    20.600000381469727
+   ]
+  ],
+  [
+   "QuestStoneCHeldInk_30e2",
+   "QuestInk",
+   [
+    -0.4000000059604645,
+    1.2999999523162842,
+    20.600000381469727
+   ]
+  ],
+  [
+   "QuestOddYard_30b5",
+   "Quest",
+   [
+    -725.0999755859375,
+    7301.7998046875,
+    25.899999618530273
+   ]
+  ],
+  [
+   "QuestOddYardInk_1399",
+   "QuestInk",
+   [
+    -725.0999755859375,
+    7301.7998046875,
+    25.899999618530273
+   ]
+  ],
+  [
+   "QuestBench_2749",
+   "Quest",
+   [
+    -2328.0,
+    2329.800048828125,
+    47.0
+   ]
+  ],
+  [
+   "QuestBenchInk_a742",
+   "QuestInk",
+   [
+    -2328.0,
+    2329.800048828125,
+    47.0
+   ]
+  ],
+  [
+   "QuestInvite_db8c",
+   "Quest",
+   [
+    -2326.0,
+    2329.10009765625,
+    75.5999984741211
+   ]
+  ],
+  [
+   "QuestInviteInk_7d70",
+   "QuestInk",
+   [
+    -2326.0,
+    2329.10009765625,
+    75.5999984741211
+   ]
+  ],
+  [
+   "QuestFloat1_40c9",
+   "Quest",
+   [
+    -3700.60009765625,
+    2041.800048828125,
+    686.9000244140625
+   ]
+  ],
+  [
+   "QuestFloat1Ink_ce80",
+   "QuestInk",
+   [
+    -3700.60009765625,
+    2041.800048828125,
+    686.9000244140625
+   ]
+  ],
+  [
+   "QuestFloat2_451f",
+   "Quest",
+   [
+    -901.0999755859375,
+    5299.10009765625,
+    1353.0
+   ]
+  ],
+  [
+   "QuestFloat2Ink_101c",
+   "QuestInk",
+   [
+    -901.0999755859375,
+    5299.10009765625,
+    1353.0
+   ]
+  ],
+  [
+   "QuestFloat3_82f6",
+   "Quest",
+   [
+    -5181.5,
+    4896.5,
+    1082.0999755859375
+   ]
+  ],
+  [
+   "QuestFloat3Ink_c73f",
+   "QuestInk",
+   [
+    -5181.5,
+    4896.5,
+    1082.0999755859375
+   ]
+  ],
+  [
+   "QuestFloat4_ca05",
+   "Quest",
+   [
+    -1487.5,
+    8303.7001953125,
+    1716.9000244140625
+   ]
+  ],
+  [
+   "QuestFloat4Ink_c66f",
+   "QuestInk",
+   [
+    -1487.5,
+    8303.7001953125,
+    1716.9000244140625
+   ]
+  ],
+  [
+   "QuestFloat5_9236",
+   "Quest",
+   [
+    918.0999755859375,
+    2994.800048828125,
+    1148.9000244140625
+   ]
+  ],
+  [
+   "QuestFloat5Ink_cfd5",
+   "QuestInk",
+   [
+    918.0999755859375,
+    2994.800048828125,
+    1148.9000244140625
+   ]
+  ],
+  [
+   "QuestFloat6_9587",
+   "Quest",
+   [
+    -3300.89990234375,
+    7596.60009765625,
+    1017.7999877929688
+   ]
+  ],
+  [
+   "QuestFloat6Ink_c73f",
+   "QuestInk",
+   [
+    -3300.89990234375,
+    7596.60009765625,
+    1017.7999877929688
+   ]
+  ],
+  [
+   "QuestFloat7_8a3a",
+   "Quest",
+   [
+    -6123.7998046875,
+    2577.5,
+    1543.800048828125
+   ]
+  ],
+  [
+   "QuestFloat7Ink_9b37",
+   "QuestInk",
+   [
+    -6123.7998046875,
+    2577.5,
+    1543.800048828125
+   ]
+  ],
+  [
+   "QuestFloat8_c55d",
+   "Quest",
+   [
+    -1705.4000244140625,
+    2299.199951171875,
+    931.5
+   ]
+  ],
+  [
+   "QuestFloat8Ink_fe16",
+   "QuestInk",
+   [
+    -1705.4000244140625,
+    2299.199951171875,
+    931.5
+   ]
+  ],
+  [
+   "QuestArch_8e2b",
+   "Quest",
+   [
+    -3824.699951171875,
+    5025.2001953125,
+    97.30000305175781
+   ]
+  ],
+  [
+   "QuestArchInk_f018",
+   "QuestInk",
+   [
+    -3824.699951171875,
+    5025.2001953125,
+    97.30000305175781
+   ]
+  ],
+  [
+   "QuestStairs_7e6f",
+   "Quest",
+   [
+    -500.29998779296875,
+    2501.39990234375,
+    141.89999389648438
+   ]
+  ],
+  [
+   "QuestStairsInk_eb7e",
+   "QuestInk",
+   [
+    -500.29998779296875,
+    2501.39990234375,
+    141.89999389648438
+   ]
+  ],
+  [
+   "QuestSunkWheel_2bac",
+   "Quest",
+   [
+    -5450.0,
+    4250.0,
+    -104.5999984741211
+   ]
+  ],
+  [
+   "QuestSunkWheelInk_4854",
+   "QuestInk",
+   [
+    -5450.0,
+    4250.0,
+    -104.5999984741211
+   ]
+  ],
+  [
+   "QuestBath_3ddc",
+   "Quest",
+   [
+    649.7999877929688,
+    5349.7001953125,
+    230.1999969482422
+   ]
+  ],
+  [
+   "QuestBathInk_cb62",
+   "QuestInk",
+   [
+    649.7999877929688,
+    5349.7001953125,
+    230.1999969482422
+   ]
+  ],
+  [
+   "QuestArch2_2f94",
+   "Quest",
+   [
+    -1476.5999755859375,
+    5317.7001953125,
+    151.8000030517578
+   ]
+  ],
+  [
+   "QuestArch2Ink_5872",
+   "QuestInk",
+   [
+    -1476.5999755859375,
+    5317.7001953125,
+    151.8000030517578
+   ]
+  ],
+  [
+   "QuestLeft_3322",
+   "Quest",
+   [
+    -1296.800048828125,
+    4905.10009765625,
+    333.79998779296875
+   ]
+  ],
+  [
+   "QuestLeftInk_14c1",
+   "QuestInk",
+   [
+    -1296.800048828125,
+    4905.10009765625,
+    333.79998779296875
+   ]
+  ],
+  [
+   "QuestPlants4_3440",
+   "Quest",
+   [
+    620.7000122070312,
+    6397.0,
+    133.60000610351562
+   ]
+  ],
+  [
+   "QuestPlants4Ink_e630",
+   "QuestInk",
+   [
+    620.7000122070312,
+    6397.0,
+    133.89999389648438
+   ]
+  ],
+  [
+   "QuestPlants2_3396",
+   "Quest",
+   [
+    581.9000244140625,
+    3090.39990234375,
+    41.79999923706055
+   ]
+  ],
+  [
+   "QuestPlants2Ink_19f5",
+   "QuestInk",
+   [
+    581.9000244140625,
+    3090.39990234375,
+    41.900001525878906
+   ]
+  ],
+  [
+   "QuestPlants1_5c70",
+   "Quest",
+   [
+    -4037.5,
+    2943.800048828125,
+    98.0999984741211
+   ]
+  ],
+  [
+   "QuestPlants1Ink_0ed8",
+   "QuestInk",
+   [
+    -4037.5,
+    2943.800048828125,
+    98.0999984741211
+   ]
+  ],
+  [
+   "QuestPlants3_3464",
+   "Quest",
+   [
+    -3952.60009765625,
+    6167.2001953125,
+    276.0
+   ]
+  ],
+  [
+   "QuestPlants3Ink_3c39",
+   "QuestInk",
+   [
+    -3952.60009765625,
+    6167.2001953125,
+    275.0
+   ]
+  ],
+  [
+   "QuestMotes_d675",
+   "Quest",
+   [
+    -910.2000122070312,
+    4933.7998046875,
+    382.79998779296875
    ]
   ],
   [
@@ -541,21 +1516,57 @@
    ]
   ],
   [
-   "Friend_56fc",
+   "Friend_332d",
    "QuestMan",
    [
-    -5.699999809265137,
-    0.0,
+    -6.5,
+    0.6000000238418579,
     12.899999618530273
    ]
   ],
   [
-   "FriendInk_cf37",
+   "FriendInk_056b",
    "QuestManInk",
    [
-    -5.699999809265137,
-    0.0,
+    -6.5,
+    0.6000000238418579,
     12.899999618530273
+   ]
+  ],
+  [
+   "QuestKinNear_0f25",
+   "QuestKin",
+   [
+    -2333.199951171875,
+    3986.10009765625,
+    128.39999389648438
+   ]
+  ],
+  [
+   "QuestKinNearInk_90cc",
+   "QuestKinInk",
+   [
+    -2333.199951171875,
+    3986.10009765625,
+    128.39999389648438
+   ]
+  ],
+  [
+   "QuestKinHill_4888",
+   "QuestKin",
+   [
+    -2871.89990234375,
+    6051.2998046875,
+    127.5999984741211
+   ]
+  ],
+  [
+   "QuestKinHillInk_d1b9",
+   "QuestKinInk",
+   [
+    -2871.89990234375,
+    6051.2998046875,
+    127.5999984741211
    ]
   ]
  ],
@@ -580,7 +1591,15 @@
   420.0,
   1450.0
  ],
- "views": {},
+ "views": {
+  "Crystal": [
+   -4575.1,
+   3150.1,
+   115.2,
+   -10.4,
+   77.0
+  ]
+ },
  "ambient": [
   [
    "S_Workshop",

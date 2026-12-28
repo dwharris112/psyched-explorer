@@ -518,7 +518,7 @@ def watcher_offset(g, hull):
     return g.custom("Watcher moves", shader("WatcherOffset.hlsl", rig=True), {
         "Pos": g.simple(unreal.MaterialExpressionPreSkinnedPosition), "Normal": g.simple(unreal.MaterialExpressionPreSkinnedNormal),
         "UV1": g.uv(1), "UV2": g.uv(2), "UV3": g.uv(3), "HullWidth": g.scalar("HullWidth", hull),
-        **g.values("Clock", "Morph", "Undulate", "Watchers", "Origin", "PlayerPos", "CameraPos")})
+        **g.values("Clock", "Morph", "Undulate", "Watchers", "Origin", "PlayerPos", "CameraPos", "ShyAt")})
 
 
 def make_figure_materials(mpc, look):

@@ -1,5 +1,5 @@
 // The creatures. They rise out of the ground, turn to follow the player, tilt their heads, blink, and
-// sink away when the player comes close. UV1, UV2.x: where they live. UV2.y: part + 4 * kind.
+// sink away when the player comes close: ShyAt says how close, and it depends on how she comes. UV1, UV2.x: where they live. UV2.y: part + 4 * kind.
 // UV3: how far the ground moves there. The same moves are in Tools/forest/PsyPuppet.cpp (poseWatcher).
 float3 X = float3(1.0, 0.0, 0.0);
 float3 Y = float3(0.0, 1.0, 0.0);
@@ -39,7 +39,7 @@ p += n * (HullWidth * clamp(length(CameraPos.xy - home.xy) * 0.0014, 0.55, 5.0))
 
 float m = psy_localMorph(Morph, length(home.xy - Origin.xy));
 float lift = UV3.x * (4.0 * m * (1.0 - m)) + (UV3.y + psy_hill(home.xy)) * (m * (2.0 * m - 1.0)) + Undulate * 38.0 * psy_swell(home.xy, Clock);
-float shown = saturate(Watchers) * smoothstep(950.0, 1500.0, away);
+float shown = saturate(Watchers) * smoothstep(ShyAt, ShyAt * 1.58, away);
 p.z += lift - 330.0 * (1.0 - shown) * (1.0 - shown);
 // In the ordinary forest there is nothing at all.
 p = shown < 0.01 ? float3(0.0, 0.0, -900.0) : p;

@@ -18,9 +18,9 @@ sys.path.insert(0, os.path.join(ROOT, "Tools", "quest"))
 import where  # noqa: E402
 
 UNI = """
-uniform float Morph, Undulate, Clock, FogDist, HullWidth, InkAmount, ShowAt, ShowFrom, ShowTo, ShakeAt, Floats, Everywhere, FogScale, Who, Falls, FallLate;
+uniform float Morph, Undulate, Clock, FogDist, HullWidth, InkAmount, ShowAt, ShowFrom, ShowTo, ShakeAt, Floats, Everywhere, FogScale, Who, Falls, FallLate, Drifts, Carried, Facing, Lift, Idle, Crowd, Many, Company, ShyAt, Gather, Evening, Watchers;
 uniform vec3 CameraPos, SunDir, SunTint, ShadeTint, FogColor, InkColor, PlayerPos, Middle, FallAt, FallTurn, FallMove;
-uniform vec4 Origin, Drive0, Drive1, Drive2, Drive3, Drive4, Drive5, MorrowA, MorrowB, MorrowC, MorrowAt, FriendA, FriendB, FriendC, FriendAt;
+uniform vec4 Origin, Drive0, Drive1, Drive2, Drive3, Drive4, Drive5, Drive6, Drive7, MorrowA, MorrowB, MorrowC, MorrowAt, FriendA, FriendB, FriendC, FriendAt;
 uniform sampler2D HatchTex;
 uniform mat4 VP;
 """
@@ -48,6 +48,7 @@ class QuestPreview(HomePreview):
         self.drive, self.morrow, self.friend = dict(STATE), {k: list(v) for k, v in MAN.items()}, {k: list(v) for k, v in MAN.items()}
         self.morrow_at, self.friend_at = list(where.MARKS["m_rock"][:4]), list(where.MARKS["friend"][:4])
         self.friend["B"][3] = 0.0
+        self.company = 1.0
         self.info_quest = json.load(open(os.path.join(QUEST, "places.json")))
         common = src("PsycheCommon.hlsl") + src("PsycheRigTable.hlsl") + src("PsycheRig.hlsl") + src("QuestRig.hlsl")
         inn = "in vec3 in_pos, in_n; in vec2 in_uv0, in_uv1, in_uv2, in_uv3, in_uv4, in_uv5;\nout vec3 CamRel, VColor; out vec2 UV0; out float VAlpha;\n"
@@ -57,9 +58,11 @@ class QuestPreview(HomePreview):
         man = GLSL_HEAD + UNI + common + inn + "vec3 offset(vec3 Pos, vec3 Normal, vec2 UV1) {\n" \
             + src("QuestManOffset.hlsl") + "}\nvoid main(){" + out \
             + " vec3 w=in_pos+offset(in_pos, in_n, in_uv1); CamRel=w-CameraPos; gl_Position=VP*vec4(w,1.0);}"
+        kin = GLSL_HEAD + UNI + common + inn + "vec3 offset(vec3 Pos, vec3 Normal, vec2 UV1, vec2 UV2, vec2 UV3) {\n" + src("QuestKinOffset.hlsl") + "}\nvoid main(){" + out \
+            + " vec3 w=in_pos+offset(in_pos, in_n, in_uv1, in_uv2, in_uv3); CamRel=w-CameraPos; gl_Position=VP*vec4(w,1.0);}"
         head = GLSL_HEAD + UNI + common + "in vec3 CamRel, VColor; in vec2 UV0; in float VAlpha; out vec4 frag;\nvec3 shade(){\n"
         paint, ink = head + src("QuestColor.hlsl") + "}\n" + OUT, head + src("QuestInkColor.hlsl") + "}\n" + OUT
-        self.qp = {"Quest": self.ctx.program(things, paint), "QuestInk": self.ctx.program(things, ink), "QuestMan": self.ctx.program(man, paint), "QuestManInk": self.ctx.program(man, ink)}
+        self.qp = {"Quest": self.ctx.program(things, paint), "QuestLight": self.ctx.program(things, head + src("QuestLightColor.hlsl") + "}\n" + OUT), "QuestInk": self.ctx.program(things, ink), "QuestKin": self.ctx.program(kin, paint), "QuestKinInk": self.ctx.program(kin, ink), "QuestMan": self.ctx.program(man, paint), "QuestManInk": self.ctx.program(man, ink)}
         kinds = {n: kind for n, kind, _ in self.info_quest["models"]}
         self.quest = [(m, self.plain_vao(m, self.qp[kinds[m.name]])) for f in ("Things.mesh", "People.mesh") for m in psyche_files.read(os.path.join(QUEST, f))]
         import psyche_quest
@@ -78,26 +81,35 @@ class QuestPreview(HomePreview):
 
     def more(self, values, view, eye):
         self.tex["T_InkWood"].use(0)
-        v = [self.drive[n] for n in where.DRIVES]
-        drives = {"Drive%d" % i: v[i * 4:i * 4 + 4] for i in range(6)}
+        v = [self.drive[n] for n in where.DRIVES] + [0.0]
+        drives = {"Drive%d" % i: v[i * 4:i * 4 + 4] for i in range(8)}
         for p in self.qp.values():
             self.setu(p, **values)
             self.setu(p, HatchTex=0, InkAmount=0.8, InkColor=lin(self.art["ink"]["b"]), **drives, **{"Morrow" + n: x for n, x in self.morrow.items()}, **{"Friend" + n: x for n, x in self.friend.items()},
                       MorrowAt=self.morrow_at, FriendAt=self.friend_at)
             p["VP"].write(view)
-        for m, vao in self.quest:
+        rays = [(m, v) for m, v in self.quest if v.program is self.qp["QuestLight"]]
+        for m, vao in [q for q in self.quest if q not in rays] + rays:
+            if (m, vao) in rays[:1]:
+                self.ctx.enable(moderngl.BLEND)
+                self.ctx.blend_func = moderngl.ONE, moderngl.ONE
+                self.fbo.depth_mask = False
             p, name = vao.program, m.name.split("_")[0]
             ink = name.endswith("Ink")
             (self.ctx.enable if ink else self.ctx.disable)(4)
             name = name[:-3] if ink else name
-            look = {"ShowAt": -1, "ShowFrom": 0, "ShowTo": 0, "ShakeAt": -1, "Floats": 0, "Everywhere": 0, "FogScale": 1, "Falls": 0, "FallLate": 0, "FallAt": (0, 0, 0), "FallTurn": (0, 0, 0), "FallMove": (0, 0, 0), "HullWidth": 1.0 if ink else 0.0, "Middle": self.middles[m.name], **self.info_quest["looks"].get(name, {})}
+            look = {"ShowAt": -1, "ShowFrom": 0, "ShowTo": 0, "ShakeAt": -1, "Floats": 0, "Everywhere": 0, "FogScale": 1, "Falls": 0, "FallLate": 0, "Drifts": 0, "Carried": 0, "FallAt": (0, 0, 0), "FallTurn": (0, 0, 0), "FallMove": (0, 0, 0), "HullWidth": 1.0 if ink else 0.0, "Middle": self.middles[m.name], **self.info_quest["looks"].get(name, {})}
             for key in ("ShowAt", "ShakeAt"):
                 if isinstance(look[key], str):
                     look[key] = where.DRIVES.index(look[key])
             if name in ("Morrow", "Friend"):
                 look.update(Who=float(name == "Friend"), InkAmount=0.9)
+            if name.startswith("QuestKin"):
+                look.update(HullWidth=0.35 if ink else 0.0, Gather=self.drive["Gather"], Evening=self.evening, Company=self.company, ShyAt=self.shy, InkAmount=0.9)
             self.setu(p, **look)
             vao.render()
+        self.fbo.depth_mask = True
+        self.ctx.disable(moderngl.BLEND)
         self.ctx.disable(4)
         super().more(values, view, eye)
         self.tex["T_QuestWords"].use(0)
