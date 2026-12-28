@@ -30,6 +30,7 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 
 | | Keyboard and mouse | Gamepad |
 |---|---|---|
+| Start menu: choose, begin | W and S, arrow keys, wheel or mouse, then Enter, E or a click | D-pad or left stick, then A |
 | Move, look | WASD, mouse | Left stick, right stick |
 | Run | Hold Left Shift | Right trigger, or click left stick |
 | Stroll, and back to the normal pace | Left Ctrl | Push the stick less |
@@ -50,7 +51,9 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 | Talk: go on, choose an answer | E or a click, the mouse wheel or 1 to 7 | A, D-pad |
 | Wake up at home again | R | Menu |
 
-The game starts black, with birds. She wakes up in bed, sits, stretches and stands, and then she is yours. The journal lies on the desk under the window. Outside, a trail leads from the porch around the big log to a post at the fork, over the plank bridge and to a fallen tree, about half a minute without a stop, or a minute at a stroll. What grows there can be written down, eaten or left alone. After a bite the transformation takes 20 seconds and you can keep walking the whole time.
+Every Play starts with a small menu in front of the cabin. **New game** is chosen from the beginning, so Enter is enough: it forgets everything that was saved and starts the story from the first morning. **Continue** is below it when something has been saved. **R** goes home without asking.
+
+A new game starts black, with birds. She wakes up in bed, sits, stretches and stands, and then she is yours. The journal lies on the desk under the window. Outside, a trail leads from the porch around the big log to a post at the fork, over the plank bridge and to a fallen tree, about half a minute without a stop, or a minute at a stroll. What grows there can be written down, eaten or left alone. After a bite the transformation takes 20 seconds and you can keep walking the whole time.
 
 **The Eternal Afternoon.** Where the transformation ends, the shadows stop and somebody has been waiting for a rock to move. Painted arrows lead west from the fallen tree to Morrow and his workshop, and what he is building stands on the hill south of it. The talks carry you through the story: three times there is a choice between two short answers, and either one leads on. He needs three things for his machine. He sends you for one at a time, and says where it is. Whoever wants to know again looks at the map (**M**), where a slip says what to do next and a red ring where. There is a signpost on the hill, and after a while without getting on it comes back to her by itself.
 
@@ -132,6 +135,7 @@ g++ -std=c++17 -O2 Tools/tests/test_core.cpp Tools/forest/Psy*.cpp -o test_core 
 python Tools/tests/test_rig.py
 python Tools/tests/test_setup.py
 python Tools/tests/test_blueprint.py
+python Tools/tests/test_menu.py
 python Tools/tests/test_quest.py
 python Tools/tests/test_quest_favours.py
 python Tools/tests/test_quest_sunset.py

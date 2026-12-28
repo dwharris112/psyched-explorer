@@ -9,6 +9,7 @@
 """
 PLAY, WAKING, READING, EXAMINING, SITTING, LOOKING = 0.0, 1.0, 2.0, 3.0, 4.0, 5.0
 GUEST = 6.0         # the controls belong to another part of the game: a conversation, a lever, a scene
+MENU = 7.0          # the start menu. Nothing else has begun
 
 GESTURES = ("look_around", "shift", "shade_eyes", "dust_off", "pick_up", "operate", "read", "hand_over", "take_back", "talk", "startle", "examine_thing", "wave", "hat", "point", "shrug", "think", "touch")
 

@@ -14,6 +14,7 @@ import traceback
 import unreal
 
 import psyche_logic
+import psyche_moves
 import psyche_parts
 
 GS, MATH = unreal.GameplayStatics, unreal.MathLibrary
@@ -411,13 +412,11 @@ class Watch:
     def keep_for_it(self, runner):
         """BP_Home plays but could not get the nodes for saving. Then its progress is kept from here."""
         saved = read_progress(self.assets["progress_file"])
-        for name in psyche_parts.progress():
-            if name in saved:
-                runner.set(name, saved[name])
-        if saved.get("OpeningPlayed"):
-            runner.set("ModeTime", 14.6)     # she gets up at once
-        if saved.get("JournalOwned"):
-            runner.set("Taken", 1.0)
+        # The start menu is still there. If New game was quicker than this, what was saved is not wanted any more.
+        if abs(runner.get("Mode") - psyche_moves.MENU) < 0.5 and runner.get("MenuGo") < 0.5:
+            for name in psyche_parts.progress():
+                if name in saved:
+                    runner.set(name, saved[name])
         self.kept = {n: runner.get(n) for n in psyche_parts.progress()}
         self.tell("Play: the editor script keeps the progress, in Saved/PsycheProgress.json")
 

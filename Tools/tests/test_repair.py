@@ -75,8 +75,8 @@ w = fresh()
 start(w)
 s = w.setup
 finished = [dict(a) for a in w.level.saved[0]]
-home = ("/SM_Home", "/SM_Trail", "/SM_FieldJournal", "/SM_Slips", "/SM_CollisionHome", "/SM_CollisionDoor", "/SM_CollisionTrail", "/SM_CollisionGroundHome", "/MI_Home", "/MI_Trail", "MPC_Home", "/M_PsycheHome",
-        "/M_PsycheJournal", "/M_PsycheSlips", "/M_PsycheExplorer", "/T_Home", "/T_Journal", "/T_Map_", "/T_PageMorrow", "/T_Words", "/T_InkWood", "/Blueprints/", "/Mushrooms/", "S_Step", "Indoors", "Hearth", "S_Fire", "S_Clock", "Creak", "Door", "Book", "Page", "Pencil")
+home = ("/SM_Home", "/SM_Trail", "/SM_FieldJournal", "/SM_Slips", "/SM_Menu", "/SM_CollisionHome", "/SM_CollisionDoor", "/SM_CollisionTrail", "/SM_CollisionGroundHome", "/MI_Home", "/MI_Trail", "MPC_Home", "/M_PsycheHome",
+        "/M_PsycheJournal", "/M_PsycheSlips", "/M_PsycheMenu", "/T_Menu", "/M_PsycheExplorer", "/T_Home", "/T_Journal", "/T_Map_", "/T_PageMorrow", "/T_Words", "/T_InkWood", "/Blueprints/", "/Mushrooms/", "S_Step", "Indoors", "Hearth", "S_Fire", "S_Clock", "Creak", "Door", "Book", "Page", "Pencil")
 again = {"SM_" + n + "b" for n in s.HOME["replaces"]}
 for path in [p for p in w.store if any(h in p for h in home) or p.rsplit("/", 1)[1] in again]:
     del w.store[path]
@@ -93,7 +93,7 @@ for name in ("BP_Witch", "BP_WitchSimple", "BP_ForestHUD", s.RULES):
 rules = w.store[s.BLUEPRINTS + "/" + s.RULES].made_class
 rules.defaults.set_editor_property("default_pawn_class", w.store[s.BLUEPRINTS + "/BP_Witch"].made_class)
 rules.defaults.set_editor_property("hud_class", w.store[s.BLUEPRINTS + "/BP_ForestHUD"].made_class)
-mine = lambda a: a["label"].startswith(("Home", "Part", "Trail", "Journal", "Slips", "Use", "View", "MushroomFirst", "CollisionHome", "CollisionDoor", "CollisionTrail", "CollisionGroundHome")) or a["label"] in ("Fire", "Clock", "Indoors")     # noqa: E731
+mine = lambda a: a["label"].startswith(("Home", "Part", "Trail", "Journal", "Slips", "Menu", "Use", "View", "MushroomFirst", "CollisionHome", "CollisionDoor", "CollisionTrail", "CollisionGroundHome")) or a["label"] in ("Fire", "Clock", "Indoors")     # noqa: E731
 old = [dict(a, label=a["label"][:-1] if a["label"][:-1] in s.HOME["replaces"] else a["label"]) for a in finished if not mine(a)]
 old += [{"kind": "TargetPoint", "label": "Mushroom%02d" % (k + 1), "where": fake_unreal.Vec(*p)} for k, p in enumerate(s.INFO["edible"])]
 old += [{"kind": "StaticMeshActor", "label": n, "where": fake_unreal.Vec()} for n in s.HOME["replaces"] if n.startswith("Mushroom")]
