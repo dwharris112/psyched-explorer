@@ -1,6 +1,9 @@
 """The understudy. While you play in the editor it watches the Blueprint. If the Blueprint does not move
 the game, because Unreal could not make its nodes, this runs the same steps itself, straight from
 psyche_logic.py. It also notes in Saved/PsycheSetup.txt which of the two is playing.
+
+Nothing that belongs to the running game may be kept from one tick to the next: Unreal stops the editor
+when Python still holds the game's level as Play ends. So a Runner lives for one tick only.
 """
 import math
 import traceback
@@ -163,7 +166,11 @@ class Runner:
 class Watch:
     def __init__(self, assets, info, note):
         self.assets, self.info, self.note = assets, info, note
-        self.runner, self.frames, self.mine, self.told, self.broken = None, 0, None, set(), False
+        self.told, self.broken = set(), False
+        self.forget()
+
+    def forget(self):
+        self.frames, self.mine, self.time = 0, None, 0.0
 
     def tell(self, text, ok=True):
         if text not in self.told:
@@ -175,32 +182,37 @@ class Watch:
             return
         world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
         if not world:
-            self.runner, self.frames, self.mine = None, 0, None
+            self.forget()
             return
         try:
-            if self.runner is None or self.runner.world != world:
-                self.runner, self.frames, self.mine = Runner(world, self.assets), 0, None
-            if not self.runner.ready():
-                return
-            self.frames += 1
-            if self.mine is None and self.frames > 20:
-                self.mine = self.runner.get("Heartbeat") < 0.5
-                if self.mine:
-                    self.tell("Play: the Blueprint is not running the game, so the editor script is doing it", False)
-                else:
-                    self.tell("Play: the Blueprint is running the game")
-            if self.mine:
-                psyche_logic.tick(self.runner, self.info)
-            if self.mine is not None:
-                self.follow()
+            self.look(Runner(world, self.assets))
         except Exception:
             self.broken = True
             self.tell("Play: the editor script stopped:\n" + traceback.format_exc(), False)
 
-    def follow(self):
+    def look(self, runner):
+        if not runner.ready():
+            return
+        time = GS.get_time_seconds(runner.world)
+        if time < self.time:        # started over
+            self.forget()
+        self.time = time
+        self.frames += 1
+        if self.mine is None and self.frames > 20:
+            self.mine = runner.get("Heartbeat") < 0.5
+            if self.mine:
+                self.tell("Play: the Blueprint is not running the game, so the editor script is doing it", False)
+            else:
+                self.tell("Play: the Blueprint is running the game")
+        if self.mine:
+            psyche_logic.tick(runner, self.info)
+        if self.mine is not None:
+            self.follow(runner)
+
+    def follow(self, runner):
         """A few lines in the log that show how far the game got."""
-        seconds = self.runner.get("Seconds")
-        if self.runner.get("Started") > 0.5:
+        seconds = runner.get("Seconds")
+        if runner.get("Started") > 0.5:
             self.tell("Play: the mushroom was eaten")
             for stage, at in ((2, 4), (3, 9), (4, 15)):
                 if seconds >= at:

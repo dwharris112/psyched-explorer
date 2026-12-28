@@ -19,3 +19,5 @@ Saved/
 # Python
 __pycache__/
 *.pyc
+# Left over from the first version of the setup
+/Content/Psyche/

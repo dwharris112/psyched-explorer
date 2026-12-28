@@ -11,7 +11,7 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 
 1. Get the files: clone the repository, or use **Code > Download ZIP** and unpack it.
 2. Open **PsychedExplorer.uproject** with Unreal Engine 5.9.
-3. Wait. The first time, Unreal makes the models, materials, Blueprints and map by itself, which takes a few minutes. A message says when the forest is ready.
+3. Wait. The first time, Unreal makes the models, materials, Blueprints and map by itself, which takes a few minutes. A message says when the forest is ready. If Unreal is closed or stops halfway, open the project again: it goes on from there.
 4. Press **Play** and click into the picture.
 
 | | Keyboard and mouse | Gamepad |
@@ -28,6 +28,7 @@ The first mushroom is a few steps ahead, left of the path. After the bite the tr
 
 - **A message says something went wrong:** the list is in `Saved/PsycheSetup.txt` in the project folder.
 - **Everything is grey or see-through:** Unreal is still preparing shaders. The count is at the bottom right.
+- **There is a folder `Content/Psyche`:** it is left from the first version of the setup. Nothing uses it, so it can be deleted.
 - **It runs slowly:** in the Outliner, open the folder **Forest** and delete some of the `Grass`, `Fern` or `Outline` models.
 
 ## Change it
@@ -41,7 +42,7 @@ The first mushroom is a few steps ahead, left of the path. After the bite the tr
 | Things in the forest | The models, sounds and mushrooms are ordinary actors in the map `Forest` |
 | A different forest | `python Tools/make_forest.py 7` with another number, then rebuild |
 
-To rebuild, set the box of the Output Log to Python and run `import psyche_setup; psyche_setup.rebuild()`. That makes everything under `Content/Psyche` again and deletes changes made there.
+To rebuild, close Unreal, delete the folder `Content/MushroomForest` and open the project. That makes everything again, so changes made in the editor are lost.
 
 ## How it works
 
