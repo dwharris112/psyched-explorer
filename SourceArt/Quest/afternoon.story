@@ -3,11 +3,17 @@
 #   == name                 a scene. The game starts scenes from spots (places.json) or from other scenes
 #   M: W: F: N:             Morrow, the witch, one of his friends, or nobody (a remark) says something. The player goes on with E
 #   M~ F~ N~                said in passing: nobody has to press anything
-#   ?                       a question to the player. One line for each answer:  * words [Name lo hi] -> scene
+#   ?                       a question to the player. One line for each answer:  * words -> scene
+#   ? 14 -> scene           the same, but it does not wait for ever: after 14 seconds the story goes on with that scene
 #   set / add / glide / if / go / run / wait / until / sound / move / sit / stand / act / camera / save / page / end
 #
 # Numbers: Quest 0 not met, 1 met, 2 he knows about sunsets, 3 helping, 4 everything found, 5 the machine is whole, 6 sunset,
 # 7 afterwards, 8 the page is drawn, 9 been home. Prism, Weight, Guest: 0 not yet, 1 begun, 2 found, 3 in the machine.
+
+#
+# The talks carry the player through the story. There are three questions in all of it, with two short answers each, and
+# either answer leads on. Every talk ends with what to do next and where that is. What she writes down about it, and what she
+# thinks when she has been lost for a while, stands at the end (hint_...) and in STEPS in Tools/quest/where.py.
 
 # ================================================================ 1. The stranger
 
@@ -16,6 +22,8 @@ wait 3
 N~ It got quiet. The shadows have stopped where they are.
 wait 5
 N~ Something is standing between the trees. It was not there when I looked before.
+wait 2
+N~ Somebody has painted arrows. I could follow them.
 end
 
 == first_chair
@@ -42,68 +50,17 @@ M: Starting to think it's dead.
 M: Morrow, by the way. That's me. The rock never said.
 set Quest 1
 save
-go questions
+go first_talk
 
-== questions
-?
-* Where am I?  [AskWhere 0 0] -> q_where
-* Who are the ones watching me?  [AskWho 0 0] -> q_who
-* Forty thousand years?  [AskOld 0 0] -> q_old
-* What is all this?  [AskThings 0 0] -> q_things
-* Have you ever tried to leave?  [AskLeave 0 0] -> q_leave
-* Why doesn't the sun move?  [AskSun 0 0] -> q_sun
-* I'll look around a bit. -> q_later
-
-== q_where
-set AskWhere 1
+== first_talk
+W: What is this place?
 M: The afternoon.
 W: Which afternoon?
 M: Just the one. We never needed a second.
-M: Somebody named it once. The Eternal Afternoon. There was a committee. It took nine hundred years and there was no cake.
-go questions
-
-== q_who
-set AskWho 1
-M: The neighbors.
-M: You're the first new thing they've seen since the hills. They were not sure about the hills either.
-W: They disappear when I walk up to them.
-M: They're shy. You go long enough without a hello and you forget which end of it you hold.
-go questions
-
-== q_old
-set AskOld 1
-M: Give or take. I looked away once. Sneeze.
-W: So you can't die?
-M: Nobody here can. It just never came up.
-M: People say it must be wonderful. And it was. For the first four or five.
-W: Years?
-M: Million.
-go questions
-
-== q_things
-set AskThings 1
-M: Hobbies.
-M: That one butters bread. That one unbutters it. I was very happy with those two for a while.
-W: And that one?
-M: It hums when you're sad.
-wait 1.5
-M: It's broken.
-wait 1
-M: It just hums.
-go questions
-
-== q_leave
-set AskLeave 1
-M: Sure. Tuesday.
-W: This Tuesday?
-M: There was only the one.
-M: I walked until I got back here. Took a while. My chair was still warm, though. That's the sun for you.
-go questions
-
-== q_sun
-set AskSun 1
-M: Move where?
-W: Down. In the evening. Where I'm from it goes down.
+W: And all these things?
+M: Hobbies. That one butters bread. That one unbutters it. I was very happy with those two for a while.
+wait 0.8
+W: Where I'm from, the afternoon ends. The sun goes down.
 wait 1.2
 M: Down.
 W: It sets. The sky goes orange and then it's night.
@@ -114,19 +71,12 @@ set Quest 2
 save
 go sunset_talk
 
-== q_later
-if Quest 2 9 -> later_known
-M: Take your time. Everybody does.
-end
-== later_known
-M: I'll be up on the hill. Take your time. I have some.
-end
-
 == again_early
 hold
 face morrow
 M: Still nothing. It leaned a little. That may have been me.
-go questions
+if Quest 2 2 -> sunset_talk
+go first_talk
 
 # ================================================================ 2. The invention
 
@@ -139,7 +89,8 @@ glide MGaze 0 over 1
 M: Huh.
 M: I've been building one of those.
 W: A sunset?
-M: I didn't know it had a name. I only had a drawing. Come on. It's up the hill.
+M: I didn't know it had a name. I only had a drawing.
+M: Come on. It's the big thing on top of the hill. You can't miss it. I've tried.
 set Quest 3
 save
 run morrow_to_hill
@@ -155,6 +106,7 @@ set MMug 0
 set MGaze 0
 wait 0.4
 glide MorrowUp 1 over 1.1
+N~ He has gone up the hill, to the big machine. After him, then.
 end
 
 == hill
@@ -166,10 +118,8 @@ M: The Tomorrow Machine.
 M: You pull that, those turn, the mirrors take the sun by the ear, and it goes down. In principle.
 W: Did it ever work?
 M: It made toast once. We don't talk about that.
-W: What's missing?
-M: The prism. The counterweight. And an audience.
-M: The prism is in the crystal field, west of my chair. The counterweight is inside something I'm not proud of, east of here.
-W: And the audience?
+M: It needs three more things. A prism, for the orange. A counterweight, for the down. And an audience.
+W: What's the audience for?
 wait 1.4
 M: Let's do the easy ones first.
 set HillTold 1
@@ -178,35 +128,40 @@ save
 ?
 * I'll help. -> hill_yes
 * What happens if it works? -> hill_what
-* Why do you want a sunset? -> hill_why
 
-== hill_yes
-M: Great. No rush. That's more or less the whole problem with the place.
-run help_out
-end
 == hill_what
 M: Then something will have happened.
 wait 1
 M: You have no idea how that sounds, do you.
 go hill_yes
-== hill_why
-M: I've seen everything else.
-wait 1.2
-M: That's not all of it. Ask me later.
-go hill_yes
+== hill_yes
+M: Great. No rush. That's more or less the whole problem with the place.
+M: Prism first. It's in the crystal field. Keep the sun behind you and walk until everything sparkles.
+run look_at_map
+end
 
-== help_out
-wait 4
-N~ West, east, and everywhere. All right.
+# Shows the key for the map for a moment. The place is on it by now.
+== look_at_map
+wait 1.5
+set MapHint 1
 end
 
 == hill_again
 hold
 face morrow
-M: West is the crystals. East is the contraption. And the neighbors are more or less everywhere, if you hold still.
+M: Prism first. Keep the sun behind you and walk until everything sparkles.
+run look_at_map
+end
+== hill_weight
+hold
+face morrow
+M: Now the counterweight. Walk straight at the sun until something enormous gets in the way.
+run look_at_map
 end
 == ready_hint
-M~ That's all of it. Put them in. I'll hold the instructions the right way up.
+M~ That's all of it. The prism goes in at the front. The weight hangs on the side, by the lever.
+wait 1
+M~ I'll hold the instructions the right way up.
 end
 
 # He never walks while somebody looks. He goes down in one place and comes up in another.
@@ -224,9 +179,8 @@ wait 1
 set Prism 1
 save
 M: You found it. I took the stairs.
-M: There's a prism in the big one. It only lets go if you give it what it wants.
-W: What does it want?
-M: Light. Same as anybody. Turn the mirrors until it gets some.
+M: The prism is inside the big crystal. It only opens for light.
+M: Turn the three mirrors, so the light goes from one to the next and then into the crystal. Start with the one by the sun.
 end
 == come_prism
 glide MorrowUp 0 over 0.9
@@ -249,23 +203,36 @@ sound S_Scrape
 add Turns 1
 wait 0.5
 if BeamAt 4 4 -> prism_free
-if Turns 1 1 -> prism_talk_1
-if Turns 3 3 -> prism_talk_2
-if Turns 6 6 -> prism_talk_3
-if Turns 9 9 -> prism_talk_4
-if Turns 14 14 -> prism_help
+if BeamAt 3 3 -> lit_second
+if BeamAt 2 2 -> lit_first
+go not_lit
+# The talk goes on when the light does.
+== lit_first
+if Lit 1 9 -> not_lit
+set Lit 1
+set Turns 2
+sound S_Chime
+chat pt2
+end
+== lit_second
+if Lit 2 9 -> not_lit
+set Lit 2
+set Turns 2
+sound S_Chime
+chat pt3
+end
+== not_lit
+if Turns 1 1 -> prism_talk
+if Turns 10 10 -> prism_help
 end
 
-== prism_talk_1
+== prism_talk
 chat pt1
 end
 == pt1
 M~ I had a friend who got everything she wanted. It took her a million years.
 wait 4.4
 M~ Then she wanted to want something.
-end
-== prism_talk_2
-chat pt2
 end
 == pt2
 M~ Do you think somebody could get bored of having all of it?
@@ -276,23 +243,31 @@ M~ How far in?
 wait 2.4
 W~ Fourth slice.
 end
-== prism_talk_3
-chat pt3
-end
 == pt3
 M~ Fourth slice. That's about where we are.
-end
-== prism_talk_4
-chat pt4
-end
-== pt4
+wait 3.4
 M~ I don't think it was the cake's fault.
 end
 == prism_help
-chat pt5
+set Turns 2
+if BeamAt 3 3 -> help_third
+if BeamAt 2 2 -> help_second
+chat ph1
 end
-== pt5
-M~ The first mirror wants to look at the second. The second wants to look at the third. It's a bit like a dance.
+== help_second
+chat ph2
+end
+== help_third
+chat ph3
+end
+== ph1
+M~ Only the first mirror for now. The one by the sun. Turn it until its light lands on the next one.
+end
+== ph2
+M~ The first one is right. Leave it alone. Now turn the second, where the light is, until it finds the third.
+end
+== ph3
+M~ Just the last one now. Turn it until the light lands in the big crystal.
 end
 
 == prism_free
@@ -311,7 +286,17 @@ set Prism 2
 save
 W: It's heavy.
 M: It's mostly yesterday.
-go one_found
+wait 0.8
+W: Can you really not die here?
+M: Nobody can. It just never came up.
+M: People say it must be wonderful. And it was. For the first four or five.
+W: Years?
+M: Million.
+wait 1.2
+if Found 2 2 -> two_found
+M: Counterweight next. Walk straight at the sun until something enormous gets in the way.
+run look_at_map
+end
 
 # ================================================================ 3b. The counterweight
 
@@ -332,7 +317,7 @@ W: And what does the platform do?
 M: Gets raised.
 wait 1
 M: I didn't need it raised. I needed something to do on a Tuesday.
-M: The counterweight is up on top. It comes down if both sides feel appreciated. The stones are all different. So are the sides.
+M: The counterweight is up on top. Put the three stones in the two pans until they hang level. Then pull the lever.
 end
 == come_weight
 glide MorrowUp 0 over 0.9
@@ -390,10 +375,20 @@ go put
 set CarryStone 0
 sound S_Stone
 add Puts 1
+wait 0.2
+if Balance 0 0 -> level
 if Puts 1 1 -> weight_talk_1
-if Puts 3 3 -> weight_talk_2
-if Puts 5 5 -> weight_talk_3
-if Puts 8 8 -> weight_help
+if Puts 2 2 -> weight_talk_2
+if Puts 4 4 -> weight_help
+if Puts 6 6 -> weight_talk_3
+if Puts 10 10 -> weight_help
+end
+== level
+sound S_Chime
+chat wt5
+end
+== wt5
+M~ Level. I've never seen those two agree on anything. Pull the lever.
 end
 == clear_left
 if StoneA 1 1 -> down_a
@@ -450,7 +445,7 @@ end
 chat wt4
 end
 == wt4
-M~ The big stone is worth the other two together. I counted. I had time.
+M~ The big stone weighs as much as the other two together. I counted. I had time.
 end
 
 == lever
@@ -472,7 +467,7 @@ glide OddShake 0 over 0.4
 sound S_Clank
 glide Lever 0 over 0.5
 add Fails 1
-M: Not quite. One side is sulking.
+M: Not quite. One side is sulking. All three stones, and both pans level.
 end
 
 == fail_first
@@ -485,7 +480,7 @@ wait 2
 W: Was that bread?
 M: Nobody was hurt.
 wait 1.2
-M: It's very old bread.
+M: It's very old bread. All three stones first, both pans level, and then the lever.
 glide Lever 0 over 0.5
 set Bread 2
 end
@@ -505,7 +500,28 @@ save
 M: Look at that. It does something.
 W: You sound disappointed.
 M: Well. Now it's finished.
-go one_found
+wait 1
+W: Did you ever try to leave?
+M: Sure. Tuesday.
+W: This Tuesday?
+M: There was only the one. I walked until I got back here. My chair was still warm.
+wait 1
+if Found 2 2 -> two_found
+M: Now the prism. Turn around, keep the sun behind you and walk until everything sparkles.
+run look_at_map
+end
+
+== two_found
+M: That's the easy ones. Come up the hill again. There's something I have to ask you.
+run back_up
+end
+== back_up
+wait 2.5
+glide MorrowUp 0 over 1
+wait 1.1
+move Morrow m_hill
+glide MorrowUp 1 over 1
+end
 
 # ================================================================ 3c. The audience
 
@@ -515,23 +531,27 @@ face morrow
 M: So. The audience.
 W: Who's coming?
 wait 1.6
-M: I built it so they'd have a reason to. My friends. We used to sit on this hill.
+M: My friends. The ones who watch you from behind the trees.
+W: They disappear when I walk up to them.
+M: They're shy. You go long enough without a hello and you forget which end of it you hold.
+M: We used to sit on this hill. All of us.
 W: What happened?
 M: Nothing happened. I was going to call. They were going to call.
 W: How long ago was that?
 M: Two million years, about.
 wait 1.4
-M: It gets harder to open with.
-M: I made an invitation. You take it. They might not see me coming and leave.
+M: It gets harder to open with. So I built them a reason to come.
+M: I made an invitation. Would you take it?
 sound S_Paper
 act pick_up
 set Guest 1
 save
-M: One of them sits by the water, south of my chair. Don't run at them. I ran at them once.
+M: One of them sits by the water, past my rock. Don't run. I ran at them once. Sit down on the bench and wait.
+run look_at_map
 end
 
 == friend_first
-N~ There. By the water. If I run it will be gone.
+N~ There. By the water. If I run it will be gone. I should just go and sit on the bench.
 end
 == friend_gone
 N~ Gone. Chasing only makes them go.
@@ -559,8 +579,6 @@ F: Did somebody send you?
 ?
 * Morrow made something. He'd like you to see it. -> friend_true
 * He misses you. -> friend_misses
-* (put the invitation down between you) -> friend_put
-
 == friend_true
 F: He's always making something.
 wait 1.6
@@ -595,40 +613,15 @@ set FriendLeaves 1
 wait 1.6
 stand
 set Sitting 0
-go one_found
+go all_found
 
-== one_found
-if Found 3 3 -> all_found
-if Found 2 2 -> two_found
-run after_one
-end
-== after_one
-wait 3
-if Prism 2 3 -> hint_east
-M~ Crystals next. West of my chair. You can't miss them. I've tried.
-end
-== hint_east
-M~ The other thing is east of the hill. It's the big pointless one.
-end
-== two_found
-run hint_hill
-end
-== hint_hill
-wait 2
-M~ That's the easy ones. Come up the hill when you have a minute.
-wait 3
-glide MorrowUp 0 over 1
-wait 1.1
-move Morrow m_hill
-glide MorrowUp 1 over 1
-end
 == all_found
 set Quest 4
 save
 run to_hill_again
 end
 == to_hill_again
-N~ That's everything. Up the hill, then.
+N~ That's everything. Up the hill again, and all of it into the machine.
 end
 
 # ================================================================ 4. The first sunset
@@ -658,12 +651,20 @@ end
 == machine_whole
 set Quest 5
 save
-M: That's all of it. I want to look at it for a minute before we find out.
+M: That's all of it.
+wait 1
+W: Why do you want one so much?
+M: I've seen everything else.
+wait 1.6
+M: That's not all of it. But it's what I tell people.
+wait 1
+M: Go on. The big lever. You do it.
 end
 == whole_again
 hold
 face morrow
-M: Let me have this. Nothing's gone wrong yet.
+M: Let me look at it for a minute. Nothing's gone wrong yet.
+M: All right. The big lever. You do it.
 end
 
 == machine_start
@@ -765,11 +766,9 @@ W: Yeah.
 wait 2.4
 M: You must spend a lot of time watching them.
 wait 5
-?
+? 14 -> said_nothing
 * I used to. -> said_used
 * Honestly, I barely notice them. -> said_barely
-* Sometimes. -> said_sometimes
-* (say nothing) -> said_nothing
 
 == said_used
 set Said 1
@@ -782,18 +781,15 @@ go last_light
 == said_barely
 set Said 2
 wait 2.4
-M: That's all right.
-wait 2.6
-M: I had a rock I barely noticed for the first ten thousand years.
-go last_light
-== said_sometimes
-set Said 3
+M: Never?
+W: Sometimes.
 wait 1.4
 M: Sometimes is a lot. If it's every day.
 go last_light
+# She let the moment pass, which is an answer too.
 == said_nothing
 set Said 4
-wait 5
+wait 2
 M: Yeah.
 go last_light
 
@@ -856,6 +852,8 @@ face morrow
 M: I keep thinking it's going to come back.
 W: It does. Where I'm from.
 M: You said. I believe you. I just like saying it.
+M: Go and see yours. The mushroom is where you came in. Eat the other side this time.
+run look_at_map
 end
 
 # ================================================================ 5. His page
@@ -919,20 +917,18 @@ end
 
 == way_home
 wait 6
-M~ If you want to get back, it grows where you came in. Same one. You just eat the other side.
+M~ If you want to get home, the mushroom grows where you came in. Same one. You just eat the other side.
+wait 1
+set MapHint 1
 end
 
 # ================================================================ 6. Going home
 
+== other_side
+N~ The same mushroom. Or its other end.
+end
 == go_home
 hold
-N: The same mushroom. Or its other end.
-?
-* Eat the other side. -> homeward
-* Not yet. -> stay
-== stay
-end
-== homeward
 act pick_up
 sound S_Bite
 wait 0.6
@@ -944,6 +940,11 @@ set HomeEvening 1
 set Quest 9
 save
 set Homeward 1
+end
+
+== home_dusk
+wait 1.5
+N~ It is getting dark. All by itself. I want to see that from the step in front of the house.
 end
 
 == home_seat
@@ -962,9 +963,15 @@ end
 hold
 face morrow
 if BackTold 0 0 -> rock_first_time
-go back_questions
+if BackSaid 0 0 -> b_said
+if BackFix 0 0 -> b_fix
+if BackTalk 0 0 -> b_talk
+if BackHum 0 0 -> b_hum
+if BackMore 0 0 -> b_more
+go b_bye
 == rock_first_time
 set BackTold 1
+set BackSaw 1
 save
 M: Oh. You're not new.
 W: Still waiting for the rock?
@@ -972,32 +979,8 @@ M: We thought we'd give it another chance.
 F: It moved.
 M: It did not move.
 F: I felt something.
-go back_questions
-== back_questions
-?
-* Did you fix the machine?  [BackFix 0 0] -> b_fix
-* What do you all talk about?  [BackTalk 0 0] -> b_talk
-* I watched one. At home.  [BackSaw 0 0] -> b_saw
-* Do you want to see one again?  [BackMore 0 0] -> b_more
-* About what I said, that evening.  [BackSaid 0 0] -> b_said
-* I just came by. -> b_bye
-
-== b_fix
-set BackFix 1
-M: I had a look at it.
-wait 1.2
-M: Then somebody came by, so I put the wrench down.
-W: And?
-M: Can't find the wrench. Haven't looked.
-go back_questions
-== b_talk
-set BackTalk 1
-M: Nothing, mostly. We're about four thousand years behind on nothing.
-F: He told us about the toast.
-M: I did not tell them about the toast.
-go back_questions
-== b_saw
-set BackSaw 1
+wait 1
+W: I watched one. At home.
 wait 1
 M: How was it?
 W: Orange. Then pink.
@@ -1005,38 +988,71 @@ M: Then it went?
 W: Then it went.
 wait 1.6
 M: Good.
-go back_questions
-== b_more
-set BackMore 1
-wait 1.6
-M: Sure.
-wait 1.4
-M: If there's one going, I'd come. I wouldn't build it, though.
-go back_questions
+end
+
+# Every time she comes to talk after that, one thing more. Nobody has to hear all of it.
 == b_said
 set BackSaid 1
+save
 if Said 1 1 -> bs_used
 if Said 2 2 -> bs_barely
 if Said 3 3 -> bs_sometimes
-M: You didn't say anything.
+M: That evening I asked you something, and you didn't say anything.
 wait 1
 M: I remember it well. It was one of the better things anybody's said.
-go back_questions
+end
 == bs_used
 M: You used to watch them. I thought about that. How was dinner?
 W: Burnt. I was looking out of the window.
 M: Ha.
-go back_questions
+end
 == bs_barely
-M: You barely notice them. I told the others. They want to know what you do notice.
-W: The drip in my sink.
-M: They loved that.
-go back_questions
+M: You barely notice them, you said. I had a rock like that. For the first ten thousand years.
+W: And then?
+M: Then I sat down.
+end
 == bs_sometimes
 M: Sometimes, you said. We use that one now. How are you? Sometimes.
-go back_questions
+end
+== b_fix
+set BackFix 1
+save
+W: Did you fix the machine?
+M: I had a look at it.
+wait 1.2
+M: Then somebody came by, so I put the wrench down.
+W: And?
+M: Can't find the wrench. Haven't looked.
+end
+== b_talk
+set BackTalk 1
+save
+W: What do you all talk about?
+M: Nothing, mostly. We're about four thousand years behind on nothing.
+F: He told us about the toast.
+M: I did not tell them about the toast.
+end
+== b_hum
+set BackHum 1
+save
+W: What does that one do?
+M: It hums when you're sad.
+wait 1.5
+M: It's broken.
+wait 1
+M: It just hums.
+end
+== b_more
+set BackMore 1
+save
+W: Do you want to see one again?
+wait 1.6
+M: Sure.
+wait 1.4
+M: If there's one going, I'd come. I wouldn't build it, though.
+end
 == b_bye
-M: That's a good reason.
+M: Sit down, if you like. It's about to do something.
 end
 
 == back_sit
@@ -1071,4 +1087,52 @@ end
 
 == wreck
 N~ It came down all at once, and nobody has picked it up. There are cups on it now.
+end
+
+# ================================================================ What she thinks when she has not got on for a while (STEPS in Tools/quest/where.py)
+
+== hint_meet
+N~ The arrows all point the same way, more or less. Somebody is sitting there, looking at a rock.
+end
+== hint_hill
+N~ He said the big thing on top of the hill. He is standing right beside it.
+end
+== hint_crystals
+N~ The prism first. If I keep the sun behind me, I should get to the crystals.
+end
+== hint_mirrors
+N~ Three mirrors to turn. I should start with the one by the sun, and see where its light goes.
+end
+== hint_odd
+N~ The counterweight. Straight at the sun, until something enormous gets in the way.
+end
+== hint_stones
+N~ Three stones, two pans. I pick one up, I put it in, and I do that until they hang level.
+end
+== hint_lever
+N~ The pans are level. There is a lever between them.
+end
+== hint_ask
+N~ I have both. Morrow is on top of the hill, and he wanted to ask me something.
+end
+== hint_bench
+N~ The bench by the water. If I sit down there and wait, somebody may sit down, too.
+end
+== hint_put
+N~ The prism goes into the front of the machine. The weight hangs on its side, by the lever.
+end
+== hint_pull
+N~ The big lever is on the side of the machine. He wants me to pull it.
+end
+== hint_seat
+N~ There is an empty chair beside him.
+end
+== hint_book
+N~ Morrow is still sitting up there. I think he is looking at my journal.
+end
+== hint_mushroom
+N~ The mushroom. It grows where I came in, past his rock and back along the arrows.
+end
+== hint_step
+N~ I should sit down on the step in front of the house. Before it is over.
 end

@@ -10,6 +10,7 @@ and this file only knows how to carry out a row. Three stories can be read side 
 
 A new dimension brings a story, places (Tools/quest/where.py) and models of its own. Nothing in the player knows about them.
 """
+import psyche_journal as journal
 import psyche_moves as moves
 import psyche_parts as parts
 from psyche_moves import GUEST, LOOKING, PLAY
@@ -31,13 +32,16 @@ STATE = {
     **{n: 0.0 for n in (*STORY["names"], *STORY["saved"])},
     "QuestBeat": 0.0, "Homeward": 0.0, "MushroomBack": 0.0, "WasLent": 0.0, "HasBook": 0.0, "TagRead": 0.0, "Woken": 0.0, "Still": 0.0, "Here": -1.0, "WasHere": -1.0, "HereTime": 0.0, "Idle": 0.0, "GearAngle": 0.0, "QuestX": 0.0, "QuestY": 0.0, "Stage": 0.0,
     # the three stories: the row they are at (below zero: none), how long they wait, and how long they have waited for a number
-    **{t + n: v for t in THREADS for n, v in (("At", -1.0), ("Wait", 0.0), ("For", 0.0))}, "SNext": -1.0,
+    **{t + n: v for t in THREADS for n, v in (("At", -1.0), ("Wait", 0.0), ("For", 0.0))}, "SNext": -1.0, "RNext": -1.0,
     "TStop": 0.0, "Held": 0.0,              # TStop: 1 a line waits for the player, 2 a question does
     # the row that is being carried out
     "Now": 0.0, "Row": 0.0, "Go": -1.0, "Rest": 0.0, "WaitedFor": 0.0, "Op": 0.0, "OpA": 0.0, "OpB": 0.0, "OpV": 0.0, "OpW": 0.0,
     # what the slips of paper show
     "Line": 0.0, "LineBy": 0.0, "LineRows": 1.0, "LineTime": 9.0, "LineLong": 1.0, "LineUp": 0.0, "LineFor": 0.0, "Sound": 0.0,
-    **{n + str(k + 1): 0.0 for n in ("Opt", "Goal") for k in range(MOST)}, "OptN": 0.0, "OptUp": 0.0, "OptPick": 0.0, "AskLeft": 0.0, "Flick": 0.0, "Hail": 0.0, "HailUp": 0.0,
+    **{n + str(k + 1): 0.0 for n in ("Opt", "Goal") for k in range(MOST)}, "OptN": 0.0, "OptUp": 0.0, "OptPick": 0.0, "AskLeft": 0.0, "AskTime": 0.0, "AskGoal": 0.0, "Flick": 0.0, "Hail": 0.0, "HailUp": 0.0,
+    "LineWait": 0.0,                        # 1 while a line waits for a key, which then stands in its corner
+    # what to do next, and for how long she has not got on. MapHint 1: shows the key of the map for a moment
+    "NextStep": 0.0, "WasStep": 0.0, "StepTime": 0.0, "MapHint": 0.0,
     # looking for places where something can be done
     "SpotAt": 0.0, "SpotBest": -1.0, "SpotAway": 1e9, "SpotNear": -1.0, "SpotKind": 0.0,
     # numbers on their way somewhere: which row asked for it, and how far it is
@@ -140,6 +144,7 @@ def live(b):
     step(b)
     places(b)
     sums(b, dt)
+    next_step(b, dt)
     hand_over(b)
     friend(b, dt)
     paper(b, dt)
@@ -238,7 +243,7 @@ def settle_morrow(b):
         b.set(name, done)
     b.set("CrystalOpen", b.pick(b.gt(b.get("Prism"), 1.5), 1.0, 0.0))
     for name in ("CarryStone", "StoneA", "StoneB", "StoneC", "FriendStep", "FriendUp", "FriendCalm", "FriendLeaves", "Bread", "Invite", "Sitting",
-                 "Evening", "BeamUp", "GearSpeed", "MachineShake", "MStrike", "SeatFree", "EveningSeat", "Greeted", "Ended", "MBook", "MWrite", "Lent"):
+                 "Evening", "BeamUp", "GearSpeed", "MachineShake", "MStrike", "SeatFree", "EveningSeat", "Greeted", "Ended", "MBook", "MWrite", "Lent", "Lit", "Turns", "Puts", "StepTime"):
         b.set(name, 0.0)
     # The evening happens once. After it the machine lies where it fell, and nobody goes home.
     over = b.pick(b.gt(q, 6.5), 1.0, 0.0)
@@ -317,6 +322,11 @@ def do_end(b):
         b.set("SNext", -1.0)
     b.when(is_(b, b.get("Now"), 2.0), next_one)
 
+    def next_word():
+        b.set("Go", b.get("RNext"))
+        b.set("RNext", -1.0)
+    b.when(is_(b, b.get("Now"), 3.0), next_word)
+
 
 def let_go(b):
     b.set("LookOn", 0.0)
@@ -364,6 +374,8 @@ def do_pass(b):
 
 def do_ask(b):
     b.set("AskLeft", b.get("OpA"))
+    b.set("AskGoal", b.get("OpB"))
+    b.set("AskTime", b.get("OpV"))
     b.set("OptN", 0.0)
 
 
@@ -406,9 +418,11 @@ def do_run(b):
 
 
 def do_chat(b):
-    b.set("RAt", b.get("OpA"))
-    b.set("RWait", 0.0)
-    b.when(is_(b, b.get("Now"), 3.0), lambda: b.set("Go", b.get("OpA")))
+    """Something said in passing. Whoever is still speaking may finish first."""
+    def now():
+        b.set("RAt", b.get("OpA"))
+        b.set("RWait", 0.0)
+    b.when(b.gt(b.get("RAt"), -0.5), lambda: b.set("RNext", b.get("OpA")), now)
 
 
 def do_sound(b):
@@ -512,6 +526,11 @@ def answers(b):
                 chosen()
             b.when(b.both(b.pressed(key), b.both(is_(b, b.get("TStop"), 2.0), b.gt(b.get("OptN"), k + 0.5))), pick)
         b.when(b.both(is_(b, b.get("TStop"), 2.0), any_of(b, ("Enter", *GO_ON))), chosen)
+    def left():
+        """A question that does not wait for ever. Saying nothing is an answer."""
+        b.set("AskTime", b.sub(b.get("AskTime"), b.get("QuestTime")))
+        b.when(b.lt(b.get("AskTime"), 0.001), lambda: (b.set("AskTime", 0.0), begin(b, b.get("AskGoal"))))
+    b.when(b.both(is_(b, b.get("TStop"), 2.0), b.gt(b.get("AskTime"), 0.0)), left)
     b.when(is_(b, b.get("TStop"), 1.0), go_on, lambda: b.when(b.both(is_(b, b.get("TStop"), 2.0), b.gt(b.get("OptUp"), 0.5)), choose))
 
 
@@ -615,6 +634,45 @@ def sums(b, dt):
     b.set("ShyAt", b.interp(b.get("ShyAt"), b.mul(calm, trust), dt, b.pick(b.gt(pace, 240.0), 3.0, 0.35)))
 
 
+PATIENCE, AGAIN = 50.0, 80.0             # seconds without getting on before something comes to her mind, and before it does so again
+
+
+def next_step(b, dt):
+    """What she should do next, from how far everything is. 0 is nothing.
+    The slip on her map asks for the same number (steps in SourceArt/Journal/worlds), so there is one instruction and not two."""
+    q = b.get("Quest")
+    def got(name, much): return b.gt(b.get(name), much - 0.5)      # noqa: E306
+    prism = b.pick(got("Prism", 1.0), 4.0, 3.0)
+    weight = b.pick(got("Weight", 1.0), b.pick(is_(b, b.get("Balance"), 0.0), 7.0, 6.0), 5.0)
+    # The prism comes first, unless she has begun with the other one.
+    first = b.pick(b.either(got("Prism", 2.0), b.both(is_(b, b.get("Prism"), 0.0), is_(b, b.get("Weight"), 1.0))), weight, prism)
+    looking = b.pick(b.both(got("Prism", 2.0), got("Weight", 2.0)), b.pick(got("Guest", 1.0), 9.0, 8.0), first)
+    there = b.pick(b.lt(q, 2.5), 1.0, b.pick(b.lt(q, 3.5), b.pick(b.lt(b.get("HillTold"), 0.5), 2.0, looking), b.minimum(b.add(q, 6.0), 14.0)))
+    home = b.pick(b.both(b.gt(b.get("HomeEvening"), 0.5), b.lt(b.get("SitDown"), 0.5)), 15.0, 0.0)
+    b.set("NextStep", b.pick(b.gt(b.get("Here"), 0.5), there, b.pick(b.gt(b.get("Here"), -0.5), home, 0.0)))
+
+    some = b.both(b.gt(b.get("NextStep"), 0.5), b.either(b.lt(q, 8.5), b.lt(b.get("Here"), 0.5)))      # later nobody has to hurry home
+
+    # Where it is stands on the map from the moment she is sent there.
+    for step, place in ((3.0, "crystals"), (5.0, "invention")):
+        b.when(b.both(is_(b, b.get("NextStep"), step), b.gt(b.get("HillTold"), 0.5)), lambda place=place: journal.reveal(b, place))
+    b.when(b.gt(b.get("MapHint"), 0.5), lambda: (b.set("MapHint", 0.0), b.set("Hint", 4.9)))
+
+    # Walking around for long without getting on brings it back to her mind.
+    walks = b.both(b.both(some, is_(b, b.get("Mode"), PLAY)), b.both(b.lt(b.get("TAt"), -0.5), is_(b, b.get("NextStep"), b.get("WasStep"))))
+    b.set("WasStep", b.get("NextStep"))
+
+    def lost():
+        b.set("StepTime", b.add(b.get("StepTime"), dt))
+
+        def think():
+            b.set("StepTime", PATIENCE - AGAIN)
+            b.set("RAt", b.digits(STORY["hints"], b.sub(b.get("NextStep"), 1.0), 5))
+            b.set("RWait", 0.0)
+        b.when(b.both(b.gt(b.get("StepTime"), PATIENCE), b.both(b.lt(b.get("RAt"), -0.5), b.lt(b.get("SAt"), -0.5))), think)
+    b.when(walks, lost, lambda: b.when(b.lt(b.get("Pause"), 0.5), lambda: b.set("StepTime", 0.0)))
+
+
 FRIEND = ("f_far", "f_tree", "f_near", "friend")        # where it stands, one after the other. The last is the bench
 
 
@@ -687,6 +745,7 @@ def friend(b, dt):
 def paper(b, dt):
     said = b.either(is_(b, b.get("TStop"), 1.0), b.gt(b.get("LineFor"), 0.0))
     reading = b.gt(b.get("Pause"), 0.5)
+    b.set("LineWait", b.pick(b.both(is_(b, b.get("TStop"), 1.0), b.gt(b.get("LineTime"), b.get("LineLong"))), 1.0, 0.0))
     b.set("Speaking", b.pick(b.both(said, b.lt(b.get("LineTime"), b.get("LineLong"))), 1.0, 0.0))
     near_to(b, "LineUp", b.pick(reading, 0.0, b.pick(said, 1.0, 0.0)), b.delta(), 0.2)
     near_to(b, "OptUp", b.pick(is_(b, b.get("TStop"), 2.0), 1.0, 0.0), b.delta(), 0.22)
@@ -762,7 +821,7 @@ def try_out(b):
         b.set("Stage", b.clamp(b.add(b.get("Stage"), way), 1.0, float(len(STAGES))))
         for name in STORY["saved"]:
             b.set(name, 0.0)
-        for name in ("SNext", "TAt", "SAt", "RAt", "SpotNear", *("G%dRow" % k for k in range(SLOTS))):
+        for name in ("SNext", "RNext", "TAt", "SAt", "RAt", "SpotNear", *("G%dRow" % k for k in range(SLOTS))):
             b.set(name, -1.0)
         for name, value in (("TStop", 0.0), ("LineFor", 0.0), ("Held", 0.0), ("LookOn", 0.0), ("SitWant", 0.0), ("LieWant", 0.0), ("Mode", PLAY), ("Hold", 0.0), ("LookFree", 0.0), ("Dark", 0.02), ("OpeningPlayed", 1.0),
                             ("JournalOwned", 1.0), ("Taken", 1.0), ("Started", 1.0), ("EatClock", -1.0), ("Seconds", 20.0), ("LieDown", 0.0), ("SitDown", 0.0),

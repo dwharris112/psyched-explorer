@@ -92,8 +92,9 @@ class Story:
             name = line[3:].strip()
             assert name not in self.scenes, "there is a scene of this name already"
             self.scenes[name] = len(self.rows)
-        elif line == "?":
-            self.row("ask")
+        elif re.fullmatch(r"\?( \d+ -> \w+)?", line):
+            _, *left = line.split()     # how long it waits, and what happens then
+            self.row("ask", b=left[2] if left else 0, v=float(left[0]) if left else 0.0)
             self.asking = len(self.rows) - 1
         elif line.startswith("* "):
             m = re.fullmatch(r"\* (.+?)\s*(?:\[(\w+) (\S+) (\S+)\])?\s*-> (\w+)", line)
@@ -257,6 +258,7 @@ def main():
         "comment": "Made by Tools/quest/story.py from afternoon.story and Tools/quest/where.py. Every column is a text with rows of the same width.",
         "rows": len(story.rows), "story": table, "widths": COLUMNS, "scenes": story.scenes, "ops": CODE,
         "spots": {"rows": len(where.SPOTS), **{k: cells(v, SPOT_WIDTH[k], k.startswith("name")) for k, v in found.items()}}, "spot_widths": SPOT_WIDTH,
+        "steps": len(where.STEPS), "hints": cells([story.scenes[n] for n in where.STEPS], 5),
         "marks": {k: cells([round(m[i], 1) for m in marks], 9) for i, k in enumerate(("x", "y", "z", "yaw", "high", "back"))}, "mark_names": where.MARKS_IN_ORDER,
         "movers": where.MOVERS, "names": sorted(story.names), "saved": where.SAVED, "sounds": SOUNDS, "acts": ACTS, "glyphs": glyphs, "mushroom": where.EATEN, "slots": len(where.SLOTS), "turns": where.TURNS,
         "texts": [[u, who, words] for u, (words, who, _) in zip(units, story.texts)],
@@ -265,7 +267,7 @@ def main():
         json.dump(data, f, indent=1, ensure_ascii=False)
         f.write("\n")
     print("%d rows, %d scenes, %d texts, %d spots, %d numbers" % (len(story.rows), len(story.scenes), len(story.texts), len(where.SPOTS), len(story.names)))
-    unused = set(story.scenes) - {k for k in story.scenes if any(r[1] == story.scenes[k] and r[0] in ("go", "run", "chat", "if") or r[2] == story.scenes[k] and r[0] == "answer" for r in story.rows)} - {s["scene"] for s in where.SPOTS}
+    unused = set(story.scenes) - {k for k in story.scenes if any(r[1] == story.scenes[k] and r[0] in ("go", "run", "chat", "if") or r[2] == story.scenes[k] and r[0] in ("answer", "ask") for r in story.rows)} - {s["scene"] for s in where.SPOTS} - set(where.STEPS)
     if unused:
         print("scenes that nobody starts:", ", ".join(sorted(unused)))
     if "--words" in sys.argv:

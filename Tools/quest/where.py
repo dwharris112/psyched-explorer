@@ -139,7 +139,7 @@ SOUNDS = ["S_Scrape", "S_Chime", "S_Take", "S_Stone", "S_Lever", "S_Gears", "S_C
 ACTS = ["pick_up", "operate", "hand_over", "take_back"]
 # Kept between sessions. New names go to the end.
 SAVED = ["Quest", "MetMorrow", "AskWhere", "AskWho", "AskOld", "AskThings", "AskLeave", "AskSun", "HillTold", "Prism", "Weight", "Guest", "Said", "Fails", "Keepsake",
-         "BackTold", "BackFix", "BackTalk", "BackSaw", "BackMore", "BackSaid", "FriendBack", "MirrorA", "MirrorB", "MirrorC", "FriendTold"]
+         "BackTold", "BackFix", "BackTalk", "BackSaw", "BackMore", "BackSaid", "FriendBack", "MirrorA", "MirrorB", "MirrorC", "FriendTold", "BackHum"]
 # Numbers that glide at the same time need a slot each. Those in one row never move together.
 SLOTS = [("Evening",), ("Gather", "Bread"), ("MorrowUp",), ("MGaze",), ("MSit", "WeightDown"), ("MachineShake", "OddShake"), ("GearSpeed", "OddTurn"),
          ("MirrorsUp", "Fallen", "MBook", "CrystalOpen"), ("BeamUp", "Lever", "MWrite"), ("MLever", "Loose", "MStrike", "OldFriend")]
@@ -166,12 +166,13 @@ SPOTS = [
     {"at": (1250, 4420), "near": 420, "scene": "first_chair", "once": True, "if": [("Quest", 0, 0)]},
     {"at": (520, 4080), "near": 380, "scene": "first_sign", "once": True, "if": [("Quest", 0, 0)]},
     {"at": "m_rock", "near": 250, "say": "Say hello", "scene": "meet", "if": [("Quest", 0, 0)]},
-    {"at": "m_rock", "near": 250, "say": "Talk", "scene": "again_early", "if": [("Quest", 1, 2)]},
-    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "hill", "if": [("HillTold", 0, 0), ("Quest", 3, 3)]},
-    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "guests_ask", "if": [("AskGuests", 1, 1)]},
-    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "hill_again", "if": [("HillTold", 1, 1), ("Found", 0, 0)]},
+    {"at": "m_rock", "near": 250, "say": "Talk to Morrow", "scene": "again_early", "if": [("Quest", 1, 2)]},
+    {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "hill", "if": [("HillTold", 0, 0), ("Quest", 3, 3)]},
+    {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "guests_ask", "if": [("AskGuests", 1, 1)]},
+    {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "hill_again", "if": [("NextStep", 3, 4)]},
+    {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "hill_weight", "if": [("NextStep", 5, 7)]},
     {"at": "m_hill", "near": 420, "scene": "ready_hint", "once": True, "if": [("Quest", 4, 4)]},
-    {"at": "m_hill", "near": 260, "say": "Talk", "scene": "whole_again", "if": [("Quest", 5, 5)]},
+    {"at": "m_hill", "near": 260, "say": "Talk to Morrow", "scene": "whole_again", "if": [("Quest", 5, 5)]},
     # the prism
     {"at": CRYSTALS, "near": 640, "scene": "prism_find", "auto": True, "if": [("Prism", 0, 0), ("Quest", 3, 3)]},
     {"at": CRYSTALS, "near": 640, "scene": "come_prism", "aside": True, "if": [("Prism", 1, 1), ("FarPrism", 1, 1)]},
@@ -180,8 +181,8 @@ SPOTS = [
     {"at": INVENTION, "near": 640, "scene": "weight_find", "auto": True, "if": [("Weight", 0, 0), ("Quest", 3, 3)]},
     {"at": INVENTION, "near": 640, "scene": "come_weight", "aside": True, "if": [("Weight", 1, 1), ("FarWeight", 1, 1)]},
     *({"at": ODD[n], "near": 95, "say": "Pick up the %s stone" % size, "scene": "stone_" + n.lower(), "if": [("Stone" + n, 0, 0), ("CarryStone", 0, 0)]} for n, size in (("A", "small"), ("B", "middle"), ("C", "big"))),
-    {"at": ODD["left"], "near": 115, "say": "Put it in the pan", "scene": "put_left", "if": [("CarryStone", 1, 3)]},
-    {"at": ODD["right"], "near": 115, "say": "Put it in the pan", "scene": "put_right", "if": [("CarryStone", 1, 3)]},
+    {"at": ODD["left"], "near": 115, "say": "Put it in this pan", "scene": "put_left", "if": [("CarryStone", 1, 3)]},
+    {"at": ODD["right"], "near": 115, "say": "Put it in this pan", "scene": "put_right", "if": [("CarryStone", 1, 3)]},
     {"at": ODD["left"], "near": 115, "say": "Take a stone out", "scene": "clear_left", "if": [("CarryStone", 0, 0), ("OnLeft", 1, 9)]},
     {"at": ODD["right"], "near": 115, "say": "Take a stone out", "scene": "clear_right", "if": [("CarryStone", 0, 0), ("OnRight", 1, 9)]},
     {"at": ODD["lever"], "near": 100, "say": "Pull the lever", "scene": "lever", "if": [("Weight", 1, 1), ("CarryStone", 0, 0)]},
@@ -193,17 +194,26 @@ SPOTS = [
     {"at": WEIGHT_PLACE, "near": 130, "say": "Hang up the counterweight", "scene": "put_weight", "if": [("Weight", 2, 2), ("Quest", 4, 4)]},
     {"at": LEVER_PLACE, "near": 130, "say": "Pull the big lever", "scene": "machine_start", "if": [("Quest", 5, 5)]},
     {"at": "bench_hill", "near": 150, "say": "Sit down", "scene": "sit_with_him", "if": [("SeatFree", 1, 1)]},
-    {"at": "m_seat", "near": 230, "say": "Talk", "scene": "borrow_standing", "if": [("Quest", 7, 7)]},
-    {"at": "m_seat", "near": 230, "say": "Talk", "scene": "after_evening", "if": [("Quest", 8, 8)]},
+    {"at": "m_seat", "near": 230, "say": "Talk to Morrow", "scene": "borrow_standing", "if": [("Quest", 7, 7)]},
+    {"at": "m_seat", "near": 230, "say": "Talk to Morrow", "scene": "after_evening", "if": [("Quest", 8, 8)]},
     # the way home, and what waits there
-    {"at": MUSHROOM, "near": 150, "say": "Look at the mushroom", "scene": "go_home", "if": [("Quest", 1, 9), ("MushroomBack", 1, 1)]},
-    {"at": "porch_step", "near": 130, "say": "Sit on the step", "scene": "home_seat", "here": 0, "if": [("HomeEvening", 1, 1)]},
+    {"at": MUSHROOM, "near": 150, "say": "Eat the other side", "scene": "go_home", "if": [("Quest", 1, 9), ("MushroomBack", 1, 1)]},
+    {"at": "porch_step", "near": 170, "say": "Sit on the step", "scene": "home_seat", "here": 0, "if": [("HomeEvening", 1, 1)]},
     # coming back
-    {"at": "m_rock", "near": 230, "say": "Talk", "scene": "rock_again", "if": [("Quest", 9, 9)]},
-    {"at": "friend_rock", "near": 130, "say": "Talk", "scene": "friend_rock", "if": [("Quest", 9, 9), ("BackTold", 1, 1)]},
+    {"at": "m_rock", "near": 230, "say": "Talk to Morrow", "scene": "rock_again", "if": [("Quest", 9, 9)]},
+    {"at": "friend_rock", "near": 130, "say": "Talk to his friend", "scene": "friend_rock", "if": [("Quest", 9, 9), ("BackTold", 1, 1)]},
     {"at": "bench_rock", "near": 110, "say": "Sit down with them", "scene": "back_sit", "if": [("Quest", 9, 9), ("BackTold", 1, 1)]},
     {"at": MACHINE, "near": 420, "scene": "wreck", "once": True, "if": [("Quest", 9, 9)]},
+    # on the way home. Remarks count in this order, so new ones belong at the end
+    {"at": MUSHROOM, "near": 520, "scene": "other_side", "once": True, "if": [("Quest", 8, 8)]},
+    {"at": MUSHROOM, "near": 1500, "scene": "home_dusk", "once": True, "here": 0, "if": [("HomeEvening", 1, 1)]},
 ]
+
+# What to do next, one step after the other: psyche_quest.next_step says which one it is, the first is number 1. This is what
+# comes to her mind when she has walked around for a while without getting on. What the slip on her map says about the same step
+# stands in SourceArt/Journal/worlds under "steps", which ask for the same number, NextStep.
+STEPS = ["hint_meet", "hint_hill", "hint_crystals", "hint_mirrors", "hint_odd", "hint_stones", "hint_lever", "hint_ask",
+         "hint_bench", "hint_put", "hint_pull", "hint_seat", "hint_book", "hint_mushroom", "hint_step"]
 
 if __name__ == "__main__":
     for n, m in MARKS.items():

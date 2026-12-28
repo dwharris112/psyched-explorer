@@ -71,6 +71,12 @@ def use(scene, near=70.0, most=1.0):
     return tag
 
 
+def step():
+    """What stands on the slip in her journal."""
+    k = round(now("Step"))
+    return TEXTS[round(now("StepText"))][1] if k else ""
+
+
 def carry_on(seconds=2.0):
     wait(seconds)
     talk()

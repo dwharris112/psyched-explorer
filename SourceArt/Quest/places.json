@@ -453,7 +453,7 @@
  },
  "models": [
   [
-   "QuestShed_e522",
+   "QuestShed_80d7",
    "Quest",
    [
     -2681.39990234375,
@@ -471,7 +471,7 @@
    ]
   ],
   [
-   "QuestChair_3aee",
+   "QuestChair_c3de",
    "Quest",
    [
     -2342.699951171875,
@@ -507,7 +507,7 @@
    ]
   ],
   [
-   "QuestYard_04a9",
+   "QuestYard_1f2f",
    "Quest",
    [
     -2244.5,
@@ -525,7 +525,7 @@
    ]
   ],
   [
-   "QuestHeap_fd4c",
+   "QuestHeap_e575",
    "Quest",
    [
     -2299.800048828125,
@@ -543,7 +543,7 @@
    ]
   ],
   [
-   "QuestScrap_4920",
+   "QuestScrap_84dd",
    "Quest",
    [
     -2249.5,
@@ -741,7 +741,7 @@
    ]
   ],
   [
-   "QuestMachineLoose_8d21",
+   "QuestMachineLoose_7513",
    "Quest",
    [
     -3092.0,
@@ -813,7 +813,7 @@
    ]
   ],
   [
-   "QuestHill_ae7b",
+   "QuestHill_2efc",
    "Quest",
    [
     -2952.60009765625,
@@ -948,7 +948,7 @@
    ]
   ],
   [
-   "QuestCrystals_c9f3",
+   "QuestCrystals_f69e",
    "Quest",
    [
     -4404.60009765625,
@@ -1236,7 +1236,7 @@
    ]
   ],
   [
-   "QuestOddYard_d2ab",
+   "QuestOddYard_dbec",
    "Quest",
    [
     -722.0,
@@ -1506,7 +1506,7 @@
    ]
   ],
   [
-   "QuestArch2_2611",
+   "QuestArch2_7007",
    "Quest",
    [
     -1476.0999755859375,
@@ -1524,7 +1524,7 @@
    ]
   ],
   [
-   "QuestLeft_cf22",
+   "QuestLeft_0690",
    "Quest",
    [
     -1296.800048828125,
@@ -1542,7 +1542,7 @@
    ]
   ],
   [
-   "QuestPlants4_2a02",
+   "QuestPlants4_4cca",
    "Quest",
    [
     620.5999755859375,
@@ -1560,7 +1560,7 @@
    ]
   ],
   [
-   "QuestPlants2_e158",
+   "QuestPlants2_5882",
    "Quest",
    [
     582.0,
@@ -1578,7 +1578,7 @@
    ]
   ],
   [
-   "QuestPlants1_abda",
+   "QuestPlants1_9dc8",
    "Quest",
    [
     -4037.10009765625,
@@ -1596,7 +1596,7 @@
    ]
   ],
   [
-   "QuestPlants3_a91d",
+   "QuestPlants3_b40f",
    "Quest",
    [
     -3952.699951171875,
@@ -1623,39 +1623,57 @@
    ]
   ],
   [
-   "QuestRockChairs_31ae",
+   "QuestPost_efc4",
    "Quest",
    [
-    -2339.89990234375,
-    3781.0,
+    -2716.10009765625,
+    5784.89990234375,
+    482.0
+   ]
+  ],
+  [
+   "QuestPostInk_1b62",
+   "QuestInk",
+   [
+    -2716.10009765625,
+    5784.89990234375,
+    482.0
+   ]
+  ],
+  [
+   "QuestRockChairs_e073",
+   "Quest",
+   [
+    -2340.0,
+    3780.89990234375,
     38.400001525878906
    ]
   ],
   [
-   "QuestRockChairsInk_062a",
+   "QuestRockChairsInk_a05b",
    "QuestInk",
    [
-    -2339.89990234375,
-    3781.0,
+    -2340.0,
+    3780.89990234375,
     38.400001525878906
    ]
   ],
   [
-   "QuestKeepsake_5f2c",
+   "QuestKeepsake_f93d",
    "Quest",
    [
-    -3299.39990234375,
+    -3299.5,
     -617.9000244140625,
-    313.3999938964844
+    313.5
    ]
   ],
   [
-   "QuestKeepsakeInk_d540",
+   "QuestKeepsakeInk_78fa",
    "QuestInk",
    [
-    -3296.89990234375,
+    -3297.0,
     -617.9000244140625,
-    313.3999938964844
+    313.5
    ]
   ],
   [
