@@ -102,6 +102,8 @@ def weld(v, t):
 
 def shades(k, names, floor):
     """How much of the sky every corner sees, 0.5 to 1. Tools/quest/shade.cpp does the counting."""
+    bright = [n for n in names if n.startswith("QuestRay")]
+    names = [n for n in names if n not in bright]
     faces = [f for n in names for f in k.models[n]]
     tris, points = [], []
     for f in faces:
@@ -120,7 +122,7 @@ def shades(k, names, floor):
             np.array(points, "<f4").tofile(f)
         subprocess.run([exe, a, b], check=True)
         light = np.fromfile(b, "<f4")
-    out, at = {}, 0
+    out, at = {n: [np.ones(len(f.p)) for f in k.models[n]] for n in bright}, 0
     for n in names:
         out[n] = []
         for f in k.models[n]:

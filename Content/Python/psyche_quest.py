@@ -73,6 +73,7 @@ SOUNDS = {
     **{"S_Mumble%d" % k: (None, False, 1.0, 0, 0) for k in range(1, 6)},
     **{n: (None, False, 1.0, 0, 0) for n in STORY["sounds"] if n not in ("S_Pencil", "S_Creak", "S_Bite")},
     "S_CallsA": ("OtherAir", True, 0.75, 700, 5200), "S_CallsB": ("OtherAir", True, 0.75, 700, 5200), "S_Workshop": ("OtherAir", True, 0.6, 260, 1500),
+    "S_Evening": ("Evening", True, 0.8, 0, 0),
 }
 LOUD = {"S_Scrape": 0.6, "S_Gears": 0.7, "S_Rattle": 0.7, "S_Clank": 0.6}
 
@@ -180,8 +181,13 @@ def settle_morrow(b):
     for name in ("WeightDown", "OddTurn", "Lever"):
         b.set(name, done)
     b.set("CrystalOpen", b.pick(b.gt(b.get("Prism"), 1.5), 1.0, 0.0))
-    for name in ("CarryStone", "StoneA", "StoneB", "StoneC", "FriendStep", "FriendUp", "FriendCalm", "FriendLeaves", "Bread", "Invite", "Sitting"):
+    for name in ("CarryStone", "StoneA", "StoneB", "StoneC", "FriendStep", "FriendUp", "FriendCalm", "FriendLeaves", "Bread", "Invite", "Sitting",
+                 "Evening", "BeamUp", "GearSpeed", "MachineShake", "MStrike", "SeatFree", "EveningSeat", "Greeted", "Ended"):
         b.set(name, 0.0)
+    # The evening happens once. After it the machine lies where it fell, and nobody goes home.
+    over = b.pick(b.gt(q, 6.5), 1.0, 0.0)
+    for name, value in (("Fallen", 1.0), ("Loose", 2.0), ("MirrorsUp", 1.0), ("MLever", 1.0), ("Gather", 1.0), ("OldFriend", 1.0)):
+        b.set(name, b.mul(over, value))
     b.set4("MorrowAt", *mark("m_rock")[:4])
     for name, value in (("MSit", 1.0), ("MMug", 1.0), ("MGaze", 0.0), ("MorrowUp", 1.0)):
         b.set(name, value)
@@ -191,7 +197,14 @@ def settle_morrow(b):
         b.set("MorrowIs", number_of("m_hill"))
         b.set("MSit", 0.0)
         b.set("MMug", 0.0)
-    b.when(b.both(b.gt(q, 2.5), b.lt(q, 7.5)), hill)
+    b.when(b.both(b.gt(q, 2.5), b.lt(q, 6.5)), hill)
+
+    def seat():
+        b.set4("MorrowAt", *mark("m_seat")[:4])
+        b.set("MorrowIs", number_of("m_seat"))
+        b.set("MGaze", 0.4)
+        b.set("MMug", 0.0)
+    b.when(b.gt(q, 6.5), seat)
 
 
 # ---------------------------------------------------------------- the story
@@ -594,6 +607,12 @@ def friend(b, dt):
         b.when(b.both(b.gt(b.get("FriendStep"), 2.5), b.gt(b.get("FriendUp"), 0.97)), lambda: b.set("FriendNear", 1.0))
         b.when(b.gt(b.get("FriendLeaves"), 0.5), lambda: b.set("FriendWant", 0.0))
     b.when(b.either(is_(b, b.get("Guest"), 1.0), b.gt(b.get("Sitting"), 0.5)), waits_for_her)
+
+    def up_on_the_hill():
+        b.set4("FriendAt", *mark("friend_hill")[:4])
+        b.set("FriendSit", 1.0)
+        b.set("FriendWant", b.pick(b.gt(b.get("OldFriend"), 0.5), 1.0, 0.0))
+    b.when(b.gt(b.get("Quest"), 5.5), up_on_the_hill)
     near_to(b, "FriendUp", b.get("FriendWant"), dt, 0.9)
 
 
@@ -663,6 +682,8 @@ STAGES = (
     ({"Quest": 3, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 2}, "try_odd"),
     ({"Quest": 3, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 2, "Weight": 2, "Guest": 1}, "try_bench"),
     ({"Quest": 4, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 2, "Weight": 2, "Guest": 3}, "try_hill"),
+    ({"Quest": 5, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 3, "Weight": 3, "Guest": 3}, "try_hill"),
+    ({"Quest": 7, "MetMorrow": 1, "AskSun": 1, "HillTold": 1, "Prism": 3, "Weight": 3, "Guest": 3, "Said": 1}, "try_hill"),
 )
 
 

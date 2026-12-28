@@ -532,7 +532,8 @@ def views():
     def seen(p, up, at, high):
         z, tz = where.GROUND.drawn(*p) + up, where.GROUND.drawn(*at[:2]) + high
         return [round(float(v), 1) for v in (*p, z, math.degrees(math.atan2(tz - z, math.dist(p, at[:2]))), where.yaw_to(p, at))]
-    return {"Crystal": seen(where.ahead(where.CRYSTAL, toward - 18.0, 440.0), 190.0, where.CRYSTAL, 120.0)}
+    return {"Machine": seen(where.ahead(where.MACHINE, where.WATCH + 152.0, 700.0), 185.0, where.MACHINE, 250.0),
+            "Crystal": seen(where.ahead(where.CRYSTAL, toward - 18.0, 440.0), 190.0, where.CRYSTAL, 120.0)}
 
 
 def paint_shadows(k):

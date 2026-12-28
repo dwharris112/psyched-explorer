@@ -126,7 +126,7 @@ MARKS = {
     "f_far": stands(ahead(BENCH, 160.0, 620.0), -40.0), "f_tree": stands(ahead(BENCH, 140.0, 360.0), -50.0), "f_near": stands(ahead(BENCH, 75.0, 170.0, 60.0), -90.0),
     "try_hill": on_foot(ahead(TOP, 230.0, 700.0), 50.0)[:4] + (0.0, 0.0),
     # to look at
-    "crystal": stands(CRYSTAL, 0.0), "friend": stands(ahead(BENCH, -90.0, 0.0, 62.0), -90.0), "machine": stands(MACHINE, WATCH),
+    "crystal": stands(CRYSTAL, 0.0), "friend": stands(ahead(BENCH, -90.0, 0.0, 62.0), -90.0), "machine": stands(MACHINE, WATCH), "friend_hill": stands(SEAT_F, WATCH),
 }
 MARKS_IN_ORDER = list(MARKS)
 MOVERS = ["Morrow"]
@@ -149,7 +149,7 @@ def slot(name): return next(i for i, names in enumerate(SLOTS) if name in names)
 
 
 # Sounds that stay in one place, and how high above the ground.
-AMBIENT = [("S_Workshop", ahead(CHAIR, CHAIR_YAW + 180, 330), 90), ("S_CallsA", (-3900, 5000), 500), ("S_CallsB", (600, 5900), 500), ("S_CallsA", (900, 1900), 500), ("S_CallsB", (-5200, 1700), 500)]
+AMBIENT = [("S_Workshop", ahead(CHAIR, CHAIR_YAW + 180, 330), 90), ("S_CallsA", (-3900, 5000), 500), ("S_CallsB", (600, 5900), 500), ("S_CallsA", (900, 1900), 500), ("S_CallsB", (-5200, 1700), 500), ("S_Evening", TOP, 0)]
 
 # ---------------------------------------------------------------- what can be done where
 #
@@ -157,6 +157,7 @@ AMBIENT = [("S_Workshop", ahead(CHAIR, CHAIR_YAW + 180, 330), 90), ("S_CallsA", 
 # if: up to two numbers that have to lie between two values. once: only the first time.
 # here: 1 in the dimension, 0 in the forest.
 
+LEVER_PLACE = ahead(MACHINE, WATCH, 58.0, -196.0)
 PRISM_PLACE, WEIGHT_PLACE = ahead(MACHINE, WATCH, 178.0, 40.0), ahead(MACHINE, WATCH, -6.0, -185.0)
 ODD = {n: ahead(INVENTION, INVENTION_YAW, *p) for n, p in {**STONES, "left": (92.0, -170.0), "right": (92.0, 170.0), "lever": (172.0, -60.0)}.items()}
 
@@ -190,6 +191,9 @@ SPOTS = [
     # the machine
     {"at": PRISM_PLACE, "near": 130, "say": "Put in the prism", "scene": "put_prism", "if": [("Prism", 2, 2), ("Quest", 4, 4)]},
     {"at": WEIGHT_PLACE, "near": 130, "say": "Hang up the counterweight", "scene": "put_weight", "if": [("Weight", 2, 2), ("Quest", 4, 4)]},
+    {"at": LEVER_PLACE, "near": 130, "say": "Pull the big lever", "scene": "machine_start", "if": [("Quest", 5, 5)]},
+    {"at": "bench_hill", "near": 150, "say": "Sit down", "scene": "sit_with_him", "if": [("SeatFree", 1, 1)]},
+    {"at": "m_seat", "near": 230, "say": "Talk", "scene": "after_evening", "if": [("Quest", 7, 8)]},
 ]
 
 if __name__ == "__main__":

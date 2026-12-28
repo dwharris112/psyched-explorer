@@ -20,12 +20,12 @@ PI = 3.14159265
 MIDDLE, OTHER = 20000.0, 40000.0    # how far below the map the two unseen copies of the ground lie
 TRAIL = body.TRAIL
 CLOSE_UP = 98.0            # from a mushroom to the camera that looks at it
-SOUND_CLASSES = ("Air", "Birds", "TreeBreath", "OtherAir", "Rumble", "Indoors", "Hearth")
+SOUND_CLASSES = ("Air", "Birds", "TreeBreath", "OtherAir", "Rumble", "Indoors", "Hearth", "Evening")
 
 # Starting values. Anything here can be read and set by name.
 STATE = {
     "Seconds": 0.0, "Started": 0.0, "EatClock": -1.0, "Clock": 0.0, "FlowPhase": 0.0, "AnimTime": 0.0, "PoseFrame": -1.0, "Stride": 0.0, "LastStep": 0.0,
-    "ShownSpeed": 0.0, "Lift": 0.0, "Prompt": 0.0, "Heartbeat": 0.0, "Blend": 0.0, "BlendMiddle": 0.0, "BlendOther": 0.0,
+    "ShownSpeed": 0.0, "Lift": 0.0, "Prompt": 0.0, "Heartbeat": 0.0, "Blend": 0.0, "BlendMiddle": 0.0, "BlendOther": 0.0, "OtherSound": 0.0,
     **body.STATE,
 }
 STATE4 = {"PoseA": (0, 0, 0, 0), "PoseB": (-1, 0, 0, 0), "GroundInfo": (0, 0, 0, 0), "Eaten": (0, 0, 0, 0), "PlayerPos": (0, 0, 0, 0), **body.STATE4}
@@ -143,7 +143,8 @@ def tick(b, info):
         b.loudness("Indoors", b.mul(walls, b.sub(1.0, away)), pitch)
         b.loudness("Hearth", b.lerp(0.25, 1.0, b.get("Fire")), 1.0)
         b.loudness("TreeBreath", b.get("Breath"), 1.0)
-        b.loudness("OtherAir", away, 1.0)
+        b.set("OtherSound", away)
         b.loudness("Rumble", curve(b, curves["Rumble"], t), 1.0)
+        psyche_evening.sounds(b)
     b.when(b.gt(drawing, b.add(b.get("PoseFrame"), 0.5)), redraw)
     b.camera_place()

@@ -38,6 +38,10 @@ float light = dot(n, normalize(SunDir.xyz)) * 0.5 + 0.5;
 light = lerp(light, light * 0.42, smoothstep(0.42, 0.58, shade + (hatch.x - 0.5) * 0.35));
 float3 c = psy_cel(base, light, hatch, InkAmount, SunTint.xyz, ShadeTint.xyz);
 
+// Against the evening sky everything that stands turns into its own outline.
+float against = smoothstep(0.1, 0.95, dot(normalize(CamRel.xy), normalize(SunDir.xy))) * smoothstep(0.45, 0.95, Evening);
+c = lerp(c, c * float3(0.40, 0.30, 0.42), against * 0.85);
+
 // Eyes and faces come up out of the bark grain, first as pale scratches, then with a dark edge.
 float face = Texture2DSample(FaceTex, FaceTexSampler, float2(UV0.x * 0.5 + VColor.z, UV0.y * 0.95 + VColor.z * 3.0)).x;
 float grainy = face + (hatch.x - 0.5) * 0.3 - hatch.y * 0.12;

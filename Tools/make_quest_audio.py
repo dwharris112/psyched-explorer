@@ -117,6 +117,26 @@ def main():
         add_wrapped(hum, at * SR, creak(0.6, 240, 200, 0.03) * 0.3)
     save("S_Workshop", hum, 0.42)
 
+    # The first evening: a small harmonium somewhere on the hill, and a bell now and then. It goes round without a seam.
+    L = 48.0
+    air = np.zeros(int(L * SR))
+    chords = ((87.31, 130.81, 220.0, 329.63, 392.0), (110.0, 164.81, 220.0, 261.63, 392.0), (73.42, 146.83, 220.0, 261.63, 329.63), (58.27, 116.54, 174.61, 220.0, 293.66),
+              (65.41, 130.81, 196.0, 293.66, 329.63), (87.31, 130.81, 174.61, 220.0, 261.63))
+    long = 12.5
+    t = np.arange(int(long * SR)) / SR
+    swell = np.minimum(1.0, t / 4.0) * np.minimum(1.0, (long - t) / 5.0)
+    swell = swell * swell * (3 - 2 * swell)
+    for i, chord in enumerate(chords):
+        x = np.zeros(len(t))
+        for j, f in enumerate(chord):
+            for off_, g in ((0.9988, 0.5), (1.0013, 0.5)):
+                phase = 2 * np.pi * f * off_ * t + 0.25 * np.sin(2 * np.pi * (4.1 + 0.3 * j) * t + j)
+                x += g * (0.9 if j == 0 else 0.55) * sum(np.sin(h * phase + j) / h ** 1.7 for h in range(1, 7))
+        add_wrapped(air, i * 8.0 * SR, x * swell * 0.16)
+    for at, f in ((3.2, 783.99), (6.1, 659.26), (11.5, 880.0), (14.6, 783.99), (20.2, 659.26), (22.9, 587.33), (27.4, 698.46), (34.8, 783.99), (37.2, 659.26), (39.6, 587.33), (44.3, 523.25)):
+        add_wrapped(air, at * SR, bell(f, 3.4, 0.8, ((1.0, 1.0), (2.0, 0.22), (3.01, 0.1))) * np.minimum(1.0, np.arange(int(3.4 * SR)) / (0.012 * SR)) * 0.09)
+    save("S_Evening", air + 0.012 * noise(L, band(140, 700, -0.6)) * slow(L, (2, 3), 0.4, 1.0), 0.4)
+
 
 if __name__ == "__main__":
     main()

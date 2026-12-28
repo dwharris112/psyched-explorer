@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, "Tools", "quest"))
 import where  # noqa: E402
 
 UNI = """
-uniform float Morph, Undulate, Clock, FogDist, HullWidth, InkAmount, ShowAt, ShowFrom, ShowTo, ShakeAt, Floats, Everywhere, FogScale, Who, Falls, FallLate, Drifts, Carried, Facing, Lift, Idle, Crowd, Many, Company, ShyAt, Gather, Evening, Watchers;
+uniform float Morph, Undulate, Clock, FogDist, HullWidth, InkAmount, ShowAt, ShowFrom, ShowTo, ShakeAt, Floats, Everywhere, FogScale, Who, Falls, FallLate, Drifts, Carried, Facing, Lift, Idle, Crowd, Many, Company, ShyAt, Gather, Evening, Watchers, BeamUp, ByBeam;
 uniform vec3 CameraPos, SunDir, SunTint, ShadeTint, FogColor, InkColor, PlayerPos, Middle, FallAt, FallTurn, FallMove;
 uniform vec4 Origin, Drive0, Drive1, Drive2, Drive3, Drive4, Drive5, Drive6, Drive7, MorrowA, MorrowB, MorrowC, MorrowAt, FriendA, FriendB, FriendC, FriendAt;
 uniform sampler2D HatchTex;
@@ -98,7 +98,7 @@ class QuestPreview(HomePreview):
             ink = name.endswith("Ink")
             (self.ctx.enable if ink else self.ctx.disable)(4)
             name = name[:-3] if ink else name
-            look = {"ShowAt": -1, "ShowFrom": 0, "ShowTo": 0, "ShakeAt": -1, "Floats": 0, "Everywhere": 0, "FogScale": 1, "Falls": 0, "FallLate": 0, "Drifts": 0, "Carried": 0, "FallAt": (0, 0, 0), "FallTurn": (0, 0, 0), "FallMove": (0, 0, 0), "HullWidth": 1.0 if ink else 0.0, "Middle": self.middles[m.name], **self.info_quest["looks"].get(name, {})}
+            look = {"ShowAt": -1, "ShowFrom": 0, "ShowTo": 0, "ShakeAt": -1, "Floats": 0, "Everywhere": 0, "FogScale": 1, "Falls": 0, "FallLate": 0, "Drifts": 0, "Carried": 0, "ByBeam": 0, "BeamUp": self.drive["BeamUp"], "FallAt": (0, 0, 0), "FallTurn": (0, 0, 0), "FallMove": (0, 0, 0), "HullWidth": 1.0 if ink else 0.0, "Middle": self.middles[m.name], **self.info_quest["looks"].get(name, {})}
             for key in ("ShowAt", "ShakeAt"):
                 if isinstance(look[key], str):
                     look[key] = where.DRIVES.index(look[key])
