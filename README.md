@@ -52,11 +52,11 @@ Third person, Unreal Engine 5.9. No C++, so there is nothing to build.
 
 The game starts black, with birds. She wakes up in bed, sits, stretches and stands, and then she is yours. The journal lies on the desk under the window. Outside, a trail leads from the porch around the big log to a post at the fork, over the plank bridge and to a fallen tree, about half a minute without a stop, or a minute at a stroll. What grows there can be written down, eaten or left alone. After a bite the transformation takes 20 seconds and you can keep walking the whole time.
 
-**The Eternal Afternoon.** Where the transformation ends, the shadows stop and somebody has been waiting for a rock to move. Painted arrows lead west from the fallen tree to Morrow and his workshop, and what he is building stands on the hill south of it. He needs three things for it, in any order you like:
+**The Eternal Afternoon.** Where the transformation ends, the shadows stop and somebody has been waiting for a rock to move. Painted arrows lead west from the fallen tree to Morrow and his workshop, and what he is building stands on the hill south of it. The talks carry you through the story: three times there is a choice between two short answers, and either one leads on. He needs three things for his machine. He sends you for one at a time, and says where it is. Whoever wants to know again looks at the map (**M**), where a slip says what to do next and a red ring where. There is a signpost on the hill, and after a while without getting on it comes back to her by itself.
 
 - **A prism.** West of his chair are the crystal fields. Turn the three mirrors until the ray of the sun has gone all the way round and into the big crystal.
 - **A counterweight.** East of the hill stands a contraption without a purpose. Its stones weigh different amounts, and both pans of the scales want the same. Then pull the lever. Or pull it before.
-- **An audience.** Whoever runs at the creatures sees them vanish. They let you closer when you walk slowly, closer still when you stand, and closest when you sit. One of them comes to a bench by the water, if you sit there and look at something else. Morrow gives you the invitation once the other two things are found.
+- **An audience.** Whoever runs at the creatures sees them vanish. They let you closer when you walk slowly, closer still when you stand, and closest when you sit. One of them comes to a bench by the water, if you sit there and look at something else. Morrow, up on the hill, gives you the invitation once the other two things are found.
 
 Then put it all into the machine, pull the big lever, and stay a while. There is a chair for you. Afterwards he asks for your journal.
 
@@ -136,8 +136,10 @@ python Tools/tests/test_quest.py
 python Tools/tests/test_quest_favours.py
 python Tools/tests/test_quest_sunset.py
 python Tools/tests/test_quest_alone.py
+python Tools/tests/test_quest_quiet.py
 python Tools/tests/test_quest_home.py
 python Tools/tests/test_quest_again.py
+python Tools/tests/test_quest_whole.py        # takes a few minutes: all of it, without a jump
 python Tools/tests/test_home.py
 python Tools/tests/test_repair.py
 ```

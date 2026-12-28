@@ -71,6 +71,12 @@ def use(scene, near=70.0, most=1.0):
     return tag
 
 
+def step():
+    """What the slip on her map says."""
+    k = round(now("NextStep"))
+    return next((s["text"].replace("\n", " ") for w in quest.journal.WORLDS for s in w["steps"] if s["when"][0][0] == "NextStep" and s["when"][0][1] <= k <= s["when"][0][2]), "")
+
+
 def carry_on(seconds=2.0):
     wait(seconds)
     talk()

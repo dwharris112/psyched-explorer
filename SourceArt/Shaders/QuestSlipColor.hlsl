@@ -22,6 +22,14 @@ if (part < 0.5)
 	float done = saturate(LineTime / max(LineLong, 0.01)) * LineRows;
 	float row = clamp(floor((cell.y - 1.0) * 1.65 + LineRows * 0.5), 0.0, LineRows - 1.0);
 	ink *= smoothstep(0.0, 0.03, done - row - (0.06 + 0.88 * cell.x));
+	// When it is written, the key that goes on stands in the corner, in a small frame.
+	float2 k = float2((Art.x - 0.928) / 0.05, (Art.y - 0.56) / 0.32);
+	if (LineWait > 0.5 && k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0)
+	{
+		float g = Texture2DSampleLevel(WordsTex, WordsTexSampler, float2((3.0 + (7.0 + floor(Pad + 0.5) + k.x) / 12.0) / 4.0, (50.0 + k.y) / 51.2), 0.0).z;
+		float2 edge = min(k, float2(1.0, 1.0) - k) * float2(0.036, 0.036);
+		ink = max(g, 0.7 * (1.0 - smoothstep(0.0012, 0.0022, min(edge.x, edge.y))));
+	}
 }
 else if (cell.x < 0.0833)
 {

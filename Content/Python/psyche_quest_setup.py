@@ -72,7 +72,7 @@ def make_materials(books, look):
         slips.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         place = {"Where": g.uv(1), **g.values("Line", "LineUp", "OptUp", "OptN", "OptPick", "HailUp", "Idle")}
         words = {"Where": g.uv(1), "Art": g.uv(2), "WordsTex": g.texture("WordsTex", "T_QuestWords"),
-                 **g.values("Line", "LineBy", "LineRows", "LineTime", "LineLong", *("Opt%d" % (k + 1) for k in range(quest.MOST)), "OptPick", "Hail", "Pad")}
+                 **g.values("Line", "LineBy", "LineRows", "LineTime", "LineLong", *("Opt%d" % (k + 1) for k in range(quest.MOST)), "OptPick", "Hail", "Pad", "LineWait")}
         s.finish(slips, g.custom("Slip of the story", s.shader("QuestSlipColor.hlsl"), words, 5), s.psyche_home_setup.held_up(g, "Slips of the story", s.shader("QuestSlipOffset.hlsl"), place),
                  g.custom("Torn", s.shader("QuestSlipMask.hlsl"), {"Where": g.uv(1), "Art": g.uv(2), **g.values("Line")}, 5, 1))
 

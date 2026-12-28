@@ -424,6 +424,34 @@ def sign(k, yaw, tries=3):
         k.body(front + back, [(j, (j + 1) % 7, (j + 1) % 7 + 7, j + 7) for j in range(7)], k.vary(WOOD[1], 0.05), ink=0.4)
 
 
+def signpost(k, boards):
+    """Boards that can be read, from both sides. boards: words, where they point, colour."""
+    import letters
+    from kit import turn
+    k.tube([(0, 0, -10), (3, 1, 90), (-1, 0, 172), (1, 0, 236)], [5.4, 5, 4.4, 3.6], k.vary(WOOD[2], 0.06), 7, rough=0.08, ink=0.5)
+    for i, (words, yaw, color) in enumerate(boards):
+        r = turn(Z, yaw) @ turn((0, 1, 0), float(k.rng.uniform(-4, 4)))
+        z, high = 214 - i * 34, 13.0
+        strokes, wide = letters.MORROW.strokes(words, 15.0, k.rng)
+        long = wide + 26
+        edge = [(-16, -high), (long, -high), (long, -high - 5), (long + 24, 0), (long, high + 5), (long, high), (-16, high)]
+        put = lambda x, y, h: r @ np.array([x, y, h]) + (0, 0, z)      # noqa: E731,B023
+        for s in (-1, 1):
+            q = [put(x, s * 1.7 - 6.2, h) for x, h in edge]
+            c, out = k.vary(METAL[color], 0.04), r @ np.array([0, s, 0])
+            k.poly([q[0], q[1], q[5], q[6]], c, out=out)
+            k.poly([q[2], q[3], q[4]], c, out=out)
+            for line in strokes:
+                pts = np.array([(4 + (x if s > 0 else wide - x), -y - 7.0) for x, y in line])
+                for a, b in zip(pts, pts[1:]):
+                    d = b - a
+                    n = np.array([-d[1], d[0]]) / max(float(np.hypot(*d)), 1e-3) * 1.25
+                    along = d / max(float(np.hypot(*d)), 1e-3) * 0.5
+                    k.poly([put(x, s * 2.1 - 6.2, h) for x, h in (a - n - along, b - n + along, b + n + along, a + n - along)], rgb("#2a1a26"), out=out)
+        front, back = ([put(x, s * 1.7 - 6.2, h) for x, h in edge] for s in (-1, 1))
+        k.body(front + back, [(j, (j + 1) % 7, (j + 1) % 7 + 7, j + 7) for j in range(7)], k.vary(WOOD[1], 0.05), ink=0.45)
+
+
 def workshop(k):
     cx, cy = where.WORKSHOP
     k.into("QuestShed", 0.5)
@@ -509,6 +537,11 @@ def build(k):
     workshop(k)
     on_the_way(k)
     looks = {"QuestMast": {"FogScale": 0.8}, **machine.build(k), **fields.build(k)}
+    k.into("QuestPost", 0.5)
+    post = where.ahead(where.TOP, -79.0, 330.0)
+    on(k, *post, 0, sink=3)
+    signpost(k, [(words, where.yaw_to(post, goal), color) for words, goal, color in (("CRYSTALS", where.CRYSTALS, "cream"), ("THE BIG ONE", where.INVENTION, "teal"), ("MY ROCK, WATER", where.BENCH, "cream"), ("TOMORROW", where.MACHINE, "red"))])
+    k.block((-7, -7, 0), (7, 7, 200))
     company(k)
     keepsake(k)
     looks["QuestRockChairs"] = {"ShowAt": "Quest", "ShowFrom": 9, "ShowTo": 99}

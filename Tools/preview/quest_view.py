@@ -67,7 +67,7 @@ class QuestPreview(HomePreview):
         kinds = {n: kind for n, kind, _ in self.info_quest["models"]}
         self.quest = [(m, self.plain_vao(m, self.qp[kinds[m.name]])) for f in ("Things.mesh", "People.mesh") for m in psyche_files.read(os.path.join(QUEST, f))]
         import psyche_quest
-        self.words = {n: 0.0 for n in ("Line", "LineBy", "LineUp", "OptUp", "OptN", "OptPick", "Hail", "HailUp", "Idle", "Pad", *("Opt%d" % (k + 1) for k in range(7)))}
+        self.words = {n: 0.0 for n in ("Line", "LineBy", "LineUp", "OptUp", "OptN", "OptPick", "Hail", "HailUp", "LineWait", "Idle", "Pad", *("Opt%d" % (k + 1) for k in range(7)))}
         self.words.update(LineRows=1.0, LineTime=9.0, LineLong=1.0)
         self.texts = {words: (unit, who) for unit, who, words in psyche_quest.STORY["texts"]}
         t = Image.open(os.path.join(ROOT, "SourceArt", "Textures", "T_QuestWords.png")).convert("RGB")

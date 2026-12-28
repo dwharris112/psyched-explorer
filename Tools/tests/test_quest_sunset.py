@@ -41,6 +41,7 @@ for _ in range(900):
     frame()
     listen()
 talk("barely notice", most=200)
+assert said("Sometimes is a lot.")
 order = [w for _, w in heard]
 for words in ("Been a while.", "Yeah.", "How've you been?", "Pretty much the same.", "So how often does this happen where you're from?", "Every day.", "Every day?", "You must spend a lot of time watching them.", "It's going behind the hill.",
               "Well. That was nice.", "Can you fix it?"):
@@ -52,8 +53,9 @@ wait(12)
 assert now("Evening") == 0.0 and abs(one.vectors["SunDir"][2] - noon) < 1e-6 and now("SitDown") < 0.05
 assert one.vectors["FriendB"][3] > 0.999
 said_there = use("after_evening", 180)
-assert said_there == "Talk", said_there
+assert said_there == "Talk to Morrow", said_there
 talk()
+assert said("Eat the other side this time.") and step().startswith("Home:")
 # the next day the machine lies where it fell
 for e in (one, two):
     e.reload()
