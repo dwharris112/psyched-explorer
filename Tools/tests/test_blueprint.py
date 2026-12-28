@@ -604,6 +604,8 @@ wait(0.5)
 assert slip() == "journal" and "S_StepWood" in one.sounds and "S_StepGrass" not in one.sounds
 frame((), ("E",))
 assert now("Mode") == psyche_home.READING and one.view == "Desk" and now("Taken") == 1.0 and not progress()["JournalOwned"]
+wait(0.2)
+assert abs(now("ReachOn")) == 1.0 and one.vectors["PoseH"][3] == now("ReachOn") and one.vectors["PoseH"][2] > 40, "her hand goes to the desk"
 until("BookOpen", lambda v: v >= 1.0, 3)
 assert now("PageFrom") == now("PageTo") == 0.0 and now("Pause") == 1.0
 at = list(one.at)
@@ -612,6 +614,8 @@ frame({"W"})
 until("Turn", lambda v: v == 0.0 and now("TurnDir") == 0.0, 2, held={"W"})
 assert now("Page") == PAGE("forest") and now("Shown") == 0.0 and now("Unlocked") == 1.0, "the atlas is next, with the woods and nothing that would give away more"
 assert math.dist(at, one.at) < 1.0, "she stays where she is while she reads"
+first = [step["at"] for w in psyche_journal.WORLDS for step in w["steps"]]
+assert first[round(now("Step"))] == "tree", "the map says what to do next"
 assert now("AtlasUp") == 1.0 and [now(n) for n in ("FaceL", "FaceR")] == [100.0, 101.0]
 frame((), ("MouseScrollUp",))
 wait(0.6)
@@ -750,6 +754,7 @@ while now("Seconds") < 20.0:
         frame((), ("M",))
         until("BookOpen", lambda v: v >= 1.0, 4)
         wait(0.5)
+        assert first[round(now("Step"))] == "workshop" and abs(now("StepX") - (-2200 + 12300) / 24600) < 1e-4
         assert now("Page") == PAGE("eternal_afternoon") and now("Unlocked") == 3.0 and now("Shown") == 1.0
         at = list(one.at)
         until("CursorY", lambda v: v > 10.5, 3, mouse=(0.0, 1.0))
@@ -833,6 +838,15 @@ frame()
 assert now("Mode") == 6.0 and now("Hold") == 1.0
 for e in (one, two):
     e.scalars.update(Mode=0.0, Hold=0.0)
+# Her head and shoulders are quicker than her feet, and her steps go where she really goes
+wait(1.1, held={"W"})
+assert abs(now("Lead")) < 0.05, now("Lead")
+leads = [frame({"D"}) or now("Lead") for _ in range(14)]
+assert max(leads) > 0.25, leads
+wait(1.0, held={"D"})
+assert abs(now("Lead")) < 0.08, "then all of her has come round"
+frame()
+wait(0.5)
 # A saved game from before the atlas: she ate it, so she has been there.
 for e in (one, two):
     e.scalars["Been1"] = 0.0

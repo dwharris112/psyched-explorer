@@ -292,7 +292,7 @@ def reach(b, dt, feet):
     ease(b, "ReachRight", b.mul(right, near), dt, fast)
     ease(b, "ReachHigh", b.clamp(high, 3.0, 108.0), dt, fast)
     on = b.both(b.gt(b.absolute(b.get("ReachOn")), 0.5), b.gt(b.get("Act"), 0.5))
-    b.when(b.both(on, b.lt(b.get("ActTime"), 0.9)), lambda: moves.look_at(b, tx, ty, b.add(feet, high)))
+    b.when(b.both(b.both(on, b.gt(away, 15.0)), b.lt(b.get("ActTime"), 0.9)), lambda: moves.look_at(b, tx, ty, b.add(feet, high)))
     # The mushroom is eaten where it grew.
     eats = b.both(b.gt(b.get("EatClock"), -0.5), b.both(b.gt(kind, 0.5), b.lt(away, 300.0)))
     b.set4("PoseH", b.get("ReachAhead"), b.get("ReachRight"), b.get("ReachHigh"), b.pick(on, b.get("ReachOn"), yes(b, eats)))

@@ -21,7 +21,7 @@ import psyche_journal  # noqa: E402
 HOME = os.path.join(ROOT, "SourceArt", "Home")
 STATE = {"DoorOpen": 0.0, "Rock": 0.0, "Taken": 0.0, "Shelf1": 0.0, "Fire": 1.0, "Inside": 0.0, "HomeTime": 7.0}
 # The journal's numbers as its logic starts with them, and what comes from other parts of the game.
-BOOK = {**psyche_journal.STATE, "BookOpen": 1.0, "MapSeen": 1.0, "Stage1": 0.0, "Choice1": 0.0, "Entries": 1.0, "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "PageBlur": 0.5, "Facing": 0.0}
+BOOK = {**psyche_journal.STATE, "BookOpen": 1.0, "MapSeen": 1.0, "Stage1": 0.0, "Choice1": 0.0, "Entries": 1.0, "Quest": 0.0, "Prism": 0.0, "Weight": 0.0, "Guest": 0.0, "HillTold": 0.0, "MetMorrow": 0.0, "Dimension1": 0.0, "Tag": 0.0, "TagUp": 0.0, "Thought": 0.0, "ThoughtUp": 0.0, "PageBlur": 0.5, "Facing": 0.0}
 
 
 class Sums:
@@ -41,6 +41,10 @@ class Sums:
     def both(self, a, b): return a and b
     def either(self, a, b): return a or b
     def absolute(self, a): return abs(a)
+    def keep(self, name, v):
+        self.n[name] = float(v)
+        return v
+
     def floor(self, a): return math.floor(a)
     def clamp(self, v, a, b): return max(a, min(b, v))
     def pick(self, c, a, b): return a if c else b
